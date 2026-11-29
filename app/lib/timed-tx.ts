@@ -44,3 +44,27 @@ export async function sendTimedClose(args: {
   }
   return json.hash;
 }
+
+export async function sendRelayedOpen(args: {
+  data: `0x${string}`;
+}): Promise<`0x${string}`> {
+  const res = await fetch("/api/timed-tx", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      kind: "open",
+      data: args.data,
+    }),
+  });
+  const text = await res.text();
+  let json: { ok?: boolean; hash?: `0x${string}`; error?: string };
+  try {
+    json = JSON.parse(text) as { ok?: boolean; hash?: `0x${string}`; error?: string };
+  } catch {
+    throw new Error("Limit fill relayer unavailable.");
+  }
+  if (!res.ok || !json.ok || !json.hash) {
+    throw new Error(json.error || "Limit open reverted.");
+  }
+  return json.hash;
+}

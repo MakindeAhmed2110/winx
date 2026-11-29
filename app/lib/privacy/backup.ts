@@ -5,6 +5,7 @@ import { BACKUP_KEY_MESSAGE, backupAuthMessage } from "./backup-auth";
 import {
   loadStore,
   replaceNotesAndPositions,
+  type LocalLimitOrder,
   type LocalNote,
   type LocalPosition,
 } from "./notes";
@@ -79,9 +80,14 @@ async function keyFor(address: string, signMessage: SignMessage) {
   return key;
 }
 
-async function encrypt(key: CryptoKey, notes: LocalNote[], positions: LocalPosition[]) {
+async function encrypt(
+  key: CryptoKey,
+  notes: LocalNote[],
+  positions: LocalPosition[],
+  limitOrders: LocalLimitOrder[],
+) {
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const plain = new TextEncoder().encode(JSON.stringify({ notes, positions }));
+  const plain = new TextEncoder().encode(JSON.stringify({ notes, positions, limitOrders }));
   const cipher = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, plain));
   return { nonce: bytesToB64(iv), ciphertext: bytesToB64(cipher) };
 }
@@ -95,10 +101,12 @@ async function decrypt(key: CryptoKey, nonce: string, ciphertext: string) {
   const parsed = JSON.parse(new TextDecoder().decode(plain)) as {
     notes?: LocalNote[];
     positions?: LocalPosition[];
+    limitOrders?: LocalLimitOrder[];
   };
   return {
     notes: Array.isArray(parsed.notes) ? parsed.notes : [],
     positions: Array.isArray(parsed.positions) ? parsed.positions : [],
+    limitOrders: Array.isArray(parsed.limitOrders) ? parsed.limitOrders : [],
   };
 }
 
@@ -157,11 +165,37 @@ async function dropClosed(positions: LocalPosition[], publicClient: PublicClient
   return open;
 }
 
-function sameRecords(a: { notes: LocalNote[]; positions: LocalPosition[] }, b: { notes: LocalNote[]; positions: LocalPosition[] }) {
-  const pack = (records: { notes: LocalNote[]; positions: LocalPosition[] }) =>
+function unionLimitOrders(local: LocalLimitOrder[], remote: LocalLimitOrder[]) {
+  const rank = (s: LocalLimitOrder["status"]) =>
+    s === "filled" ? 3 : s === "cancelled" ? 2 : s === "filling" ? 1 : 0;
+  const map = new Map<string, LocalLimitOrder>();
+  for (const order of remote) {
+    if (!order?.id) continue;
+    map.set(order.id, { ...order });
+  }
+  for (const order of local) {
+    if (!order?.id) continue;
+    const prev = map.get(order.id);
+    if (!prev || rank(order.status) >= rank(prev.status)) {
+      map.set(order.id, { ...prev, ...order });
+    }
+  }
+  return [...map.values()].sort((a, b) => b.createdAt - a.createdAt);
+}
+
+function sameRecords(
+  a: { notes: LocalNote[]; positions: LocalPosition[]; limitOrders: LocalLimitOrder[] },
+  b: { notes: LocalNote[]; positions: LocalPosition[]; limitOrders: LocalLimitOrder[] },
+) {
+  const pack = (records: {
+    notes: LocalNote[];
+    positions: LocalPosition[];
+    limitOrders: LocalLimitOrder[];
+  }) =>
     JSON.stringify({
       notes: [...records.notes].sort((x, y) => x.commitment.localeCompare(y.commitment)),
       positions: [...records.positions].sort((x, y) => x.commitment.localeCompare(y.commitment)),
+      limitOrders: [...records.limitOrders].sort((x, y) => x.id.localeCompare(y.id)),
     });
   return pack(a) === pack(b);
 }
@@ -187,25 +221,33 @@ async function syncOnce(args: {
   const remoteRecords =
     remote.version > 0 && remote.ciphertext
       ? await decrypt(key, remote.nonce, remote.ciphertext)
-      : { notes: [] as LocalNote[], positions: [] as LocalPosition[] };
+      : {
+          notes: [] as LocalNote[],
+          positions: [] as LocalPosition[],
+          limitOrders: [] as LocalLimitOrder[],
+        };
 
   const notes = unionNotes(local.notes, remoteRecords.notes);
   const positions = await dropClosed(
     unionPositions(local.positions, remoteRecords.positions),
     args.publicClient,
   );
-  const merged = { notes, positions };
-  const restored = !sameRecords({ notes: local.notes, positions: local.positions }, merged);
-  if (restored) replaceNotesAndPositions(notes, positions);
+  const limitOrders = unionLimitOrders(local.limitOrders, remoteRecords.limitOrders);
+  const merged = { notes, positions, limitOrders };
+  const restored = !sameRecords(
+    { notes: local.notes, positions: local.positions, limitOrders: local.limitOrders },
+    merged,
+  );
+  if (restored) replaceNotesAndPositions(notes, positions, limitOrders);
 
   if (remote.version > 0 && sameRecords(remoteRecords, merged)) {
     return { uploaded: false, restored, skipped: false };
   }
-  if (notes.length === 0 && positions.length === 0) {
+  if (notes.length === 0 && positions.length === 0 && limitOrders.length === 0) {
     return { uploaded: false, restored, skipped: false };
   }
 
-  const packed = await encrypt(key, notes, positions);
+  const packed = await encrypt(key, notes, positions, limitOrders);
   const version = remote.version + 1;
   const digest = await sha256Hex(packed.ciphertext);
   let signature: `0x${string}`;

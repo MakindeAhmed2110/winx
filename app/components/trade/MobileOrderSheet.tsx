@@ -26,6 +26,8 @@ export function MobileOrderSheet({
     market,
     sizeUsd,
     setSizeUsd,
+    limitPrice,
+    setLimitPrice,
     usdwDisplay,
     markUsd,
     onOpen,
@@ -40,6 +42,17 @@ export function MobileOrderSheet({
   const cmc = useCmcQuote(market.extendedMarket ? undefined : market.cmcId || undefined);
   const rh = useRhQuote(market.extendedMarket ? "" : market.rh);
   const px = live ?? rh.price ?? markUsd ?? cmc.price;
+  const priceDecimals = Math.max(2, market.priceDecimals);
+  const isLimit = orderType === "limit";
+
+  useEffect(() => {
+    if (!isLimit || limitPrice !== "" || px == null || px <= 0) return;
+    setLimitPrice(px.toFixed(priceDecimals));
+  }, [isLimit, limitPrice, px, priceDecimals, setLimitPrice]);
+
+  const limitNum = Number(limitPrice.replace(/,/g, ""));
+  const hasLimit = isLimit && Number.isFinite(limitNum) && limitNum > 0;
+  const refPx = hasLimit ? limitNum : px;
   const [step, setStep] = useState<Step>("ticket");
   const [keypad, setKeypad] = useState(false);
   const [reduceOnly, setReduceOnly] = useState(false);
@@ -66,16 +79,16 @@ export function MobileOrderSheet({
   const margin = Number(sizeUsd) || 0;
   const notional = margin * leverage;
   const liq =
-    px && margin > 0
+    refPx && margin > 0
       ? isLong
-        ? px * (1 - 0.9 / leverage)
-        : px * (1 + 0.9 / leverage)
+        ? refPx * (1 - 0.9 / leverage)
+        : refPx * (1 + 0.9 / leverage)
       : null;
   const side = isLong ? "Long" : "Short";
   const amountLabel = formatAmount(sizeUsd);
 
   useEffect(() => {
-    if (success?.kind === "open") setStep("filled");
+    if (success?.kind === "open" || success?.kind === "limit") setStep("filled");
   }, [success]);
 
   const back = () => {
@@ -124,7 +137,7 @@ export function MobileOrderSheet({
   };
 
   const onPointerDown = (event: ReactPointerEvent<HTMLButtonElement>) => {
-    if (confirming || busy || orderType !== "market") return;
+    if (confirming || busy || (orderType !== "market" && orderType !== "limit")) return;
     drag.current = { x: event.clientX, start: swipeRef.current };
     setDragging(true);
     try {
@@ -186,10 +199,10 @@ export function MobileOrderSheet({
                   key={id}
                   type="button"
                   className={orderType === id ? "is-active" : ""}
-                  disabled={id !== "market"}
-                  title={id === "market" ? undefined : "Coming with the private limit book"}
+                  disabled={id === "trigger"}
+                  title={id === "trigger" ? "Coming soon" : undefined}
                   onClick={() => {
-                    if (id === "market") setOrderType(id);
+                    if (id !== "trigger") setOrderType(id);
                   }}
                 >
                   {label}
@@ -215,6 +228,38 @@ export function MobileOrderSheet({
                 <Arrows />
               </span>
             </button>
+
+            {isLimit && (
+              <div className="mt-2 space-y-1.5 px-1">
+                <div className="trade-input-wrap">
+                  <span className="text-[11px] uppercase tracking-wide text-fog">Limit price</span>
+                  <input
+                    className="trade-input text-right"
+                    value={limitPrice}
+                    onChange={(e) => setLimitPrice(e.target.value)}
+                    onFocus={() => setKeypad(false)}
+                    placeholder={px ? px.toFixed(priceDecimals) : "0.00"}
+                    inputMode="decimal"
+                    aria-label="Limit price"
+                  />
+                  <button
+                    type="button"
+                    className="shrink-0 rounded border border-white/[0.14] px-2 py-0.5 text-[10px] uppercase tracking-wider text-paper/80"
+                    disabled={px == null || px <= 0}
+                    onClick={() => {
+                      if (px != null && px > 0) setLimitPrice(px.toFixed(priceDecimals));
+                    }}
+                  >
+                    Mark
+                  </button>
+                </div>
+                <p className="text-[11px] text-fog">
+                  {hasLimit
+                    ? `Fills when mark ${isLong ? "≤" : "≥"} $${limitNum.toLocaleString(undefined, { maximumFractionDigits: priceDecimals })}`
+                    : "Set the price to trigger your private open"}
+                </p>
+              </div>
+            )}
 
             <div className="sheet-leverage">
               {market.tradable ? (
@@ -266,13 +311,22 @@ export function MobileOrderSheet({
             <button
               type="button"
               className="sheet-review"
-              disabled={!market.tradable || orderType !== "market" || margin <= 0}
+              disabled={
+                !market.tradable ||
+                (orderType !== "market" && orderType !== "limit") ||
+                margin <= 0 ||
+                (isLimit && !hasLimit)
+              }
               onClick={() => {
                 setKeypad(false);
                 setStep("review");
               }}
             >
-              {!market.tradable ? "Price only" : orderType === "market" ? "Review" : "Coming soon"}
+              {!market.tradable
+                ? "Price only"
+                : orderType === "market" || orderType === "limit"
+                  ? "Review"
+                  : "Coming soon"}
             </button>
 
             {keypad ? (
@@ -317,9 +371,15 @@ export function MobileOrderSheet({
             </div>
             <div className="sheet-rule" />
             <div className="sheet-rows">
+              {isLimit && hasLimit ? (
+                <div>
+                  <span>Limit price</span>
+                  <b>{formatUsd(limitNum, priceDecimals)}</b>
+                </div>
+              ) : null}
               <div>
                 <span>Mark price</span>
-                <b>{px ? formatUsd(px, 2) : "—"}</b>
+                <b>{px ? formatUsd(px, priceDecimals) : "—"}</b>
               </div>
             </div>
             <div className="sheet-rule" />
@@ -348,8 +408,9 @@ export function MobileOrderSheet({
               </div>
             </div>
             <p className="sheet-note">
-              You&apos;re opening a {side.toLowerCase()} {market.label} position with {formatUsdw(margin)} USDW
-              margin at {leverage}x. It settles against the live mark.
+              {isLimit && hasLimit
+                ? `You're placing a private ${side.toLowerCase()} ${market.label} limit order at ${formatUsd(limitNum, priceDecimals)} with ${formatUsdw(margin)} USDW margin at ${leverage}x.`
+                : `You're opening a ${side.toLowerCase()} ${market.label} position with ${formatUsdw(margin)} USDW margin at ${leverage}x. It settles against the live mark.`}
             </p>
             {status.kind === "err" ? <p className="sheet-error">{status.text}</p> : null}
             </div>
@@ -376,9 +437,19 @@ export function MobileOrderSheet({
             <div className="sheet-filled-copy">
               <CheckMark />
               <h2>
-                Order has been
-                <br />
-                filled
+                {success?.kind === "limit" ? (
+                  <>
+                    Limit order
+                    <br />
+                    placed
+                  </>
+                ) : (
+                  <>
+                    Order has been
+                    <br />
+                    filled
+                  </>
+                )}
               </h2>
               <p>
                 {side} {market.label}

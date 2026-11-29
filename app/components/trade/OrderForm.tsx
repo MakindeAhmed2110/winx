@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { usePrivy } from "@privy-io/react-auth";
 import { usePrivyStatus } from "../auth/privy-status";
 import { formatUsdw } from "../../lib/format";
@@ -22,6 +23,8 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
     market,
     sizeUsd,
     setSizeUsd,
+    limitPrice,
+    setLimitPrice,
     usdwDisplay,
     markUsd,
     onOpen,
@@ -32,14 +35,33 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
   const live = useLiveMark(market.extendedMarket);
   const rh = useRhQuote(market.extendedMarket ? "" : market.rh);
   const px = live ?? rh.price ?? markUsd;
+  const priceDecimals = Math.max(2, market.priceDecimals);
+  const isLimit = orderType === "limit";
+
+  useEffect(() => {
+    if (!isLimit || limitPrice !== "" || px == null || px <= 0) return;
+    setLimitPrice(px.toFixed(priceDecimals));
+  }, [isLimit, limitPrice, px, priceDecimals, setLimitPrice]);
+
+  const limitNum = Number(limitPrice.replace(/,/g, ""));
+  const hasLimit = isLimit && Number.isFinite(limitNum) && limitNum > 0;
+  const refPx = hasLimit ? limitNum : px;
   const marginUsd = Number(sizeUsd) || 0;
   const notional = marginUsd * leverage;
   const liqApprox =
-    px && marginUsd > 0
+    refPx && marginUsd > 0
       ? isLong
-        ? px * (1 - 0.9 / leverage)
-        : px * (1 + 0.9 / leverage)
+        ? refPx * (1 - 0.9 / leverage)
+        : refPx * (1 + 0.9 / leverage)
       : null;
+
+  const limitCrossesNow =
+    hasLimit && px != null && px > 0 && (isLong ? px <= limitNum : px >= limitNum);
+
+  const applyOffset = (pct: number) => {
+    if (px == null || px <= 0) return;
+    setLimitPrice((px * (1 + pct)).toFixed(priceDecimals));
+  };
 
   return (
     <div className="trade-panel flex min-h-0 flex-col overflow-hidden bg-black/80 lg:min-h-[640px]">
@@ -56,8 +78,8 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
             type="button"
             className={`trade-tab trade-tab-pill ${orderType === k ? "is-active" : ""}`}
             onClick={() => setOrderType(k)}
-            disabled={k !== "market"}
-            title={k !== "market" ? "Coming with private limit book" : undefined}
+            disabled={k === "trigger"}
+            title={k === "trigger" ? "Coming soon" : undefined}
           >
             {label}
           </button>
@@ -108,6 +130,52 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
           )}
         </div>
 
+        {isLimit && (
+          <div className="space-y-1.5">
+            <div className="trade-input-wrap">
+              <span className="text-[11px] uppercase tracking-wide text-fog">Limit price</span>
+              <input
+                className="trade-input text-right"
+                value={limitPrice}
+                onChange={(e) => setLimitPrice(e.target.value)}
+                placeholder={px ? px.toFixed(priceDecimals) : "0.00"}
+                inputMode="decimal"
+                aria-label="Limit price"
+              />
+              <button
+                type="button"
+                className="shrink-0 rounded border border-white/[0.12] px-1.5 py-0.5 text-[10px] uppercase tracking-wider text-paper/80 hover:border-white/30 hover:text-paper disabled:opacity-40"
+                disabled={px == null || px <= 0}
+                onClick={() => applyOffset(0)}
+              >
+                Mid
+              </button>
+            </div>
+            <div className="flex items-center justify-between gap-2 text-[10px] text-fog">
+              <span>
+                {!hasLimit
+                  ? "Enter a trigger price or click the order book"
+                  : limitCrossesNow
+                    ? "At or across mark · fills immediately"
+                    : `Rests privately · fills ${isLong ? "≤" : "≥"} $${limitNum.toLocaleString(undefined, { maximumFractionDigits: priceDecimals })}`}
+              </span>
+              <div className="flex shrink-0 items-center gap-1">
+                {(isLong ? [-0.01, -0.02, -0.05] : [0.01, 0.02, 0.05]).map((pct) => (
+                  <button
+                    key={pct}
+                    type="button"
+                    className="rounded border border-white/[0.08] px-1.5 py-0.5 text-[10px] tabular-nums text-fog hover:border-white/25 hover:text-paper disabled:opacity-40"
+                    disabled={px == null || px <= 0}
+                    onClick={() => applyOffset(pct)}
+                  >
+                    {pct > 0 ? `+${Math.round(pct * 100)}%` : `${Math.round(pct * 100)}%`}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
         <div className="space-y-1">
           <div className="trade-input-wrap">
             <span className="text-[11px] uppercase tracking-wide text-fog">Size</span>
@@ -127,6 +195,7 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
           needsNetworkSwitch={needsNetworkSwitch}
           busy={busy}
           quoteOnly={!market.tradable}
+          isLimit={isLimit}
           onOpen={onOpen}
           onSwitchNetwork={ensureNetwork}
         />
@@ -187,6 +256,7 @@ function PlaceOrderButton({
   needsNetworkSwitch,
   busy,
   quoteOnly,
+  isLimit,
   onOpen,
   onSwitchNetwork,
 }: {
@@ -195,16 +265,18 @@ function PlaceOrderButton({
   needsNetworkSwitch: boolean;
   busy: boolean;
   quoteOnly: boolean;
+  isLimit: boolean;
   onOpen: () => void | Promise<void>;
   onSwitchNetwork: () => Promise<boolean>;
 }) {
   const status = usePrivyStatus();
+  const baseLabel = isLimit ? "Place limit order" : "Place order";
   if (quoteOnly) {
-    return <OrderButton canTrade={false} busy={busy} onClick={onOpen} label="Price only" />;
+    return <OrderButton canTrade={false} busy={busy} isLimit={isLimit} onClick={onOpen} label="Price only" />;
   }
   if (status !== "ready") {
     return (
-      <OrderButton canTrade={false} busy={busy} onClick={onOpen} label="Place order" />
+      <OrderButton canTrade={false} busy={busy} isLimit={isLimit} onClick={onOpen} label={baseLabel} />
     );
   }
   return (
@@ -213,6 +285,7 @@ function PlaceOrderButton({
       canSign={canSign}
       needsNetworkSwitch={needsNetworkSwitch}
       busy={busy}
+      isLimit={isLimit}
       onOpen={onOpen}
       onSwitchNetwork={onSwitchNetwork}
     />
@@ -224,6 +297,7 @@ function AuthedPlaceOrder({
   canSign,
   needsNetworkSwitch,
   busy,
+  isLimit,
   onOpen,
   onSwitchNetwork,
 }: {
@@ -231,6 +305,7 @@ function AuthedPlaceOrder({
   canSign: boolean;
   needsNetworkSwitch: boolean;
   busy: boolean;
+  isLimit: boolean;
   onOpen: () => void | Promise<void>;
   onSwitchNetwork: () => Promise<boolean>;
 }) {
@@ -238,7 +313,9 @@ function AuthedPlaceOrder({
   const canTrade = authenticated && isConnected;
   const label = needsNetworkSwitch
     ? "Switch to Robinhood testnet"
-    : "Place order";
+    : isLimit
+      ? "Place limit order"
+      : "Place order";
 
   const onClick = async () => {
     if (needsNetworkSwitch) {
@@ -252,6 +329,7 @@ function AuthedPlaceOrder({
     <OrderButton
       canTrade={canTrade}
       busy={busy}
+      isLimit={isLimit}
       onClick={onClick}
       label={label}
       softDisable={canTrade && !canSign && !needsNetworkSwitch}
@@ -262,12 +340,14 @@ function AuthedPlaceOrder({
 function OrderButton({
   canTrade,
   busy,
+  isLimit,
   onClick,
   label,
   softDisable = false,
 }: {
   canTrade: boolean;
   busy: boolean;
+  isLimit: boolean;
   onClick: () => void | Promise<void>;
   label: string;
   softDisable?: boolean;
@@ -280,7 +360,7 @@ function OrderButton({
       aria-busy={softDisable || busy}
       onClick={() => void onClick()}
     >
-      {busy ? "Shielding & proving…" : label}
+      {busy ? (isLimit ? "Shielding limit…" : "Shielding & proving…") : label}
     </button>
   );
 }

@@ -53,6 +53,7 @@ export function OrderBook({
   onToggle,
   forcedTab,
   hideTabs = false,
+  onSelectPrice,
 }: {
   marketKey: MarketKey;
   collapsed?: boolean;
@@ -61,6 +62,7 @@ export function OrderBook({
   onToggle?: () => void;
   forcedTab?: BookTab;
   hideTabs?: boolean;
+  onSelectPrice?: (price: number) => void;
 }) {
   const [tab, setTab] = useState<BookTab>(forcedTab ?? "book");
   const live = !collapsed;
@@ -102,7 +104,7 @@ export function OrderBook({
 
         <div key={activeTab} className="trade-swap min-h-0 flex-1 overflow-hidden">
           {activeTab === "book" ? (
-            <BookBody marketKey={marketKey} live={live} />
+            <BookBody marketKey={marketKey} live={live} onSelectPrice={onSelectPrice} />
           ) : (
             <TradesBody marketKey={marketKey} live={live} />
           )}
@@ -129,7 +131,15 @@ export function OrderBook({
   );
 }
 
-function BookBody({ marketKey, live }: { marketKey: MarketKey; live: boolean }) {
+function BookBody({
+  marketKey,
+  live,
+  onSelectPrice,
+}: {
+  marketKey: MarketKey;
+  live: boolean;
+  onSelectPrice?: (price: number) => void;
+}) {
   const market = markets[marketKey];
   const ticks = ticksFor(marketKey, market.priceDecimals);
   const [tickIndex, setTickIndex] = useState(0);
@@ -211,6 +221,7 @@ function BookBody({ marketKey, live }: { marketKey: MarketKey; live: boolean }) 
                   priceDecimals={priceDecimals}
                   size={fmtSize(level)}
                   total={fmtSize(level, true)}
+                  onSelectPrice={onSelectPrice}
                 />
               ) : (
                 <EmptyRow key={`ae${i}`} />
@@ -232,6 +243,7 @@ function BookBody({ marketKey, live }: { marketKey: MarketKey; live: boolean }) 
                   priceDecimals={priceDecimals}
                   size={fmtSize(level)}
                   total={fmtSize(level, true)}
+                  onSelectPrice={onSelectPrice}
                 />
               ) : (
                 <EmptyRow key={`be${i}`} />
@@ -324,6 +336,7 @@ function BookRow({
   priceDecimals,
   size,
   total,
+  onSelectPrice,
 }: {
   level: BookLevel;
   side: "ask" | "bid";
@@ -331,6 +344,7 @@ function BookRow({
   priceDecimals: number;
   size: string;
   total: string;
+  onSelectPrice?: (price: number) => void;
 }) {
   const ask = side === "ask";
   const prevSize = useRef(level.size);
@@ -343,7 +357,13 @@ function BookRow({
   }, [level.size]);
 
   return (
-    <div className="book-in relative flex h-[33px] w-full items-center gap-2.5 overflow-clip px-5">
+    <div
+      className={`book-in relative flex h-[33px] w-full items-center gap-2.5 overflow-clip px-5 ${
+        onSelectPrice ? "cursor-pointer hover:bg-white/[0.04]" : ""
+      }`}
+      onClick={onSelectPrice ? () => onSelectPrice(level.price) : undefined}
+      title={onSelectPrice ? "Click to set limit price" : undefined}
+    >
       <span
         aria-hidden
         className={`absolute top-1/2 left-0 h-[38px] -translate-y-1/2 border-l-[3px] transition-[width] duration-300 ease-out ${

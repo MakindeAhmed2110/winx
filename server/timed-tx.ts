@@ -32,6 +32,9 @@ let leadAdjustMs = 0;
 const CLOSE_SELECTOR = toFunctionSelector(
   engineAbi.find((item) => item.type === "function" && item.name === "close")!,
 );
+const OPEN_SELECTOR = toFunctionSelector(
+  engineAbi.find((item) => item.type === "function" && item.name === "open")!,
+);
 
 function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -166,6 +169,75 @@ export async function sendCloseInSecond(data: Hex, closedAt: bigint) {
     timestamp: block.timestamp,
     status: receipt.status,
     matched: block.timestamp === closedAt && receipt.status === "success",
+  };
+}
+
+/**
+ * Broadcast a Groth16-proved open() when a private limit order hits its price.
+ * PerpEngine.open() does not check msg.sender (owner is bound inside the proof),
+ * so the relayer submits it without requiring an interactive wallet prompt.
+ */
+export async function sendRelayedOpen(data: Hex) {
+  if (!data.startsWith(OPEN_SELECTOR)) {
+    throw new Error("Only an open can be relayed here");
+  }
+  const key = loadFaucetPrivateKey();
+  if (!key) throw new Error("Open relayer is not configured");
+  const account = privateKeyToAccount(key);
+
+  const publicClient = chainClient();
+  const head = await publicClient.getBlock();
+  const base = head.baseFeePerGas ?? 0n;
+  const maxPriorityFeePerGas = 1_000_000_000n;
+  const maxFeePerGas = base + 2_000_000_000n;
+  const gas = 1_600_000n;
+  const balance = await publicClient.getBalance({ address: account.address });
+  if (balance < gas * maxFeePerGas) throw new Error("Open relayer is low on ETH");
+
+  const hash = await withFaucetSenderLock(async () => {
+    const [pending, latest] = await Promise.all([
+      publicClient.getTransactionCount({ address: account.address, blockTag: "pending" }),
+      publicClient.getTransactionCount({ address: account.address, blockTag: "latest" }),
+    ]);
+    let nonce = pending > latest ? pending : latest;
+    const wallet = createWalletClient({
+      account,
+      chain,
+      transport: http(RPC, { batch: false, timeout: 8_000 }),
+    });
+    const tx = {
+      account,
+      chain,
+      to: ENGINE,
+      data,
+      gas,
+      maxPriorityFeePerGas,
+      maxFeePerGas,
+    } as const;
+    try {
+      return await wallet.sendTransaction({ ...tx, nonce });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (!/nonce too low/i.test(message)) throw error;
+      const stated = message.match(/state:\s*(\d+)/);
+      const bumped = stated ? Number(stated[1]) : nonce + 1;
+      const again = await publicClient.getTransactionCount({
+        address: account.address,
+        blockTag: "pending",
+      });
+      nonce = Math.max(bumped, again, nonce + 1);
+      return wallet.sendTransaction({ ...tx, nonce });
+    }
+  });
+
+  const receipt = await publicClient.waitForTransactionReceipt({ hash, timeout: 25_000 });
+  const block = await publicClient.getBlock({ blockNumber: receipt.blockNumber });
+  console.info(`[limit-open] included ${block.timestamp} ${receipt.status} ${hash}`);
+  return {
+    hash,
+    timestamp: block.timestamp,
+    status: receipt.status,
+    ok: receipt.status === "success",
   };
 }
 

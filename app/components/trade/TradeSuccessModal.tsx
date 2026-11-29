@@ -37,13 +37,28 @@ export type CloseSuccess = {
   protocolFee: string;
 };
 
+export type LimitPlacedSuccess = {
+  kind: "limit";
+  txHash?: string;
+  marketId: number;
+  isLong: boolean;
+  leverage: number;
+  margin: string;
+  size: string;
+  limitPrice: string;
+};
+
 export type UnshieldSuccess = {
   kind: "unshield";
   txHash: string;
   amount: string;
 };
 
-export type TradeSuccess = OpenSuccess | CloseSuccess | UnshieldSuccess;
+export type TradeSuccess =
+  | OpenSuccess
+  | LimitPlacedSuccess
+  | CloseSuccess
+  | UnshieldSuccess;
 
 function marketMeta(marketId: number) {
   return marketById(marketId) ?? markets.btc;
@@ -68,10 +83,12 @@ export function TradeSuccessModal({
   onPrimary: () => void;
 }) {
   const unshielded = result.kind === "unshield";
+  const limitPlaced = result.kind === "limit";
   const meta = unshielded ? null : marketMeta(result.marketId);
   const side = unshielded ? "" : result.isLong ? "Long" : "Short";
   const opened = result.kind === "open";
   const unshieldedAmount = unshielded ? formatUsdw(safeTokenAmount(result.amount)) : "";
+  const limitPriceUsd = limitPlaced ? Number(result.limitPrice) / 1e8 : null;
 
   let pnlLine: string | null = null;
   if (result.kind === "close") {
@@ -101,6 +118,12 @@ export function TradeSuccessModal({
               <br />
               unshielded
             </>
+          ) : limitPlaced ? (
+            <>
+              Limit order
+              <br />
+              placed
+            </>
           ) : opened ? (
             <>
               Order has been
@@ -120,6 +143,9 @@ export function TradeSuccessModal({
         ) : (
           <p>
             {side} {meta?.label}
+            {limitPriceUsd != null
+              ? ` @ $${limitPriceUsd.toLocaleString(undefined, { maximumFractionDigits: meta?.priceDecimals ?? 2 })}`
+              : ""}
           </p>
         )}
         {pnlLine ? <p className={pnlLine.startsWith("+") ? "is-up" : "is-down"}>{pnlLine}</p> : null}

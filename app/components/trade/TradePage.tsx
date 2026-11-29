@@ -126,6 +126,7 @@ export function TradePage() {
                       collapsed={bookHidden}
                       collapsible={bookBeside}
                       onToggle={() => setBookCollapsed((v) => !v)}
+                      onSelectPrice={desk.selectBookPrice}
                     />
                   </div>
                 </div>
@@ -175,7 +176,9 @@ export function TradePage() {
                 ? "notes"
                 : desk.success?.kind === "unshield"
                   ? "balances"
-                  : "positions",
+                  : desk.success?.kind === "limit"
+                    ? "orders"
+                    : "positions",
             );
           }}
         />

@@ -21065,6 +21065,9 @@ var leadAdjustMs = 0;
 var CLOSE_SELECTOR = toFunctionSelector(
   engineAbi.find((item) => item.type === "function" && item.name === "close")
 );
+var OPEN_SELECTOR = toFunctionSelector(
+  engineAbi.find((item) => item.type === "function" && item.name === "open")
+);
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -21182,6 +21185,66 @@ async function sendCloseInSecond(data, closedAt) {
     matched: block.timestamp === closedAt && receipt.status === "success"
   };
 }
+async function sendRelayedOpen(data) {
+  if (!data.startsWith(OPEN_SELECTOR)) {
+    throw new Error("Only an open can be relayed here");
+  }
+  const key = loadFaucetPrivateKey();
+  if (!key) throw new Error("Open relayer is not configured");
+  const account = privateKeyToAccount(key);
+  const publicClient = chainClient();
+  const head = await publicClient.getBlock();
+  const base = head.baseFeePerGas ?? 0n;
+  const maxPriorityFeePerGas = 1000000000n;
+  const maxFeePerGas = base + 2000000000n;
+  const gas = 1600000n;
+  const balance = await publicClient.getBalance({ address: account.address });
+  if (balance < gas * maxFeePerGas) throw new Error("Open relayer is low on ETH");
+  const hash3 = await withFaucetSenderLock(async () => {
+    const [pending, latest] = await Promise.all([
+      publicClient.getTransactionCount({ address: account.address, blockTag: "pending" }),
+      publicClient.getTransactionCount({ address: account.address, blockTag: "latest" })
+    ]);
+    let nonce = pending > latest ? pending : latest;
+    const wallet = createWalletClient({
+      account,
+      chain,
+      transport: http(RPC, { batch: false, timeout: 8e3 })
+    });
+    const tx = {
+      account,
+      chain,
+      to: ENGINE,
+      data,
+      gas,
+      maxPriorityFeePerGas,
+      maxFeePerGas
+    };
+    try {
+      return await wallet.sendTransaction({ ...tx, nonce });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (!/nonce too low/i.test(message)) throw error;
+      const stated = message.match(/state:\s*(\d+)/);
+      const bumped = stated ? Number(stated[1]) : nonce + 1;
+      const again = await publicClient.getTransactionCount({
+        address: account.address,
+        blockTag: "pending"
+      });
+      nonce = Math.max(bumped, again, nonce + 1);
+      return wallet.sendTransaction({ ...tx, nonce });
+    }
+  });
+  const receipt = await publicClient.waitForTransactionReceipt({ hash: hash3, timeout: 25e3 });
+  const block = await publicClient.getBlock({ blockNumber: receipt.blockNumber });
+  console.info(`[limit-open] included ${block.timestamp} ${receipt.status} ${hash3}`);
+  return {
+    hash: hash3,
+    timestamp: block.timestamp,
+    status: receipt.status,
+    ok: receipt.status === "success"
+  };
+}
 
 // server/timed-tx-middleware.ts
 function json(res, status, body) {
@@ -21223,11 +21286,26 @@ async function handleTimedTxRequest(req, res) {
     return;
   }
   const data = payload.data;
-  const closedAtRaw = payload.closedAt;
   if (typeof data !== "string" || !isHex(data) || data.length < 10) {
-    json(res, 400, { error: "Missing close data" });
+    json(res, 400, { error: "Missing transaction data" });
     return;
   }
+  if (payload.kind === "open") {
+    try {
+      const sent = await sendRelayedOpen(data);
+      json(res, 200, {
+        ok: sent.ok,
+        hash: sent.hash,
+        timestamp: sent.timestamp.toString(),
+        status: sent.status
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Limit fill failed";
+      json(res, 400, { error: message.replace(/0x[0-9a-fA-F]{64}/g, "0x\u2026") });
+    }
+    return;
+  }
+  const closedAtRaw = payload.closedAt;
   if (typeof closedAtRaw !== "string" || !/^\d+$/.test(closedAtRaw)) {
     json(res, 400, { error: "Missing close second" });
     return;
