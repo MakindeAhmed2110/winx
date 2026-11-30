@@ -54,6 +54,7 @@ import {
 import { appendLeafAfterInsert, resyncVaultLeaves } from "../lib/privacy/vaultSync";
 import { requestKeeperMarkSync, settlementUpdatedAt, syncAggregatorMarks } from "../lib/syncMarks";
 import { sendTimedClose } from "../lib/timed-tx";
+import { useDemoDesk } from "./useDemoDesk";
 import type { TradeSuccess } from "../components/trade/TradeSuccessModal";
 
 function sleep(ms: number) {
@@ -361,7 +362,11 @@ export function useTradeDesk() {
     };
   }, [publicClient, refreshLocal]);
 
-  const { data: usdwBal, refetch: refetchUsdw } = useReadContract({
+  const {
+    data: usdwBal,
+    refetch: refetchUsdw,
+    isLoading: usdwLoading,
+  } = useReadContract({
     address: addresses.usdw,
     abi: erc20Abi,
     functionName: "balanceOf",
@@ -369,7 +374,7 @@ export function useTradeDesk() {
     query: { enabled: !!address, refetchInterval: 8_000 },
   });
 
-  const { data: mark } = useReadContract({
+  const { data: mark, isLoading: markLoading } = useReadContract({
     address: addresses.oracle,
     abi: oracleAbi,
     functionName: "getPrice",
@@ -1251,7 +1256,7 @@ export function useTradeDesk() {
     setLeverage(markets[key].maxLeverage);
   }, []);
 
-  return {
+  const desk = {
     address,
     isConnected: isConnected || !!address,
     /** True when a wagmi signer is ready on Robinhood testnet. */
@@ -1297,8 +1302,12 @@ export function useTradeDesk() {
     onDownloadNotes,
     onDownloadNote,
     refetchUsdw,
+    /** First balance or oracle read still in flight. */
+    loading: usdwLoading || markLoading,
     busy: status.kind === "work",
   };
+  // `?demo=1` on the dev server swaps in the pretend account (lib/demo-account).
+  return useDemoDesk(desk);
 }
 
 export type TradeDeskState = ReturnType<typeof useTradeDesk>;

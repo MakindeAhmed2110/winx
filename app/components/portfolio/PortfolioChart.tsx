@@ -168,15 +168,6 @@ export function PortfolioChart({
                 vectorEffect="non-scaling-stroke"
               />
             </svg>
-            <span
-              className="portfolio-chart-now"
-              style={{
-                left: `${(last[0] / width) * 100}%`,
-                top: `${(last[1] / height) * 100}%`,
-                background: stroke,
-                boxShadow: `0 0 0 6px ${up ? "rgba(15,237,191,0.28)" : "rgba(246,61,109,0.28)"}, 0 0 18px ${stroke}`,
-              }}
-            />
             </div>
           </div>
           <div className="portfolio-chart-x">

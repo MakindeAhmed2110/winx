@@ -5,6 +5,8 @@ type Props = {
   up: boolean;
   width?: number;
   height?: number;
+  /** Figma's phone market rows use a 0.6px line. */
+  strokeWidth?: number;
 };
 
 /**
@@ -12,7 +14,7 @@ type Props = {
  * the area under it filled from the line colour at 20% down to clear. Teal
  * (#0fedbe) when the market is up, pink (#f63c6b) when it's down.
  */
-export function Sparkline({ closes, up, width = 75, height = 26 }: Props) {
+export function Sparkline({ closes, up, width = 75, height = 26, strokeWidth = 1 }: Props) {
   const gradientId = useId();
   if (closes.length < 2) {
     return <span className="markets-spark markets-spark-empty" aria-hidden />;
@@ -22,8 +24,8 @@ export function Sparkline({ closes, up, width = 75, height = 26 }: Props) {
   const span = max - min || 1;
   const pts = closes.map((close, index) => {
     const x = (index / (closes.length - 1)) * width;
-    // 1px inset top and bottom so the 1px stroke isn't clipped.
-    const y = height - 1 - ((close - min) / span) * (height - 2);
+    // Inset top and bottom by the stroke width so the line isn't clipped.
+    const y = height - strokeWidth - ((close - min) / span) * (height - strokeWidth * 2);
     return [x, y] as const;
   });
   const line = pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
@@ -49,7 +51,7 @@ export function Sparkline({ closes, up, width = 75, height = 26 }: Props) {
         points={line}
         fill="none"
         stroke={color}
-        strokeWidth="1"
+        strokeWidth={strokeWidth}
         strokeLinejoin="round"
         strokeLinecap="round"
       />

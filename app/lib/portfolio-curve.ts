@@ -111,8 +111,10 @@ export function buildEquityCurve(args: {
   const now = args.now ?? Date.now();
   const { start, end } = curveWindow(args.range, args.positions, args.steps, now);
   const span = Math.max(1, end - start);
-  // A transfer stamped on the latest block is not a real end-of-chart deposit.
-  const steps = args.steps.filter((step) => step.t >= start && step.t <= end - span * 0.04);
+  // Keep every transfer up to now, including one made a moment ago (a faucet
+  // claim): it shows as a step at the right edge. A block time estimated
+  // slightly past now still counts as "just now".
+  const steps = args.steps.map((step) => (step.t > end ? { ...step, t: end } : step));
   const count = 96;
   const points: EquitySample[] = [];
   for (let i = 0; i < count; i += 1) {

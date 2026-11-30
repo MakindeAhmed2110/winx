@@ -12,11 +12,15 @@ import {
   isDirectWallet,
 } from "../../lib/operating-wallet";
 import type { LocalPosition } from "../../lib/privacy/notes";
-import { MobileTradeDock } from "../trade/MobileTradeDock";
+import { PositionsPanel } from "../trade/PositionsPanel";
 import { TradeHeader } from "../trade/TradeHeader";
 import { TradeFooter } from "../trade/TradeFooter";
 import { CardGlow, type GlowLayer } from "../CardGlow";
 import { PageBackdrop } from "../PageBackdrop";
+import { SellAllPopup } from "../Popup";
+import { PortfolioOverviewSkeleton } from "../PageSkeletons";
+import { PositionsSkeleton, SkeletonCover, skelHost } from "../trade/TradeSkeletons";
+import { usePageReadyGate } from "../../lib/page-ready";
 
 /** The Portfolio overview card's two Figma glows (card 1678 x 516 in Figma). */
 const PORTFOLIO_GLOW: readonly GlowLayer[] = [
@@ -71,7 +75,9 @@ export function PortfolioPage() {
   const [range, setRange] = useState("All");
   const [pane, setPane] = useState<MobilePane>("worth");
   const [accountTab, setAccountTab] = useState<AccountTab>("positions");
-  const [cash, setCash] = useState<"deposit" | "withdraw" | null>(null);
+  const [cash, setCash] = useState<"deposit" | "withdraw" | "swap" | null>(null);
+  const [sellAll, setSellAll] = useState(false);
+  const [closingAll, setClosingAll] = useState(false);
 
   const rows = useMemo(() => {
     return desk.positions.map((position) => {
@@ -96,6 +102,10 @@ export function PortfolioPage() {
   const headline =
     view === "shielded" ? shielded : view === "unshielded" ? wallet : totalEquity;
   const connected = Boolean(desk.address);
+  // The chips under the headline follow the balance tab: Shielded is the
+  // shielded USDW and the private positions (no ETH: it only sits in the
+  // wallet, for gas); Unshielded is the wallet's USDW and ETH (no positions).
+  const chipUsdw = view === "shielded" ? shielded : view === "unshielded" ? wallet : wallet + shielded;
   const btcQty = rows
     .filter((row) => row.position.marketId === markets.btc.id)
     .reduce((sum, row) => sum + row.qty, 0);
@@ -113,10 +123,24 @@ export function PortfolioPage() {
     [rows],
   );
   const principal = wallet + shielded + rows.reduce((sum, row) => sum + row.margin, 0);
-  const usdw = useUsdwSeries(desk.address, connected ? principal : 0, curvePositions, range);
+  // The chart and its % follow the balance tab (All / Shielded / Unshielded).
+  const usdw = useUsdwSeries(
+    desk.address,
+    connected
+      ? { total: principal, shielded, wallet }
+      : { total: 0, shielded: 0, wallet: 0 },
+    curvePositions,
+    range,
+    view,
+  );
   const usdwStart = usdw.points[0]?.v ?? 0;
   const usdwEnd = usdw.points[usdw.points.length - 1]?.v ?? (connected ? totalEquity : 0);
   const usdwChange = usdwEnd - usdwStart;
+  // Perps' skeleton behaviour: shimmer until sign-in, the wallet reads and the
+  // chart history are in (then images and fonts), and fade the content in once.
+  const { phase, revealed } = usePageReadyGate(
+    privyStatus !== "loading" && !desk.loading,
+  );
   // Figma shows the move over the chart's range as a percentage (+2.36%).
   const usdwChangePct = usdwStart > 0 ? (usdwChange / usdwStart) * 100 : 0;
 
@@ -147,12 +171,14 @@ export function PortfolioPage() {
           </div>
           <div className="portfolio-actions">
             <button type="button" onClick={() => setCash("deposit")}>
-              Deposit
+              <span>Deposit</span>
             </button>
             <button type="button" onClick={() => setCash("withdraw")}>
-              Withdraw
+              <span>Withdraw</span>
             </button>
-            <button type="button">Swap</button>
+            <button type="button" onClick={() => setCash("swap")}>
+              <span>Swap</span>
+            </button>
             <button type="button" className="portfolio-gear" aria-label="Settings">
               <img src="/logo/gear.svg" alt="" width={16} height={16} />
             </button>
@@ -169,18 +195,21 @@ export function PortfolioPage() {
             className={pane === "worth" ? "is-active" : ""}
             onClick={() => setPane("worth")}
           >
-            Total worth
+            <span>Total worth</span>
           </button>
           <button
             type="button"
             className={pane === "positions" ? "is-active" : ""}
             onClick={() => setPane("positions")}
           >
-            Positions
+            <span>Positions</span>
           </button>
         </div>
 
-        <section className="portfolio-overview">
+        <section className={`portfolio-overview ${skelHost(phase)}`} aria-busy={!revealed}>
+          <SkeletonCover phase={phase}>
+            <PortfolioOverviewSkeleton />
+          </SkeletonCover>
           <CardGlow layers={PORTFOLIO_GLOW} className="-z-10" />
           <div className="portfolio-overview-copy">
             <div className="portfolio-tabs" role="tablist" aria-label="Balance view">
@@ -205,18 +234,19 @@ export function PortfolioPage() {
             </div>
             <div className="portfolio-chips">
               <span>
-                <img src="/logo/winx-mark.svg" alt="" width={20} height={16} />
-                {money(connected ? wallet + shielded : 0, 4)}
+                {/* USDW balance: the minimal Winx logo (21 x 16). */}
+                <img className="portfolio-chip-winx" src="/logo/winx-minimal.svg" alt="" width={21} height={16} />
+                {money(connected ? chipUsdw : 0, 4)}
               </span>
               <i />
               <span>
                 <img src="/assets/eth.svg" alt="" width={16} height={16} />
-                {desk.ethDisplay}
+                {view === "shielded" ? (0).toFixed(6) : desk.ethDisplay}
               </span>
               <i />
               <span>
                 <img src="/assets/btc.svg" alt="" width={16} height={16} />
-                {(connected ? btcQty : 0).toFixed(4)}
+                {(connected && view !== "unshielded" ? btcQty : 0).toFixed(4)}
               </span>
             </div>
           </div>
@@ -237,7 +267,11 @@ export function PortfolioPage() {
             <PortfolioChart points={usdw.points} start={usdw.start} end={usdw.end} />
           </div>
           <div className="portfolio-stats">
-            {stats.map(([key, label, value, up]) => (
+            {/* The Shielded and Unshielded rows are the split shown under All;
+                on those tabs the headline already is that balance. */}
+            {stats
+              .filter(([key]) => view === "all" || (key !== "shielded" && key !== "unshielded"))
+              .map(([key, label, value, up]) => (
               <div key={key} className={`portfolio-stat is-${key}`}>
                 <span className={key === "volume" ? "is-dotted" : undefined}>{label}</span>
                 <b className={key === "pnl" ? (up ? "is-up" : "is-down") : undefined}>
@@ -248,84 +282,94 @@ export function PortfolioPage() {
           </div>
         </section>
 
-        <section className="portfolio-account">
-          <div className="portfolio-account-bar">
-            <div className="portfolio-tabs" role="tablist" aria-label="Account">
-              {ACCOUNT_TABS.map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  className={accountTab === tab.id ? "is-active" : ""}
-                  onClick={() => setAccountTab(tab.id)}
-                >
-                  <span>{tab.label}</span>
-                </button>
-              ))}
-            </div>
-            {/* Figma Filter trigger (50%). Filtering isn't built yet. */}
-            <button
-              type="button"
-              className="portfolio-filter"
-              disabled
-              title="Filters are coming soon"
-            >
-              <span>Filter</span>
-              <img src="/icons/funnel-20.svg" alt="" width={20} height={20} />
-            </button>
+        <section className={`portfolio-account ${skelHost(phase)}`} aria-busy={!revealed}>
+          <SkeletonCover phase={phase}>
+            <PositionsSkeleton />
+          </SkeletonCover>
+          {/* Phones: Figma "Positions" pane, the same cards as the Perps screen. */}
+          <div className="portfolio-mobile-positions lg:hidden">
+            <PositionsPanel desk={desk} variant="portfolio" />
           </div>
 
-          {accountTab === "positions" ? (
-            <PositionsTable
-              rows={rows}
-              busy={desk.busy}
-              canClose={connected}
-              onClose={(position) => void desk.onClosePosition(position)}
-            />
-          ) : null}
-
-          {accountTab === "balances" ? (
-            <div className="portfolio-table-wrap">
-              <div className="portfolio-row is-head">
-                <span>Asset</span>
-                <span>Wallet</span>
-                <span>Shielded</span>
-                <span />
+          <div className="max-lg:hidden">
+            <div className="portfolio-account-bar">
+              <div className="portfolio-tabs" role="tablist" aria-label="Account">
+                {ACCOUNT_TABS.map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    className={accountTab === tab.id ? "is-active" : ""}
+                    onClick={() => setAccountTab(tab.id)}
+                  >
+                    <span>{tab.label}</span>
+                  </button>
+                ))}
               </div>
-              <div className="portfolio-row">
-                <span>USDW</span>
-                <span>{desk.usdwDisplay}</span>
-                <span>{desk.shieldedDisplay}</span>
-                <span className="portfolio-row-action">
-                  {desk.shieldedBal > 0n ? (
-                    <button
-                      type="button"
-                      className="portfolio-unshield"
-                      disabled={desk.busy || !connected}
-                      onClick={() => void desk.onWithdraw()}
-                    >
-                      Unshield
-                    </button>
-                  ) : null}
-                </span>
-              </div>
-              <div className="portfolio-row">
-                <span>ETH</span>
-                <span>{desk.ethDisplay}</span>
-                <span>—</span>
-                <span />
-              </div>
+              {/* Figma Filter trigger (50%). Filtering isn't built yet. */}
+              <button
+                type="button"
+                className="portfolio-filter"
+                disabled
+                title="Filters are coming soon"
+              >
+                <span>Filter</span>
+                <img src="/icons/funnel-20.svg" alt="" width={20} height={20} />
+              </button>
             </div>
-          ) : null}
 
-          {accountTab !== "positions" && accountTab !== "balances" ? (
-            <p className="portfolio-empty">Nothing here yet.</p>
-          ) : null}
+            {accountTab === "positions" ? (
+              <PositionsTable
+                rows={rows}
+                busy={desk.busy}
+                canClose={connected}
+                onClose={(position) => void desk.onClosePosition(position)}
+                onSellAll={() => setSellAll(true)}
+              />
+            ) : null}
+
+            {accountTab === "balances" ? (
+              <div className="portfolio-table-wrap">
+                <div className="portfolio-row is-head">
+                  <span>Asset</span>
+                  <span>Wallet</span>
+                  <span>Shielded</span>
+                  <span />
+                </div>
+                <div className="portfolio-row">
+                  <span>USDW</span>
+                  <span>{desk.usdwDisplay}</span>
+                  <span>{desk.shieldedDisplay}</span>
+                  <span className="portfolio-row-action">
+                    {desk.shieldedBal > 0n ? (
+                      <button
+                        type="button"
+                        className="portfolio-unshield"
+                        disabled={desk.busy || !connected}
+                        onClick={() => void desk.onWithdraw()}
+                      >
+                        Unshield
+                      </button>
+                    ) : null}
+                  </span>
+                </div>
+                <div className="portfolio-row">
+                  <span>ETH</span>
+                  <span>{desk.ethDisplay}</span>
+                  <span>—</span>
+                  <span />
+                </div>
+              </div>
+            ) : null}
+
+            {accountTab !== "positions" && accountTab !== "balances" ? (
+              <p className="portfolio-empty">Nothing here yet.</p>
+            ) : null}
+          </div>
         </section>
       </main>
 
       <TradeFooter />
 
-      <MobileTradeDock active="portfolio" showSides={false} />
 
       {cash ? (
         <PortfolioCashModal
@@ -335,6 +379,27 @@ export function PortfolioPage() {
           onClose={() => setCash(null)}
           onDone={() => {
             void desk.refetchUsdw?.();
+          }}
+        />
+      ) : null}
+
+      {sellAll ? (
+        <SellAllPopup
+          count={rows.length}
+          pnl={pnl}
+          busy={closingAll}
+          onCancel={() => setSellAll(false)}
+          onConfirm={() => {
+            void (async () => {
+              setClosingAll(true);
+              try {
+                // Closes go one after another; each proves and settles on its own.
+                for (const row of rows) await desk.onClosePosition(row.position);
+              } finally {
+                setClosingAll(false);
+                setSellAll(false);
+              }
+            })();
           }}
         />
       ) : null}
@@ -439,6 +504,7 @@ function PositionsTable({
   busy,
   canClose,
   onClose,
+  onSellAll,
 }: {
   rows: {
     position: LocalPosition;
@@ -452,6 +518,8 @@ function PositionsTable({
   busy: boolean;
   canClose: boolean;
   onClose: (position: LocalPosition) => void;
+  /** Opens Figma's Sell all popup. */
+  onSellAll: () => void;
 }) {
   return (
     <div className="portfolio-table-wrap">
@@ -470,10 +538,7 @@ function PositionsTable({
             type="button"
             className="portfolio-sell"
             disabled={busy || !canClose || rows.length === 0}
-            onClick={() => {
-              const first = rows[0]?.position;
-              if (first) onClose(first);
-            }}
+            onClick={onSellAll}
           >
             Sell all
           </button>

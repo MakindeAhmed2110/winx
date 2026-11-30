@@ -100,79 +100,83 @@ export function LeverageSlider({
         <span className={`font-mono tabular-nums text-white ${TRIM}`}>{value}x</span>
       </div>
 
-      <div
-        ref={areaRef}
-        className="group relative h-[25px] cursor-pointer touch-none select-none"
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={endDrag}
-        onPointerCancel={endDrag}
-      >
-        <div className="absolute inset-x-0 top-[9px] h-1 overflow-hidden bg-[rgba(217,217,217,0.2)]">
-          {/* Figma Fill: #ee63fc with Overlay blend over the track. Element blend
-              modes can't reach through the order panel's backdrop blur (it
-              isolates its contents), so the overlay is done here with
-              background-blend-mode over an opaque copy of the track as it looks
-              on the panel (gray 20% over near-black = #2c2c2c). The result is
-              Figma's overlay color, about rgb(82, 34, 87). */}
-          <div
-            className="absolute inset-y-0 left-0 bg-[#2c2c2c] bg-[linear-gradient(#ee63fc,#ee63fc)] bg-blend-overlay"
-            style={{ width: at(p) }}
-          />
-          {/* Ticks are clipped to the 4px track, as in Figma. */}
-          {[0, 1, 2, 3, 4].map((i) => (
-            <span
-              key={i}
-              aria-hidden
-              className="absolute inset-y-0 w-px"
-              style={{
-                left: `calc((100% - 1px) * ${i / 4})`,
-                backgroundColor: i / 4 <= p ? TICK_UNDER_FILL : TICK,
-              }}
+      {/* The track and its scale sit half a knob (12.5px) in from each side,
+          so the knob stays inside the slider at 1x and at max. */}
+      <div className="flex flex-col gap-2.5 px-[12.5px]">
+        <div
+          ref={areaRef}
+          className="group relative h-[25px] cursor-pointer touch-none select-none"
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={endDrag}
+          onPointerCancel={endDrag}
+        >
+          <div className="absolute inset-x-0 top-[9px] h-1 overflow-hidden bg-[rgba(217,217,217,0.2)]">
+            {/* Figma Fill: #ee63fc with Overlay blend over the track. Element blend
+                modes can't reach through the order panel's backdrop blur (it
+                isolates its contents), so the overlay is done here with
+                background-blend-mode over an opaque copy of the track as it looks
+                on the panel (gray 20% over near-black = #2c2c2c). The result is
+                Figma's overlay color, about rgb(82, 34, 87). */}
+            <div
+              className="absolute inset-y-0 left-0 bg-[#2c2c2c] bg-[linear-gradient(#ee63fc,#ee63fc)] bg-blend-overlay"
+              style={{ width: at(p) }}
             />
-          ))}
-          {/* Track stroke, drawn above the fill as in Figma. */}
-          <div className="pointer-events-none absolute inset-0 border border-white/10" />
+            {/* Ticks are clipped to the 4px track, as in Figma. */}
+            {[0, 1, 2, 3, 4].map((i) => (
+              <span
+                key={i}
+                aria-hidden
+                className="absolute inset-y-0 w-px"
+                style={{
+                  left: `calc((100% - 1px) * ${i / 4})`,
+                  backgroundColor: i / 4 <= p ? TICK_UNDER_FILL : TICK,
+                }}
+              />
+            ))}
+            {/* Track stroke, drawn above the fill as in Figma. */}
+            <div className="pointer-events-none absolute inset-0 border border-white/10" />
+          </div>
+          <img
+            src="/icons/slider-knob.svg"
+            alt=""
+            aria-hidden
+            width={KNOB}
+            height={KNOB}
+            className="pointer-events-none absolute top-[-2px] z-[2] -translate-x-1/2 rounded-full group-has-[input:focus-visible]:shadow-[0_0_0_3px_rgba(255,255,255,0.35)]"
+            style={{ left: at(p) }}
+          />
+          <input
+            ref={inputRef}
+            type="range"
+            className="sr-only"
+            min={min}
+            max={max}
+            step={step}
+            value={value}
+            aria-label="Leverage"
+            aria-valuetext={`${value}x`}
+            onChange={(e) => onChange(Number(e.target.value))}
+          />
         </div>
-        <img
-          src="/icons/slider-knob.svg"
-          alt=""
-          aria-hidden
-          width={KNOB}
-          height={KNOB}
-          className="pointer-events-none absolute top-[-2px] z-[2] -translate-x-1/2 rounded-full group-has-[input:focus-visible]:shadow-[0_0_0_3px_rgba(255,255,255,0.35)]"
-          style={{ left: at(p) }}
-        />
-        <input
-          ref={inputRef}
-          type="range"
-          className="sr-only"
-          min={min}
-          max={max}
-          step={step}
-          value={value}
-          aria-label="Leverage"
-          aria-valuetext={`${value}x`}
-          onChange={(e) => onChange(Number(e.target.value))}
-        />
-      </div>
 
-      <div aria-hidden className="relative h-2">
-        {marks.map((m, i) =>
-          i === 0 ? (
-            <span key={m} className={`absolute top-0 left-0 ${label}`}>{m}x</span>
-          ) : i === marks.length - 1 ? (
-            <span key={m} className={`absolute top-0 right-0 ${label}`}>{m}x</span>
-          ) : (
-            <span
-              key={m}
-              className={`absolute top-0 -translate-x-1/2 ${label}`}
-              style={{ left: at(i / 4) }}
-            >
-              {m}x
-            </span>
-          ),
-        )}
+        <div aria-hidden className="relative h-2">
+          {marks.map((m, i) =>
+            i === 0 ? (
+              <span key={m} className={`absolute top-0 left-0 ${label}`}>{m}x</span>
+            ) : i === marks.length - 1 ? (
+              <span key={m} className={`absolute top-0 right-0 ${label}`}>{m}x</span>
+            ) : (
+              <span
+                key={m}
+                className={`absolute top-0 -translate-x-1/2 ${label}`}
+                style={{ left: at(i / 4) }}
+              >
+                {m}x
+              </span>
+            ),
+          )}
+        </div>
       </div>
     </div>
   );

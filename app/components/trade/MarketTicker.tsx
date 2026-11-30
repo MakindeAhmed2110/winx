@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef, useState } from "react";
 import { markets } from "../../lib/config";
 import {
   formatCompactUsd,
@@ -10,6 +11,7 @@ import { useTokenSupply } from "../../hooks/use-token-supply";
 import { useLiveMark } from "../../hooks/use-live-mark";
 import { useMarketStats } from "../../hooks/use-market-stats";
 import { useNow } from "../../hooks/use-poll";
+import { useReportReady } from "../../lib/page-ready";
 import { MarketPicker } from "./MarketPicker";
 
 type Props = {
@@ -31,12 +33,70 @@ function formatBillionsUsd(value: number | null): string {
 
 export function MarketTicker({ marketKey, onSelect, leverage }: Props) {
   const market = markets[marketKey];
-  const { data: stats } = useMarketStats(market.extendedMarket, 3000);
+  const { data: stats, loading: statsLoading } = useMarketStats(market.extendedMarket, 3000);
   const live = useLiveMark(market.extendedMarket);
   const now = useNow();
+
+  // Figma's layout is one row: the pair and price on the left, the stats on
+  // the right (up to 813px). It's kept at as many widths as possible: when
+  // the stats don't fit beside the pair, the least important go first, MCAP
+  // and FDV (tier 1), then Oracle (tier 2). Only if they still don't fit do
+  // the stats take their own row under the pair, again dropping tiers if
+  // needed. Each stat's width is remembered from the last time it showed, so
+  // hidden ones still count when checking whether they'd fit again.
+  const tickerRef = useRef<HTMLDivElement>(null);
+  const pairRef = useRef<HTMLDivElement>(null);
+  const stripRef = useRef<HTMLDivElement>(null);
+  const statsRef = useRef<HTMLDivElement>(null);
+  const widths = useRef(new Map<string, number>());
+  const [layout, setLayout] = useState({ inline: true, dropped: 0 });
+  const dropped = layout.dropped;
+  useLayoutEffect(() => {
+    const ticker = tickerRef.current;
+    const pair = pairRef.current;
+    const strip = stripRef.current;
+    const row = statsRef.current;
+    if (!ticker || !pair || !strip || !row) return;
+    const check = () => {
+      // Below lg the stats strip is hidden; nothing to fit.
+      if (strip.offsetParent == null) return;
+      const items = [...row.children] as HTMLElement[];
+      const gap = parseFloat(getComputedStyle(row).columnGap) || 0;
+      for (const el of items) {
+        if (el.offsetWidth > 0) widths.current.set(el.dataset.stat ?? "", el.offsetWidth);
+      }
+      const widthAt = (tier: number) => {
+        const kept = items.filter((el) => Number(el.dataset.drop ?? 0) === 0 || Number(el.dataset.drop) > tier);
+        const sum = kept.reduce((total, el) => total + (widths.current.get(el.dataset.stat ?? "") ?? 0), 0);
+        return sum + gap * Math.max(0, kept.length - 1);
+      };
+      // The pair's own width, whether or not it's stretched in the stacked layout.
+      const pairParts = [...pair.children] as HTMLElement[];
+      const pairGap = parseFloat(getComputedStyle(pair).columnGap) || 0;
+      const pairWidth =
+        pairParts.reduce((total, el) => total + el.offsetWidth, 0) + pairGap * Math.max(0, pairParts.length - 1);
+      const beside = Math.min(813, ticker.clientWidth - pairWidth - 18);
+      for (let tier = 0; tier <= 2; tier += 1) {
+        if (widthAt(tier) <= beside) {
+          setLayout({ inline: true, dropped: tier });
+          return;
+        }
+      }
+      let tier = 0;
+      while (tier < 2 && widthAt(tier) > ticker.clientWidth) tier += 1;
+      setLayout({ inline: false, dropped: tier });
+    };
+    check();
+    const observer = new ResizeObserver(check);
+    observer.observe(ticker);
+    for (const part of pair.children) observer.observe(part);
+    for (const item of row.children) observer.observe(item);
+    return () => observer.disconnect();
+  }, []);
   const decimals = market.priceDecimals;
 
   const mark = live ?? stats?.markPrice ?? null;
+  useReportReady("ticker", mark != null && (!market.extendedMarket || !statsLoading));
   // MCAP = circulating supply × the live mark shown beside it; FDV uses the
   // max supply instead (total supply when a coin has no cap). Supply: CoinGecko.
   const supply = useTokenSupply(marketKey);
@@ -53,17 +113,23 @@ export function MarketTicker({ marketKey, onSelect, leverage }: Props) {
       : null;
 
   return (
-    // Figma ticker row: the pair and price on the left, the 813px stats bar on
-    // the right. The eight stats need ~775px, which fits beside the pair from
-    // about 1600px wide; below 1680px (leaving room for longer prices) they
-    // take their own row underneath.
-    <div className="trade-ticker flex flex-col items-stretch gap-3 min-[1680px]:flex-row min-[1680px]:items-start min-[1680px]:justify-between min-[1680px]:gap-[18px]">
-      <div className="trade-ticker-pair flex min-w-0 items-center justify-between gap-3 lg:justify-start lg:gap-[23px]">
+    // Figma ticker row; see the layout note above for when it stacks.
+    <div
+      ref={tickerRef}
+      className={`trade-ticker flex flex-col items-stretch gap-3 ${
+        layout.inline ? "lg:flex-row lg:items-start lg:justify-between lg:gap-[18px]" : ""
+      }`}
+    >
+      <div
+        ref={pairRef}
+        className="trade-ticker-pair flex min-w-0 items-center justify-between gap-3 lg:shrink-0 lg:justify-start lg:gap-[23px]"
+      >
         <div className="trade-ticker-id flex min-w-0 flex-col items-start gap-[5px]">
-          <MarketPicker marketKey={marketKey} onSelect={onSelect} />
-          {leverage != null ? (
-            <span className="trade-pair-lev lg:hidden">{leverage}x</span>
-          ) : null}
+          <MarketPicker
+            marketKey={marketKey}
+            onSelect={onSelect}
+            leverage={market.maxLeverage > 0 ? leverage : undefined}
+          />
         </div>
         <div className="trade-ticker-quote">
           <span className="trade-ticker-quote-px">
@@ -79,9 +145,14 @@ export function MarketTicker({ marketKey, onSelect, leverage }: Props) {
         </div>
       </div>
 
-      <div className="trade-ticker-scroll no-scrollbar -mx-4 hidden min-w-0 overflow-x-auto px-4 sm:-mx-6 sm:px-6 lg:mx-0 lg:block lg:px-0 min-[1680px]:w-[813px]">
-        <div className="trade-ticker-stats flex w-max min-w-full items-center justify-between gap-[14px] uppercase">
-          <TickerStat label="Mcap" value={formatBillionsUsd(mcap)} />
+      <div
+        ref={stripRef}
+        className={`trade-ticker-scroll no-scrollbar -mx-4 hidden min-w-0 overflow-x-auto px-4 sm:-mx-6 sm:px-6 lg:mx-0 lg:block lg:px-0 ${
+          layout.inline ? "lg:max-w-[813px] lg:flex-1" : ""
+        }`}
+      >
+        <div ref={statsRef} className="trade-ticker-stats flex w-max min-w-full items-center justify-between gap-[14px] uppercase">
+          <TickerStat label="Mcap" value={formatBillionsUsd(mcap)} drop={1} hidden={dropped >= 1} />
           <TickerStat
             label="Mark"
             value={formatUsd(mark, decimals === 0 ? 2 : decimals)}
@@ -89,8 +160,10 @@ export function MarketTicker({ marketKey, onSelect, leverage }: Props) {
           <TickerStat
             label="Oracle"
             value={formatUsd(oracle, decimals === 0 ? 3 : Math.max(decimals, 2))}
+            drop={2}
+            hidden={dropped >= 2}
           />
-          <TickerStat label="FDV" value={formatBillionsUsd(fdv)} />
+          <TickerStat label="FDV" value={formatBillionsUsd(fdv)} drop={1} hidden={dropped >= 1} />
           <TickerStat
             label="24h change"
             value={formatPct(changePct, 2, true)}
@@ -120,13 +193,23 @@ function TickerStat({
   label,
   value,
   tone,
+  drop,
+  hidden = false,
 }: {
   label: string;
   value: string;
   tone?: "up" | "down";
+  /** When the strip is too narrow: 1 goes first (MCAP, FDV), then 2 (Oracle). */
+  drop?: 1 | 2;
+  hidden?: boolean;
 }) {
   return (
-    <div className="trade-ticker-stat">
+    <div
+      className="trade-ticker-stat"
+      data-stat={label}
+      data-drop={drop}
+      style={hidden ? { display: "none" } : undefined}
+    >
       <span className="trade-ticker-label">{label}</span>
       <span
         className={`trade-ticker-value ${

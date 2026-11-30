@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import type { LocalPosition } from "../../lib/privacy/notes";
 import type { MarketStats } from "../../lib/market-stats";
@@ -38,9 +38,15 @@ type Props = {
   watchOnly: boolean;
   watched: Set<string>;
   onToggleWatch: (key: string) => void;
-  positions: LocalPosition[];
-  now: number;
+  positions?: LocalPosition[];
+  now?: number;
+  /** Phone market dropdown: rows pick the market instead of linking to it. */
+  onPick?: (key: string) => void;
+  /** Render only the phone list (no desktop grid). */
+  listOnly?: boolean;
 };
+
+const NO_POSITIONS: LocalPosition[] = [];
 
 function moneyChange(value: number): string {
   const abs = Math.abs(value);
@@ -100,8 +106,10 @@ export function MarketsTable({
   watchOnly,
   watched,
   onToggleWatch,
-  positions,
-  now,
+  positions = NO_POSITIONS,
+  now = 0,
+  onPick,
+  listOnly = false,
 }: Props) {
   const [sort, setSort] = useState<{ key: SortKey; dir: "asc" | "desc" }>({
     key: "oi",
@@ -218,23 +226,28 @@ export function MarketsTable({
                   height={16}
                 />
               </button>
-              <Link className="markets-mobile-link" to={`/trade?market=${row.key}`}>
+              <RowLink to={`/trade?market=${row.key}`} onPick={onPick ? () => onPick(row.key) : undefined}>
                 <span className="markets-mobile-name">
                   <span className="markets-mobile-pair">
                     <img src={row.icon} alt="" width={19} height={19} />
                     <span>{row.label}</span>
-                    <span className="markets-mobile-lev">{row.maxLeverage}x</span>
+                    <span className="markets-mobile-lev">
+                      <span>{row.maxLeverage}x</span>
+                    </span>
                   </span>
                   <span className="markets-mobile-vol">Vol {vol}</span>
                 </span>
-                <Sparkline closes={row.closes} up={up} width={45} height={16} />
+                {/* Figma: a 66px cell with the 45x15.6 sparkline at its left. */}
+                <span className="markets-mobile-spark">
+                  <Sparkline closes={row.closes} up={up} width={44.872} height={15.6} strokeWidth={0.6} />
+                </span>
                 <span className="markets-mobile-px">
                   <span>{formatUsd(row.stats?.markPrice, row.priceDecimals)}</span>
                   <span className={row.changePct == null ? "" : up ? "is-up" : "is-down"}>
                     {formatPct(row.changePct, 2)}
                   </span>
                 </span>
-              </Link>
+              </RowLink>
             </div>
           );
         })
@@ -243,6 +256,7 @@ export function MarketsTable({
     {/* Figma Markets table: a 26.72px header (labels at 50%, sortable columns
         with the caret-up-down icon) and 42px rows 10px apart, in fixed
         columns (see .markets-grid in app.css). Values are Satoshi 14px. */}
+    {listOnly ? null : (
     <div className="markets-grid hidden lg:block">
       <div className="markets-grid-inner">
         <div className="markets-grid-head">
@@ -339,6 +353,7 @@ export function MarketsTable({
         </div>
       </div>
     </div>
+    )}
     </>
   );
 }
@@ -381,5 +396,29 @@ function HeadCell({
       <span>{label}</span>
       <img src="/icons/caret-up-down-18.svg" alt="" aria-hidden width={18.72} height={18.72} />
     </button>
+  );
+}
+
+/** Phone row target: a link to the market, or a button when picking in place. */
+function RowLink({
+  to,
+  onPick,
+  children,
+}: {
+  to: string;
+  onPick?: () => void;
+  children: ReactNode;
+}) {
+  if (onPick) {
+    return (
+      <button type="button" className="markets-mobile-link" onClick={onPick}>
+        {children}
+      </button>
+    );
+  }
+  return (
+    <Link className="markets-mobile-link" to={to}>
+      {children}
+    </Link>
   );
 }

@@ -8,10 +8,12 @@ import {
 } from "react";
 import { usePrivy } from "@privy-io/react-auth";
 import { usePrivyStatus } from "../auth/privy-status";
+import { demoActive } from "../../lib/demo-account";
 import { formatUsdw } from "../../lib/format";
 import { useLiveMark } from "../../hooks/use-live-mark";
 import type { TradeDeskState } from "../../hooks/useTradeDesk";
 import { LeverageSlider } from "./LeverageSlider";
+import { SIDE, SideButton, type Side } from "./SideButton";
 
 /** Figma trims text boxes to cap height; this keeps boxes the same size here. */
 const TRIM = "[text-box:trim-both_cap_alphabetic]";
@@ -23,7 +25,8 @@ const FIGMA_EASE_OUT = "cubic-bezier(0,0,0.58,1)";
 /** Figma strokes sit inside the box and take no layout space (inset shadows, not borders). */
 const STROKE_5 = "shadow-[inset_0_0_0_1px_rgba(255,255,255,0.05)]";
 const STROKE_7 = "shadow-[inset_0_0_0_1px_rgba(255,255,255,0.07)]";
-const STROKE_15 = "shadow-[inset_0_0_0_1px_rgba(255,255,255,0.15)]";
+/** Text fields: Figma's 15% stroke at half strength (35% → 17.5% when focused). */
+const FIELD_STROKE = "shadow-[inset_0_0_0_1px_rgba(255,255,255,0.075)]";
 
 type OrderType = TradeDeskState["orderType"];
 const TABS: readonly (readonly [OrderType, string])[] = [
@@ -374,7 +377,7 @@ function Field({
   return (
     <label
       data-flip={flip}
-      className={`flex h-8 min-w-0 shrink-0 cursor-text items-center justify-between gap-2.5 bg-white/5 px-2.5 ${STROKE_15} focus-within:shadow-[inset_0_0_0_1px_rgba(255,255,255,0.35)]`}
+      className={`flex h-8 min-w-0 shrink-0 cursor-text items-center justify-between gap-2.5 bg-white/5 px-2.5 ${FIELD_STROKE} focus-within:shadow-[inset_0_0_0_1px_rgba(255,255,255,0.175)]`}
     >
       <span className={`shrink-0 ${T11} text-white/50`}>{label}</span>
       <span className="flex h-4 min-w-0 flex-1 items-center justify-end gap-1.5">
@@ -438,68 +441,6 @@ function Icon({ name, size }: { name: "arrows" | "caret"; size: 16 | 20 }) {
 }
 
 /**
- * Figma "Trade side button" variants (296:56428), colors as RGB triplets.
- * Gradient alphas are the Figma stop alpha (0.71) times the paint opacity.
- */
-const SIDE = {
-  long: { rgb: "16,237,191", glow: "#416161" },
-  short: { rgb: "246,61,109", glow: "#614149" },
-} as const;
-type Side = keyof typeof SIDE;
-
-const edgeGlow = (rgb: string, a: number) =>
-  `radial-gradient(58.68% 100% at 50% 100%, rgba(${rgb},${a}) 0%, rgba(${rgb},0) 100%)`;
-
-/** State=Default: fill 24%, radial 19%, stroke white 25%, inner shadow 4px. */
-const activeLayer = (rgb: string) => ({
-  backgroundColor: `rgba(${rgb},0.24)`,
-  backgroundImage: edgeGlow(rgb, 0.135),
-  boxShadow: `inset 0 0 4px 0 rgb(${rgb})`,
-  border: "1px solid rgba(255,255,255,0.25)",
-});
-/** State=Inactive hover: fill 24%, radial 40.5%, stroke 12.5%, shadow at 50%. */
-const hoverLayer = (rgb: string) => ({
-  backgroundColor: `rgba(${rgb},0.24)`,
-  backgroundImage: edgeGlow(rgb, 0.2876),
-  boxShadow: `inset 0 0 4px 0 rgba(${rgb},0.5)`,
-  border: "1px solid rgba(255,255,255,0.125)",
-});
-/**
- * State=Hover (selected side hovered) is fill 48% + radial 81%, with the same
- * stroke and shadow as Default. This layer is drawn over Default, so it holds
- * only the difference: alphas solved so Default + this = Hover at every point
- * of the gradient (all layers share one color, so this is exact). The 1px
- * transparent border keeps it off Default's white stroke. Because it adds to
- * Default instead of replacing it, hover can fade over 100ms while selecting
- * a side stays instant.
- */
-const overLayer = (rgb: string) => ({
-  border: "1px solid transparent",
-  backgroundClip: "padding-box",
-  backgroundOrigin: "border-box",
-  backgroundImage: `radial-gradient(58.68% 100% at 50% 100%, ${[
-    [0.6639, 0],
-    [0.6146, 12.5],
-    [0.5671, 25],
-    [0.5214, 37.5],
-    [0.4773, 50],
-    [0.4348, 62.5],
-    [0.3937, 75],
-    [0.3541, 87.5],
-    [0.3158, 100],
-  ]
-    .map(([a, at]) => `rgba(${rgb},${a}) ${at}%`)
-    .join(", ")})`,
-});
-/** State=Pressed: fill 30%, radial 81% with the stops reversed (bright edges). */
-const pressedLayer = (rgb: string) => ({
-  backgroundColor: `rgba(${rgb},0.3)`,
-  backgroundImage: `radial-gradient(63.86% 308.8% at 50% 50%, rgba(${rgb},0) 0%, rgba(${rgb},0.575) 100%)`,
-  boxShadow: `inset 0 0 4px 0 rgb(${rgb})`,
-  border: "1px solid rgba(255,255,255,0.25)",
-});
-
-/**
  * Figma "Position tab" (305:10975). Interactions, mirrored 1:1:
  * - Click the inactive side: it lights instantly; the old side stays lit,
  *   then fades to Inactive over 300ms ease-out (Switching → Settled).
@@ -531,77 +472,6 @@ function SideSwitch({ isLong, onChange }: { isLong: boolean; onChange: (long: bo
   );
 }
 
-function SideButton({
-  side,
-  active,
-  onClick,
-  children,
-}: {
-  side: Side;
-  active: boolean;
-  onClick: () => void;
-  children: ReactNode;
-}) {
-  const { rgb, glow } = SIDE[side];
-  // Figma "Ease out" is the CSS standard curve, not Tailwind's ease-out.
-  const layer =
-    "pointer-events-none absolute inset-0 ease-[cubic-bezier(0,0,0.58,1)] motion-reduce:transition-none";
-  return (
-    <button
-      type="button"
-      aria-pressed={active}
-      onClick={onClick}
-      className="group relative isolate flex h-6 items-center justify-center overflow-hidden px-5 outline-none focus-visible:outline focus-visible:outline-1 focus-visible:outline-white/35"
-    >
-      {/* Resting states. Pressed is a separate variant in Figma, so this whole
-          stack hides instantly while pressing instead of sitting under it. */}
-      <span aria-hidden className="pointer-events-none absolute inset-0 group-active:opacity-0">
-        {/* Inactive: 1% tint + background blur; fades in with the 300ms settle. */}
-        <span
-          className={`${layer} backdrop-blur-[5.4px] transition-opacity ${
-            active ? "opacity-0 duration-0" : "opacity-100 duration-300"
-          }`}
-          style={{ backgroundColor: `rgba(${rgb},0.01)` }}
-        />
-        <span
-          className={`${layer} transition-opacity ${
-            active ? "opacity-0 duration-0" : "opacity-0 duration-100 group-hover:opacity-100"
-          }`}
-          style={hoverLayer(rgb)}
-        />
-        <span
-          className={`${layer} transition-opacity ${
-            active ? "opacity-100 duration-0" : "opacity-0 duration-300"
-          }`}
-          style={activeLayer(rgb)}
-        />
-        {/* Hover on the selected side (Default + this = Figma Hover); same 100ms
-            dissolve as the inactive hover. */}
-        <span
-          className={`${layer} transition-opacity ${
-            active ? "opacity-0 duration-100 group-hover:opacity-100" : "opacity-0 duration-0"
-          }`}
-          style={overLayer(rgb)}
-        />
-      </span>
-      <span aria-hidden className={`${layer} opacity-0 group-active:opacity-100`} style={pressedLayer(rgb)} />
-      {/* Glow blob (36x38, 27px down, layer blur 77.5). Default and Inactive keep
-          the text on top ("first on top"); Hover, Inactive hover and Pressed
-          draw the blob over the text, which dims it slightly. */}
-      <span
-        aria-hidden
-        className="pointer-events-none absolute top-[27px] left-1/2 z-[1] h-[38px] w-9 -translate-x-1/2 rounded-[300px] blur-[38.75px] group-hover:z-[3] group-active:z-[3]"
-        style={{ backgroundColor: glow }}
-      />
-      <span
-        className={`relative z-[2] font-display text-[11px] font-semibold uppercase tracking-[0.88px] text-white ${TRIM}`}
-      >
-        {children}
-      </span>
-    </button>
-  );
-}
-
 function PlaceOrderButton({
   isConnected,
   canSign,
@@ -620,6 +490,10 @@ function PlaceOrderButton({
   onSwitchNetwork: () => Promise<boolean>;
 }) {
   const status = usePrivyStatus();
+  // Demo account (?demo=1): no Privy session, the desk fakes the order.
+  if (demoActive()) {
+    return <OrderButton canTrade={isConnected} busy={busy} soon={soon} onClick={onOpen} label="Place order" />;
+  }
   if (status !== "ready") {
     return (
       <OrderButton canTrade={false} busy={busy} soon={soon} onClick={onOpen} label="Place order" />

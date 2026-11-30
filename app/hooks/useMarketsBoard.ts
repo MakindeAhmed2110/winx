@@ -1,22 +1,12 @@
 import { useEffect, useState } from "react";
-import { extendedMarketStatsUrl, liveMarketFetch, parseMarketStats, type MarketStats } from "../lib/market-stats";
+import type { MarketStats } from "../lib/market-stats";
+import { marketStatsSnapshot, subscribeMarketStats } from "./use-market-stats";
 import { rangeSpec, type ListedMarket, type RangeId } from "../lib/markets-board";
 
 export type BoardQuote = {
   stats?: MarketStats;
   closes: number[];
 };
-
-async function fetchStats(extendedMarket: string): Promise<MarketStats | null> {
-  const res = await fetch(extendedMarketStatsUrl(extendedMarket), liveMarketFetch);
-  if (!res.ok) return null;
-  const body = (await res.json()) as {
-    status: string;
-    data?: { marketStats: Record<string, string | number> }[];
-  };
-  if (body.status !== "OK" || !body.data?.[0]?.marketStats) return null;
-  return parseMarketStats(body.data[0].marketStats);
-}
 
 async function fetchCloses(extendedMarket: string, range: RangeId): Promise<number[]> {
   const spec = rangeSpec(range);
@@ -43,36 +33,21 @@ export function useMarketsBoard(listed: ListedMarket[] | null, range: RangeId) {
 
   useEffect(() => {
     if (!listed?.length) return;
-    let cancelled = false;
-
-    const loadStats = async () => {
-      const next: Record<string, MarketStats> = {};
-      await Promise.all(
-        listed.map(async (market) => {
-          try {
-            const stats = await fetchStats(market.extendedMarket);
-            if (stats) next[market.key] = stats;
-          } catch {
-            // keep the last quote
-          }
-        }),
-      );
-      if (cancelled) return;
+    // Stats come from the shared per-market poll (use-market-stats), the same
+    // one the Perps ticker and picker use, so this page adds no requests of its own.
+    const sync = () => {
       setQuotes((prev) => {
         const merged = { ...prev };
-        for (const [id, stats] of Object.entries(next)) {
-          merged[id] = { closes: prev[id]?.closes ?? [], stats };
+        for (const market of listed) {
+          const stats = marketStatsSnapshot(market.extendedMarket).data;
+          if (stats) merged[market.key] = { closes: prev[market.key]?.closes ?? [], stats };
         }
         return merged;
       });
     };
-
-    void loadStats();
-    const id = window.setInterval(() => void loadStats(), 3_000);
-    return () => {
-      cancelled = true;
-      window.clearInterval(id);
-    };
+    const unsubscribe = listed.map((market) => subscribeMarketStats(market.extendedMarket, 3_000, sync));
+    sync();
+    return () => unsubscribe.forEach((stop) => stop());
   }, [key, listed]);
 
   useEffect(() => {

@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { useEffect, useState } from "react";
 import { formatUnits, getAddress, isAddress, parseUnits } from "viem";
 import { usePublicClient, useWriteContract } from "wagmi";
-import { addresses, robinhoodTestnet } from "../../lib/config";
+import { useLiveMark } from "../../hooks/use-live-mark";
+import type { MarketKey } from "../../hooks/useTradeDesk";
+import { addresses, markets, robinhoodTestnet } from "../../lib/config";
 import { useLinkedWallet } from "../../lib/operating-wallet";
-import { qrModules } from "../../lib/qr";
+import { demoAccount, demoActive } from "../../lib/demo-account";
+import { Popup, PopupRow } from "../Popup";
 
 const transferAbi = [
   {
@@ -19,8 +21,20 @@ const transferAbi = [
   },
 ] as const;
 
-type Mode = "deposit" | "withdraw";
+type Mode = "deposit" | "withdraw" | "swap";
 
+/** Figma writes addresses as 0xed5c...d586. */
+const short = (address: string) => `${address.slice(0, 6)}...${address.slice(-4)}`;
+const money = (value: number) =>
+  value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/**
+ * Figma "Deposit popup" (469:28817), "Withdraw popup" (469:28894) and
+ * "Swap popup" (469:28691). Deposit asks the testnet faucet for USDW to the
+ * trading wallet; Withdraw sends USDW from the trading wallet to the
+ * connected wallet or another address. Swap shows its Figma layout and a
+ * live quote, but there is no swap venue yet, so its button stays disabled.
+ */
 export function PortfolioCashModal({
   mode,
   address,
@@ -37,34 +51,32 @@ export function PortfolioCashModal({
   const publicClient = usePublicClient({ chainId: robinhoodTestnet.id });
   const { writeContractAsync } = useWriteContract();
   const linked = useLinkedWallet();
-  const [amount, setAmount] = useState(mode === "deposit" ? "1000" : "");
+  const [amount, setAmount] = useState(mode === "withdraw" ? "" : "1000");
   const [dest, setDest] = useState<"linked" | "other">(linked ? "linked" : "other");
   const [wallet, setWallet] = useState("");
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const shown = address ? getAddress(address) : "";
   const destination = dest === "linked" && linked ? linked : wallet;
+  const title = mode === "deposit" ? "Deposit" : mode === "withdraw" ? "Withdraw" : "Swap";
+  const parsed = Number(amount.endsWith(".") ? amount.slice(0, -1) : amount) || 0;
 
   useEffect(() => {
     if (linked) setDest("linked");
   }, [linked]);
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !busy) onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [busy, onClose]);
-
   const submit = async () => {
     if (!address) throw new Error("Connect a wallet first.");
     const clean = amount.endsWith(".") ? amount.slice(0, -1) : amount;
-    const parsed = Number(clean);
     if (!Number.isFinite(parsed) || parsed <= 0) throw new Error("Enter an amount.");
     if (mode === "deposit") {
+      if (demoActive()) {
+        demoAccount.deposit(parsed);
+        setDone(`${clean} USDW was added to the demo trading account.`);
+        onDone();
+        return;
+      }
       const res = await fetch("/api/faucet", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -72,7 +84,7 @@ export function PortfolioCashModal({
       });
       const json = (await res.json()) as { ok?: boolean; error?: string; amount?: string };
       if (!res.ok || !json.ok) throw new Error(json.error || "Deposit failed");
-      setDone(`${json.amount ?? amount} USDW is on its way to your wallet.`);
+      setDone(`${json.amount ?? amount} USDW is on its way to your trading account.`);
       onDone();
       return;
     }
@@ -81,6 +93,12 @@ export function PortfolioCashModal({
       throw new Error("That is already the wallet holding this unshielded balance.");
     }
     if (parsed > unshielded + 1e-6) throw new Error("Amount is above your unshielded balance.");
+    if (demoActive()) {
+      demoAccount.withdraw(parsed);
+      setDone(`Demo account: ${clean} USDW left for ${short(destination)}. Nothing was sent.`);
+      onDone();
+      return;
+    }
     if (!publicClient) throw new Error("RPC not ready. Refresh and try again.");
     const units = parseUnits(clean, 6);
     const hash = await writeContractAsync({
@@ -92,247 +110,233 @@ export function PortfolioCashModal({
     });
     const receipt = await publicClient.waitForTransactionReceipt({ hash });
     if (receipt.status === "reverted") throw new Error("Withdraw reverted.");
-    setDone(`Sent ${formatUnits(units, 6)} USDW to ${destination.slice(0, 6)}…${destination.slice(-4)}.`);
+    setDone(`Sent ${formatUnits(units, 6)} USDW to ${short(destination)}.`);
     onDone();
   };
 
-  return createPortal(
-    <div className="portfolio-cash" role="presentation">
-      <button type="button" className="portfolio-cash-backdrop" aria-label="Close" onClick={busy ? undefined : onClose} />
-      <div className="portfolio-cash-card" role="dialog" aria-modal="true" aria-labelledby="portfolio-cash-title">
-        <div className="portfolio-cash-head">
-          <h2 id="portfolio-cash-title">{mode === "deposit" ? "Deposit" : "Withdraw"}</h2>
-          <button type="button" onClick={onClose} disabled={busy}>
-            Close
-          </button>
+  const run = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await submit();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Transaction failed");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (done) {
+    return (
+      <Popup title={title} onClose={onClose}>
+        <div className="fig-note">
+          <p>{done}</p>
         </div>
-        {done ? (
-          <p className="portfolio-cash-done">{done}</p>
-        ) : (
-          <>
-            <label className="portfolio-cash-field">
-              <span>Amount</span>
-              <input
-                inputMode="decimal"
-                value={amount}
-                onChange={(event) => setAmount(event.target.value.replace(/[^\d.]/g, ""))}
-                placeholder="0.00"
-              />
-              <b>USDW</b>
-            </label>
-            {mode === "deposit" ? (
-              <DepositAddress address={shown} copied={copied} onCopy={() => setCopied(true)} />
-            ) : (
-              <>
-                <p className="portfolio-cash-note">
-                  Unshielded balance <strong>{unshielded.toLocaleString("en-US", { maximumFractionDigits: 2 })} USDW</strong>
-                  <button type="button" onClick={() => setAmount(unshielded.toFixed(2))}>
-                    Max
-                  </button>
-                </p>
-                {linked ? (
-                  <div className="portfolio-cash-dest" role="group" aria-label="Withdraw to">
-                    <button
-                      type="button"
-                      className={dest === "linked" ? "is-active" : ""}
-                      onClick={() => setDest("linked")}
-                    >
-                      <span>Connected wallet</span>
-                      <b>{`${linked.slice(0, 6)}…${linked.slice(-4)}`}</b>
-                    </button>
-                    <button
-                      type="button"
-                      className={dest === "other" ? "is-active" : ""}
-                      onClick={() => setDest("other")}
-                    >
-                      <span>Another wallet</span>
-                      <b>New address</b>
-                    </button>
-                  </div>
-                ) : null}
-                {dest === "other" || !linked ? (
-                  <label className="portfolio-cash-field is-address">
-                    <span>Wallet</span>
-                    <input
-                      value={wallet}
-                      onChange={(event) => setWallet(event.target.value.trim())}
-                      placeholder="0x…"
-                      spellCheck={false}
-                    />
-                  </label>
-                ) : null}
-              </>
-            )}
-            {error ? <p className="portfolio-cash-error">{error}</p> : null}
-            <SwipeConfirm
-              busy={busy}
-              disabled={!address}
-              label={mode === "deposit" ? "Swipe to deposit" : "Swipe to withdraw"}
-              onConfirm={async () => {
-                setBusy(true);
-                setError(null);
-                try {
-                  await submit();
-                } catch (e) {
-                  setError(e instanceof Error ? e.message : "Transaction failed");
-                  throw e;
-                } finally {
-                  setBusy(false);
-                }
-              }}
-            />
-          </>
-        )}
-      </div>
-    </div>,
-    document.body,
-  );
-}
-
-function DepositAddress({
-  address,
-  copied,
-  onCopy,
-}: {
-  address: string;
-  copied: boolean;
-  onCopy: () => void;
-}) {
-  if (!address) {
-    return <p className="portfolio-cash-note">Preparing your trading wallet.</p>;
+        <button type="button" className="fig-btn" onClick={onClose}>
+          <span>Done</span>
+        </button>
+      </Popup>
+    );
   }
+
+  if (mode === "swap") {
+    return (
+      <Popup title={title} soft onClose={onClose}>
+        <SwapBody unshielded={unshielded} />
+      </Popup>
+    );
+  }
+
+  const trading = address ? getAddress(address) : "";
+
   return (
-    <div className="portfolio-cash-receive">
-      <WalletQr value={address} />
-      <p className="portfolio-cash-note">Send USDW on Robinhood testnet to this trading wallet</p>
-      <button
-        type="button"
-        className="portfolio-cash-address"
-        onClick={() => {
-          void navigator.clipboard?.writeText(address).then(onCopy).catch(() => undefined);
-        }}
-      >
-        <span>{address}</span>
-        <b>{copied ? "Copied" : "Copy"}</b>
+    <Popup title={title} busy={busy} onClose={onClose}>
+      <div className="fig-body">
+        <AmountBox
+          label="Amount"
+          value={amount}
+          onChange={setAmount}
+          token="USDW"
+          hint={
+            mode === "deposit"
+              ? `Wallet balance ${money(unshielded)} USDW`
+              : `Available ${money(unshielded)} USDW`
+          }
+          onHint={
+            mode === "withdraw"
+              ? () => setAmount((Math.floor(unshielded * 100) / 100).toFixed(2))
+              : undefined
+          }
+        />
+        {mode === "withdraw" && (dest === "other" || !linked) ? (
+          <label className="fig-field">
+            <span>Wallet</span>
+            <input
+              value={wallet}
+              onChange={(event) => setWallet(event.target.value.trim())}
+              placeholder="0x…"
+              spellCheck={false}
+              aria-label="Wallet that receives the USDW"
+            />
+          </label>
+        ) : null}
+        <div className="fig-rows">
+          {mode === "deposit" ? (
+            <>
+              <PopupRow label="From">Testnet faucet</PopupRow>
+              <PopupRow label="Deposit to">
+                {trading ? (
+                  <button
+                    type="button"
+                    className="fig-row-link"
+                    title="Copy the trading account address"
+                    onClick={() => {
+                      void navigator.clipboard
+                        ?.writeText(trading)
+                        .then(() => setCopied(true))
+                        .catch(() => undefined);
+                    }}
+                  >
+                    {copied ? (
+                      "Copied"
+                    ) : (
+                      <>
+                        Trading account <span className="fig-addr">{short(trading)}</span>
+                      </>
+                    )}
+                  </button>
+                ) : (
+                  "Trading account"
+                )}
+              </PopupRow>
+              <PopupRow label="Network fee">Free</PopupRow>
+            </>
+          ) : (
+            <>
+              <PopupRow label="To wallet">
+                {linked ? (
+                  <button
+                    type="button"
+                    className="fig-row-link"
+                    onClick={() => setDest((d) => (d === "linked" ? "other" : "linked"))}
+                  >
+                    {dest === "linked" ? <span className="fig-addr">{short(linked)}</span> : "Another wallet"}
+                  </button>
+                ) : isAddress(wallet) ? (
+                  <span className="fig-addr">{short(wallet)}</span>
+                ) : (
+                  "—"
+                )}
+              </PopupRow>
+              <PopupRow label="You receive approx.">{`${money(parsed)} USDW`}</PopupRow>
+              <PopupRow label="Withdrawal fee">Gas only (ETH)</PopupRow>
+            </>
+          )}
+        </div>
+      </div>
+      {error ? <p className="fig-error">{error}</p> : null}
+      <button type="button" className="fig-btn" disabled={!address || busy} onClick={() => void run()}>
+        <span>{busy ? (mode === "deposit" ? "Depositing…" : "Withdrawing…") : title}</span>
       </button>
-    </div>
+    </Popup>
   );
 }
 
-function WalletQr({ value }: { value: string }) {
-  const modules = qrModules(value);
-  const size = modules.length;
-  const cells: string[] = [];
-  modules.forEach((row, y) => {
-    row.forEach((dark, x) => {
-      if (dark) cells.push(`${x},${y}`);
-    });
-  });
-  return (
-    <svg className="portfolio-cash-qr" viewBox={`-2 -2 ${size + 4} ${size + 4}`} role="img" aria-label={value}>
-      <rect x="-2" y="-2" width={size + 4} height={size + 4} fill="#fff" />
-      {cells.map((cell) => {
-        const [x, y] = cell.split(",");
-        return <rect key={cell} x={x} y={y} width="1" height="1" fill="#000" />;
-      })}
-    </svg>
-  );
-}
-
-function SwipeConfirm({
+/** Figma "Amount input": 84px box, label, value with the token, then a hint. */
+function AmountBox({
   label,
-  busy,
-  disabled,
-  onConfirm,
+  value,
+  onChange,
+  token,
+  onToken,
+  hint,
+  onHint,
 }: {
   label: string;
-  busy: boolean;
-  disabled: boolean;
-  onConfirm: () => Promise<void>;
+  value: string;
+  /** Without it the value is read-only (Swap's Buy side). */
+  onChange?: (value: string) => void;
+  token: string;
+  onToken?: () => void;
+  hint: string;
+  onHint?: () => void;
 }) {
-  const trackRef = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ x: number; start: number } | null>(null);
-  const swipeRef = useRef(0);
-  const [swipePx, setSwipePx] = useState(0);
-  const [dragging, setDragging] = useState(false);
-
-  const travel = () => {
-    const track = trackRef.current;
-    if (!track) return 120;
-    return Math.max(40, track.clientWidth - 8 - 36);
-  };
-
-  const move = (px: number) => {
-    const next = Math.min(travel(), Math.max(0, px));
-    swipeRef.current = next;
-    setSwipePx(next);
-  };
-
-  useEffect(() => {
-    if (!dragging) return;
-    const onMove = (event: PointerEvent) => {
-      if (!drag.current) return;
-      move(drag.current.start + event.clientX - drag.current.x);
-    };
-    const onUp = (event: PointerEvent) => {
-      const dx = drag.current ? event.clientX - drag.current.x : 0;
-      const start = drag.current?.start ?? 0;
-      drag.current = null;
-      setDragging(false);
-      const next = Math.min(travel(), Math.max(0, start + dx));
-      move(next);
-      if (next > travel() * 0.75) {
-        move(travel());
-        void onConfirm().catch(() => move(0));
-        return;
-      }
-      move(0);
-    };
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
-    window.addEventListener("pointercancel", onUp);
-    return () => {
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-      window.removeEventListener("pointercancel", onUp);
-    };
-  }, [dragging, onConfirm]);
-
+  const chip = (
+    <>
+      <span>{token}</span>
+      <img src="/icons/caret-down-16.svg" alt="" width={16} height={16} />
+    </>
+  );
   return (
-    <div
-      ref={trackRef}
-      className={`sheet-swipe ${busy ? "is-busy" : ""} ${dragging ? "is-dragging" : ""}`}
-    >
-      <button
-        type="button"
-        className="sheet-swipe-handle"
-        style={{ width: busy ? "100%" : `${36 + swipePx}px` }}
-        disabled={disabled || busy}
-        aria-label={label}
-        onPointerDown={(event) => {
-          if (disabled || busy) return;
-          drag.current = { x: event.clientX, start: swipeRef.current };
-          setDragging(true);
-          try {
-            event.currentTarget.setPointerCapture(event.pointerId);
-          } catch {
-            /* window listeners follow the pointer */
-          }
-        }}
-      >
-        <span className="sheet-swipe-knob">
-          {busy ? <span className="sheet-spinner" /> : <DoubleCaret />}
-        </span>
-      </button>
-      <span className="sheet-swipe-label">{busy ? "Confirming" : label}</span>
+    <div className="fig-amount">
+      <span className="fig-amount-label">{label}</span>
+      <div className="fig-amount-row">
+        <input
+          value={value}
+          readOnly={!onChange}
+          inputMode="decimal"
+          placeholder="0.00"
+          aria-label={label}
+          onChange={(event) => onChange?.(event.target.value.replace(/[^\d.]/g, ""))}
+        />
+        {onToken ? (
+          <button type="button" className="fig-token" aria-label={`Change ${label.toLowerCase()} token`} onClick={onToken}>
+            {chip}
+          </button>
+        ) : (
+          <span className="fig-token">{chip}</span>
+        )}
+      </div>
+      {onHint ? (
+        <button type="button" className="fig-amount-hint" onClick={onHint}>
+          {hint}
+        </button>
+      ) : (
+        <span className="fig-amount-hint">{hint}</span>
+      )}
     </div>
   );
 }
 
-function DoubleCaret() {
+/** Figma "Swap popup": Sell USDW, Buy a listed market's coin at the live mark. */
+function SwapBody({ unshielded }: { unshielded: number }) {
+  const [amount, setAmount] = useState("1000");
+  const [buy, setBuy] = useState<MarketKey>("btc");
+  const market = markets[buy];
+  const px = useLiveMark(market.extendedMarket);
+  const base = market.label.split("-")[0];
+  const sell = Number(amount) || 0;
+  const qty = px ? sell / px : 0;
+  const keys = Object.keys(markets) as MarketKey[];
+
   return (
-    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-      <path d="M4 4l4 4-4 4M8.5 4l4 4-4 4" fill="none" stroke="black" strokeWidth="1.4" />
-    </svg>
+    <>
+      <div className="fig-body">
+        <div className="fig-swap">
+          <AmountBox
+            label="Sell"
+            value={amount}
+            onChange={setAmount}
+            token="USDW"
+            hint={`Balance ${money(unshielded)} USDW`}
+          />
+          <img className="fig-swap-icon" src="/icons/arrows-down-up-16.svg" alt="" width={16} height={16} />
+          <AmountBox
+            label="Buy"
+            value={qty ? qty.toFixed(6) : "0"}
+            token={base}
+            onToken={() => setBuy((key) => keys[(keys.indexOf(key) + 1) % keys.length]!)}
+            hint={`≈ ${money(sell)} USDW`}
+          />
+        </div>
+        <div className="fig-rows">
+          <PopupRow label="You receive approx.">{qty ? `${qty.toFixed(6)} ${base}` : "—"}</PopupRow>
+          <PopupRow label="Estimated fee">—</PopupRow>
+        </div>
+      </div>
+      <button type="button" className="fig-btn" disabled>
+        <span>Coming soon</span>
+      </button>
+    </>
   );
 }

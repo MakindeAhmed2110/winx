@@ -2225,11 +2225,12 @@ html:not(.winx-privy-open) [data-privy-dialog] {
 }
 
 /* On desktop the book sits inside the market card with no frame of its own
-   (Figma "Order book panel": background blur only). */
+   (Figma "Order book panel": background blur only). Phones: no frame or
+   fill either, so the book and trades sit straight on the card. */
 @media (max-width: 1023px) {
   .trade-book {
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    background: rgba(0, 0, 0, 0.45);
+    border: 0;
+    background: transparent;
   }
 }
 
@@ -3858,30 +3859,6 @@ button.markets-head-cell:hover span {
   background: rgba(255, 255, 255, 0.05);
 }
 
-.mobile-dock-long,
-.mobile-dock-short {
-  height: 36px;
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  border-radius: 0;
-  color: #fff;
-  font-family: var(--font-display);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.88px;
-  text-transform: uppercase;
-  cursor: pointer;
-}
-
-.mobile-dock-long {
-  background: linear-gradient(90deg, rgba(16, 237, 191, 0.24), rgba(16, 237, 191, 0.24));
-  box-shadow: inset 0 0 4px #10edbf;
-}
-
-.mobile-dock-short {
-  background: linear-gradient(90deg, rgba(246, 61, 109, 0.24), rgba(246, 61, 109, 0.24));
-  box-shadow: inset 0 0 4px #f63d6d;
-}
-
 .mobile-dock-nav {
   display: grid;
   grid-template-columns: 1fr 1fr 1fr;
@@ -5023,16 +5000,6 @@ button.markets-head-cell:hover span {
   height: 100%;
 }
 
-.portfolio-chart-now {
-  position: absolute;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 0 0 6px rgba(15, 237, 191, 0.28), 0 0 18px #0fedbf;
-  transform: translate(-50%, -50%);
-}
-
 .portfolio-chart-x {
   display: flex;
   justify-content: space-between;
@@ -5613,8 +5580,7 @@ button.markets-head-cell:hover span {
     stroke-width: 1.65px;
   }
 
-  .portfolio-chart-area,
-  .portfolio-chart-now {
+  .portfolio-chart-area {
     display: none;
   }
 
@@ -5950,6 +5916,3350 @@ button.markets-head-cell:hover span {
 
 @media (prefers-reduced-motion: reduce) {
   .portfolio-cash-card {
+    animation: none;
+  }
+}
+
+/* ══ Phone layout: Figma "To be developed" phone frames (412px) ══
+   Kept last so these phone-only rules win over the base rules above. */
+
+/* Phone header: Figma "Header / Device=Mobile" (412px frame). One 56px row
+   with 20px gutters: logo left, wallet actions right, 10px apart. Faucet is a
+   deliberate extra (testnet funds), kept left of Connect wallet as an icon. */
+@media (max-width: 640px) {
+  .trade-header {
+    height: 56px;
+    gap: 10px;
+    padding: 0 20px;
+    border-bottom: 0;
+  }
+
+  .trade-header-start {
+    flex: 0 1 auto;
+  }
+
+  .trade-logo {
+    align-items: flex-start;
+    gap: 6.744px;
+  }
+
+  .trade-logo-mark {
+    width: 27.442px;
+    height: 21.6px;
+  }
+
+  .trade-logo-type {
+    height: 12px;
+    gap: 1.938px;
+    margin-top: 5.507px;
+  }
+
+  .trade-logo-wordmark {
+    width: 56.466px;
+    height: 12px;
+  }
+
+  .trade-logo-perp {
+    padding-top: 0;
+    font-size: 4.961px;
+    letter-spacing: 0.248px;
+    text-box: trim-both cap alphabetic;
+  }
+
+  .trade-header-actions {
+    margin-left: auto;
+    gap: 10px;
+  }
+
+  /* Figma "Primary button / Small": 21.12px side padding, with its 1px
+     stroke drawn inside the box (CSS borders sit outside the padding). */
+  .trade-connect-btn {
+    height: 24.6px;
+    padding: 0 20.12px;
+    font-size: 9.68px;
+    letter-spacing: 0.7744px;
+    line-height: 1;
+  }
+
+  .trade-connect-btn > span {
+    text-box: trim-both cap alphabetic;
+  }
+
+  .trade-connect-full {
+    display: none;
+  }
+
+  .trade-connect-short {
+    display: inline;
+  }
+}
+
+/* Narrow phones: drop the wordmark so the one-row header still fits. */
+@media (max-width: 389px) {
+  .trade-logo-type {
+    display: none;
+  }
+}
+
+.trade-faucet-icon {
+  display: none;
+  width: 16px;
+  height: 16px;
+}
+
+/* Phone header buttons. These sit after the base button rules so they win. */
+@media (max-width: 640px) {
+  .trade-faucet-btn {
+    width: 28px;
+    height: 28px;
+    flex-shrink: 0;
+    padding: 0;
+  }
+
+  .trade-faucet-label {
+    display: none;
+  }
+
+  .trade-faucet-icon {
+    display: block;
+  }
+
+}
+
+/* Figma "Order flow" bar (372px in a 412px frame): 20px in from the sides,
+   17px up from the bottom. Figma draws strokes inside the box, so each 1px
+   border here comes out of the padding next to it. */
+.mobile-dock {
+  position: fixed;
+  left: 20px;
+  right: 20px;
+  bottom: calc(17px + env(safe-area-inset-bottom));
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  padding: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  background-color: rgba(0, 0, 0, 0.22);
+  background-image: url("data:image/svg+xml;utf8,<svg viewBox='0 0 372 59' xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='none'><rect x='0' y='0' height='100%' width='100%' fill='url(%23grad)' opacity='0.10000000149011612'/><defs><radialGradient id='grad' gradientUnits='userSpaceOnUse' cx='0' cy='0' r='10' gradientTransform='matrix(57.189 16.09 -0.67174 4.1708 29.477 -0.0000014299)'><stop stop-color='rgba(184,188,249,1)' offset='0'/><stop stop-color='rgba(181,142,249,0.65)' offset='0.23077'/><stop stop-color='rgba(177,95,248,0.3)' offset='0.46154'/><stop stop-color='rgba(89,48,124,0.15)' offset='0.73077'/><stop stop-color='rgba(0,0,0,0)' offset='1'/></radialGradient></defs></svg>");
+  background-size: 100% 100%;
+  backdrop-filter: blur(40.95px);
+}
+
+.mobile-dock.has-sides {
+  background-image: url("data:image/svg+xml;utf8,<svg viewBox='0 0 372 102' xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='none'><rect x='0' y='0' height='100%' width='100%' fill='url(%23grad)' opacity='0.10000000149011612'/><defs><radialGradient id='grad' gradientUnits='userSpaceOnUse' cx='0' cy='0' r='10' gradientTransform='matrix(57.189 27.816 -0.67174 7.2106 29.477 -0.000002472)'><stop stop-color='rgba(184,188,249,1)' offset='0'/><stop stop-color='rgba(181,142,249,0.65)' offset='0.23077'/><stop stop-color='rgba(177,95,248,0.3)' offset='0.46154'/><stop stop-color='rgba(89,48,124,0.15)' offset='0.73077'/><stop stop-color='rgba(0,0,0,0)' offset='1'/></radialGradient></defs></svg>");
+}
+
+/* Full-width strip that blurs whatever scrolls under the bar. Figma: a
+   progressive background blur from the top of the bar (no blur) to the bottom
+   of the screen (31.6 in Figma, which is 15.8px in CSS), over a 1% black fill.
+   Perps (bar with Long / Short): 118px. Markets and Portfolio: 76px, the 59px
+   bar plus the 17px under it. Perps' Figma blur runs 20px past the screen, so
+   its bottom edge only reaches 27 (13.5px).
+
+   CSS blurs evenly, so the strip holds six layers. Each blurs a step more
+   than the last and is masked to its own band, fading in and out so the
+   steps blend. The strip itself must not blur, mask or fade: that would stop
+   the layers seeing the page behind it. */
+.mobile-dock-blur {
+  --dock-blur-max: 13.5px;
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 39;
+  height: calc(118px + env(safe-area-inset-bottom));
+  background: rgba(0, 0, 0, 0.01);
+  pointer-events: none;
+}
+
+.mobile-dock-blur.is-compact {
+  --dock-blur-max: 15.8px;
+  height: calc(76px + env(safe-area-inset-bottom));
+}
+
+/* Layer n (0–5) blurs (n + 1) / 6 of the max. Its mask is clear, solid,
+   solid, clear at bands n to n + 3, in sevenths of the strip, so the last
+   layer stays solid to the bottom edge. */
+.mobile-dock-blur > span {
+  --blur: calc(var(--dock-blur-max) * (var(--layer) + 1) / 6);
+  --mask: linear-gradient(
+    to bottom,
+    transparent calc(var(--layer) * 100% / 7),
+    #000 calc((var(--layer) + 1) * 100% / 7),
+    #000 calc((var(--layer) + 2) * 100% / 7),
+    transparent calc((var(--layer) + 3) * 100% / 7)
+  );
+  position: absolute;
+  inset: 0;
+  -webkit-backdrop-filter: blur(var(--blur));
+  backdrop-filter: blur(var(--blur));
+  -webkit-mask-image: var(--mask);
+  mask-image: var(--mask);
+}
+
+/* No backdrop blur in this browser: fade to black instead. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .mobile-dock-blur {
+    background: linear-gradient(to bottom, rgba(0, 0, 0, 0), #000);
+  }
+
+  .mobile-dock-blur > span {
+    display: none;
+  }
+}
+
+.mobile-dock-sides {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+  height: 32px;
+  overflow: hidden;
+  padding: 3px 4px;
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+/* Perps' ticket is portalled in here; it lays out as the dock's own child. */
+.mobile-dock-flow {
+  display: contents;
+}
+
+/* Long / Short row. The dock's content changes the same way everywhere,
+   like the order ticket opening: the bar takes its new size at once and
+   whatever just appeared rises the last 8px into place as it fades in
+   (flow-in, 0.32s ease-out). So on Perps, and when the ticket closes, the
+   row shows and rises in; elsewhere it's gone and the bar is the tab bar.
+   display: none restarts the animation each time the row comes back. */
+.mobile-dock-reveal {
+  display: none;
+}
+
+.mobile-dock-reveal.is-open {
+  display: block;
+}
+
+.mobile-dock-reveal.is-open .mobile-dock-sides {
+  animation: flow-in 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Leaving Perps: the same move backwards (sink 8px, fade out) on the
+   mirrored curve, then the dock hides the row and the bar snaps short. */
+.mobile-dock-reveal.is-leaving {
+  display: block;
+}
+
+.mobile-dock-reveal.is-leaving .mobile-dock-sides {
+  animation: flow-out 0.32s cubic-bezier(0.64, 0, 0.78, 0) forwards;
+}
+
+@keyframes flow-out {
+  to {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/* Reduced motion: Long / Short appear and go in place. */
+@media (prefers-reduced-motion: reduce) {
+  .mobile-dock-reveal.is-open .mobile-dock-sides {
+    animation: none;
+  }
+}
+
+.mobile-dock-sides::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: calc(50% - 1px);
+  width: 36px;
+  height: 38px;
+  border-radius: 300px;
+  background: #416161;
+  filter: blur(38.75px);
+  opacity: 0.4;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+/* Long and Short are the desktop side buttons (SideButton.tsx), so their
+   look and hover / press states live there. */
+
+.mobile-dock-nav {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.mobile-dock-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  height: 49px;
+  min-width: 0;
+  overflow: hidden;
+  padding: 2px 5px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #fff;
+  text-decoration: none;
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: -0.22px;
+  line-height: 15px;
+  text-transform: uppercase;
+  backdrop-filter: blur(5.4px);
+  cursor: pointer;
+  position: relative;
+  isolation: isolate;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mobile-dock-tab-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.mobile-dock-tab img {
+  width: 20px;
+  height: 20px;
+}
+
+.mobile-dock-tab img,
+.mobile-dock-tab span {
+  opacity: 0.5;
+}
+
+.mobile-dock-tab.is-active img,
+.mobile-dock-tab.is-active span {
+  opacity: 1;
+}
+
+/* Active fill: white 10%, on its own layer so it fades with opacity. */
+.mobile-dock-tab::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: rgba(255, 255, 255, 0.1);
+  opacity: 0;
+}
+
+.mobile-dock-tab.is-active::before {
+  opacity: 1;
+}
+
+/* The older dock block paints the active fill as a background; the layer
+   above replaces it. */
+.mobile-dock-tab.is-active {
+  background: transparent;
+}
+
+/* Pressed: the fill at half the active one, and the icon and label 5%
+   smaller. Pressing eases in (starts gently, speeds up into the press).
+   Letting go returns to the resting or active state with a little overshoot on the
+   scale. The fill and label fade without the bounce, because opacity can't
+   overshoot.
+
+   The rules without :active say how a tab goes back on release; the
+   :active rules say how it goes down on press. */
+.mobile-dock-tab::before,
+.mobile-dock-tab img,
+.mobile-dock-tab span {
+  transition: opacity 200ms cubic-bezier(0.215, 0.61, 0.355, 1);
+}
+
+.mobile-dock-tab-content {
+  transition:
+    transform 450ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    opacity 200ms cubic-bezier(0.215, 0.61, 0.355, 1);
+}
+
+/* Hover (mouse and trackpad only, so taps don't leave it stuck): the first
+   half of the press's opacity change, at once. Content 1 → 0.85, fill
+   0 → 0.25 (active tab: 1 → 0.75). Pressing then eases in the other half.
+   The size keeps the bouncy release, so letting go while still hovering
+   springs back as usual; its fades land at once, like the hover. Sits
+   before the :active rules so a press wins. */
+@media (hover: hover) {
+  /* The tab's own backdrop blur smears the dock's purple haze into a
+     gradient and darkens its edges like an inner shadow, so hovering drops
+     it for a flat fill. */
+  .mobile-dock-tab:hover {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .mobile-dock-tab:hover::before {
+    opacity: 0.25;
+    transition-duration: 0ms;
+  }
+
+  .mobile-dock-tab.is-active:hover::before {
+    opacity: 0.75;
+  }
+
+  .mobile-dock-tab:hover .mobile-dock-tab-content {
+    opacity: 0.85;
+    transition:
+      transform 450ms cubic-bezier(0.34, 1.56, 0.64, 1),
+      opacity 0ms;
+  }
+}
+
+.mobile-dock-tab:active::before,
+.mobile-dock-tab.is-active:active::before {
+  opacity: 0.5;
+}
+
+/* Pressed content is 30% fainter than it was: the wrapper's 0.7 multiplies
+   the icon and label's own opacity (0.5 → 0.35 resting, 1 → 0.7 active). */
+.mobile-dock-tab:active .mobile-dock-tab-content {
+  opacity: 0.7;
+  transform: scale(0.95);
+  transition:
+    transform 160ms cubic-bezier(0.42, 0, 1, 1),
+    opacity 160ms cubic-bezier(0.42, 0, 1, 1);
+}
+
+.mobile-dock-tab:active::before,
+.mobile-dock-tab:active img,
+.mobile-dock-tab:active span {
+  transition-duration: 160ms;
+  transition-timing-function: cubic-bezier(0.42, 0, 1, 1);
+}
+
+/* Reduced motion: the fill and content still fade on press, the content
+   doesn't shrink or bounce. */
+@media (prefers-reduced-motion: reduce) {
+  .mobile-dock-tab:active .mobile-dock-tab-content {
+    transform: none;
+  }
+}
+
+/* These blocks set display after Tailwind, so lg:hidden cannot hide them. */
+@media (min-width: 1024px) {
+  .pos-tabs,
+  .pos-info,
+  .trade-mobile-panes,
+  .mobile-dock,
+  .mobile-dock-blur {
+    display: none;
+  }
+}
+
+/* ── Phone Perps screen: Figma "Perps · Mobile" (412px frame) ──
+   Placed after the base pair, ticker, chart and panel rules so it wins. */
+@media (max-width: 1023px) {
+  /* Figma's phone frames are filled #010204, not pure black. */
+  .trade-desk,
+  .trade-shell {
+    background: #010204;
+  }
+
+  /* "Market header" card: pair row, then the tabs and the selected pane. */
+  .trade-market-card {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    padding: 16px 12px 12px;
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    background-color: rgba(0, 0, 0, 0.82);
+    background-image:
+      url("data:image/svg+xml;utf8,<svg viewBox='0 0 350 649.94' xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='none'><rect x='0' y='0' height='100%' width='100%' fill='url(%23grad)' opacity='0.15000000596046448'/><defs><radialGradient id='grad' gradientUnits='userSpaceOnUse' cx='0' cy='0' r='10' gradientTransform='matrix(20.35 42.549 -4.0409 25.087 259.7 24.297)'><stop stop-color='rgba(184,188,249,1)' offset='0'/><stop stop-color='rgba(181,142,249,0.65)' offset='0.23077'/><stop stop-color='rgba(177,95,248,0.3)' offset='0.46154'/><stop stop-color='rgba(89,48,124,0.15)' offset='0.73077'/><stop stop-color='rgba(0,0,0,0)' offset='1'/></radialGradient></defs></svg>"),
+      url("data:image/svg+xml;utf8,<svg viewBox='0 0 350 649.94' xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='none'><rect x='0' y='0' height='100%' width='100%' fill='url(%23grad)' opacity='0.20000000298023224'/><defs><radialGradient id='grad' gradientUnits='userSpaceOnUse' cx='0' cy='0' r='10' gradientTransform='matrix(40.572 96.253 -19.546 11.058 65.305 69.629)'><stop stop-color='rgba(184,188,249,1)' offset='0'/><stop stop-color='rgba(181,142,249,0.65)' offset='0.23077'/><stop stop-color='rgba(177,95,248,0.3)' offset='0.46154'/><stop stop-color='rgba(89,48,124,0.15)' offset='0.73077'/><stop stop-color='rgba(0,0,0,0)' offset='1'/></radialGradient></defs></svg>");
+    background-size: 100% 100%;
+  }
+
+  .trade-market-stage {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .trade-ticker-pair {
+    height: 26px;
+  }
+
+  /* Block-level flex: an inline-flex button picks up the line box's strut
+     and sits a few px above the centre of the 26px pair row. */
+  .trade-pair-lockup {
+    display: flex;
+    gap: 10px;
+  }
+
+  .trade-pair-lockup .trade-pair-badge {
+    display: none;
+  }
+
+  .trade-pair-icon {
+    width: 24px;
+    height: 24px;
+    border-radius: 12px;
+  }
+
+  .trade-pair-text {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 5px;
+  }
+
+  /* Figma trims these text boxes to cap height and rounds them up to whole
+     pixels: 12px for the 16px Orbitron lines, 9px for the 12px Satoshi ones. */
+  .trade-pair-title,
+  .trade-ticker-quote-px {
+    height: 12px;
+    font-family: var(--font-display);
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: 1.28px;
+    line-height: 1;
+    text-transform: uppercase;
+    text-box: trim-both cap alphabetic;
+  }
+
+  .trade-pair-lev,
+  .trade-ticker-quote-chg {
+    height: 9px;
+    font-family: var(--font-sans);
+    font-size: 12px;
+    font-weight: 400;
+    letter-spacing: -0.24px;
+    line-height: 1;
+    text-transform: uppercase;
+    white-space: nowrap;
+    text-box: trim-both cap alphabetic;
+  }
+
+  .trade-pair-lev,
+  .trade-ticker-quote-chg.is-up {
+    color: #10edbf;
+  }
+
+  .trade-ticker-quote-chg.is-down {
+    color: #f63d6d;
+  }
+
+  .trade-pair-caret {
+    width: 20px;
+    height: 20px;
+    margin: 0;
+    background-image: url("/logo/icon-caret-down.svg");
+    background-size: 20px 20px;
+    opacity: 1;
+  }
+
+  .trade-ticker-quote {
+    gap: 5px;
+  }
+
+  /* The desktop "Market selector" is used here too. Line it up with the
+     card (the picker sits 13px inside it) and keep it within the 20px side
+     gutters, so on a 412px phone it's the card's 372px. */
+  .trade-market-card .market-picker-panel {
+    left: -13px;
+    width: min(724px, calc(100vw - 40px));
+  }
+
+  /* Chart terminal: 425px plot + 31px controls in Figma. */
+  .trade-chart-wrap-mobile {
+    position: relative;
+  }
+
+  .trade-chart-wrap-mobile .trade-chart {
+    height: 100%;
+  }
+
+  /* TradingView can't be see-through, so lay the card's purple haze over the
+     chart. Over its black background that gives the card colour; the size
+     and offset line it up with the card (13px sides, 92px top). */
+  .trade-chart-wrap-mobile::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    background-image:
+      url("data:image/svg+xml;utf8,<svg viewBox='0 0 350 649.94' xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='none'><rect x='0' y='0' height='100%' width='100%' fill='url(%23grad)' opacity='0.15000000596046448'/><defs><radialGradient id='grad' gradientUnits='userSpaceOnUse' cx='0' cy='0' r='10' gradientTransform='matrix(20.35 42.549 -4.0409 25.087 259.7 24.297)'><stop stop-color='rgba(184,188,249,1)' offset='0'/><stop stop-color='rgba(181,142,249,0.65)' offset='0.23077'/><stop stop-color='rgba(177,95,248,0.3)' offset='0.46154'/><stop stop-color='rgba(89,48,124,0.15)' offset='0.73077'/><stop stop-color='rgba(0,0,0,0)' offset='1'/></radialGradient></defs></svg>"),
+      url("data:image/svg+xml;utf8,<svg viewBox='0 0 350 649.94' xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='none'><rect x='0' y='0' height='100%' width='100%' fill='url(%23grad)' opacity='0.20000000298023224'/><defs><radialGradient id='grad' gradientUnits='userSpaceOnUse' cx='0' cy='0' r='10' gradientTransform='matrix(40.572 96.253 -19.546 11.058 65.305 69.629)'><stop stop-color='rgba(184,188,249,1)' offset='0'/><stop stop-color='rgba(181,142,249,0.65)' offset='0.23077'/><stop stop-color='rgba(177,95,248,0.3)' offset='0.46154'/><stop stop-color='rgba(89,48,124,0.15)' offset='0.73077'/><stop stop-color='rgba(0,0,0,0)' offset='1'/></radialGradient></defs></svg>");
+    background-position: -13px -92px;
+    background-repeat: no-repeat;
+    background-size: calc(100% + 26px) 561px;
+    pointer-events: none;
+  }
+
+  .trade-book-mobile {
+    height: 456px;
+    overflow: hidden;
+  }
+
+  /* "Positions panel": 20px top padding, tabs, 16px gap, cards. */
+  .trade-panel {
+    height: auto;
+    min-height: 0;
+    gap: 16px;
+    overflow: visible;
+    border: 0;
+    background: transparent;
+  }
+}
+
+.trade-mobile-panes {
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  height: 19px;
+  gap: 0;
+  border: 0;
+  padding: 0;
+}
+
+/* Figma tabs are 19px tall with the 2px underline inside, so 2px of top
+   padding keeps the label centred like the design. */
+.trade-mobile-pane {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  height: 19px;
+  padding: 2px 0 0;
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: #fff;
+  font-family: var(--font-display);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.8px;
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
+  backdrop-filter: blur(5.4px);
+  cursor: pointer;
+}
+
+.trade-mobile-pane > span {
+  text-box: trim-both cap alphabetic;
+}
+
+.trade-mobile-pane.is-active {
+  border-bottom-color: #fff;
+  background-image:
+    linear-gradient(180deg, rgba(0, 0, 0, 0) 50%, rgba(177, 95, 248, 0.06) 76.923%, rgba(184, 188, 249, 0.2) 100%),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.1));
+}
+
+.trade-chart-wrap-mobile {
+  height: 456px;
+  overflow: hidden;
+}
+
+/* Three equal columns: a flex row counted each tab's padding before sharing
+   the space, which left the Open orders wrapper (no padding) 40px short. */
+.pos-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: stretch;
+  width: 100%;
+  padding-top: 20px;
+}
+
+/* Figma "Positions panel" tabs: 28px tall, 3px underline inside the box. */
+.pos-tab {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-width: 0;
+  height: 28px;
+  padding: 3px 20px 0;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: transparent;
+  color: #fff;
+  font-family: var(--font-display);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.8px;
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
+  backdrop-filter: blur(5.4px);
+  cursor: pointer;
+}
+
+.pos-tab > span {
+  text-box: trim-both cap alphabetic;
+}
+
+.pos-tab.is-active {
+  background: rgba(217, 217, 217, 0.1);
+  border-bottom-color: #fff;
+}
+
+/* All three tabs share the row equally (Figma made Open orders wider); the
+   Open orders button fills its wrapper's column. */
+.pos-tab-orders {
+  flex: 1 1 0;
+  gap: 4px;
+  padding-right: 0;
+  padding-left: 0;
+}
+
+.pos-tab-orders img {
+  width: 16px;
+  height: 16px;
+}
+
+/* A third of a 375px phone is ~112px; "Open orders" and its caret only fit
+   with the caret tucked in. */
+@media (max-width: 400px) {
+  .pos-tab-orders {
+    gap: 2px;
+  }
+}
+
+.pos-orders {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.pos-orders-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 6;
+  display: flex;
+  min-width: 168px;
+  flex-direction: column;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: #0a0a0a;
+}
+
+.pos-orders-menu button {
+  padding: 10px 12px;
+  border: 0;
+  background: transparent;
+  color: #fff;
+  font-family: var(--font-display);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.8px;
+  text-align: left;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.pos-orders-menu button:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+/* Figma position card: 90px tall, 14px sides, 12px between rows. */
+.pos-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 14px;
+}
+
+.pos-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 19px;
+}
+
+.pos-card-pair,
+.pos-card-pnl {
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 400;
+  letter-spacing: -0.28px;
+  line-height: 19px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.pos-card-pnl.is-up {
+  color: #0fedbe;
+}
+
+.pos-card-pnl.is-down {
+  color: #f63d6d;
+}
+
+.pos-card-row {
+  display: flex;
+  align-items: center;
+  height: 35px;
+}
+
+.pos-card-meta {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
+.pos-card-meta span {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  font-family: var(--font-sans);
+  font-size: 11px;
+  letter-spacing: -0.22px;
+  line-height: 15px;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.pos-card-meta b {
+  font-weight: 400;
+  font-size: 12px;
+  letter-spacing: -0.24px;
+  line-height: 16px;
+  text-transform: uppercase;
+  color: #fff;
+}
+
+.pos-card-actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 10px;
+}
+
+.pos-card-sell {
+  height: 26px;
+  padding: 0 12px;
+  border: 0;
+  background: #fff;
+  color: #000;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: -0.24px;
+  line-height: 16px;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.pos-card-sell:disabled,
+.pos-card-gear:disabled {
+  opacity: 0.4;
+}
+
+.pos-card-gear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 6px;
+  border: 0;
+  background: rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(5.4px);
+  cursor: pointer;
+}
+
+.pos-card-gear img {
+  width: 16px;
+  height: 16px;
+}
+
+/* Portfolio "Positions" pane: count on the left, close-all on the right. */
+.pos-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+  font-family: var(--font-sans);
+  font-size: 11px;
+  letter-spacing: -0.22px;
+  line-height: 15px;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+/* Figma "Primary button / Small / Red". */
+.pos-close-all {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  height: 24.6px;
+  padding: 0 20.12px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background:
+    radial-gradient(58.68% 100% at 50% 100%, rgba(246, 61, 109, 0.1349), rgba(246, 61, 109, 0)),
+    rgba(246, 61, 109, 0.28);
+  box-shadow: inset 0 0 4px #f63d6d;
+  color: #fff;
+  font-family: var(--font-display);
+  font-size: 9.68px;
+  font-weight: 600;
+  letter-spacing: 0.7744px;
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.pos-close-all > span {
+  text-box: trim-both cap alphabetic;
+}
+
+.pos-close-all:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* ── Phone Markets list: Figma "Markets mobile" (372px wide) ── */
+.markets-mobile-head {
+  display: flex;
+  justify-content: space-between;
+  height: 9px;
+  margin-bottom: 10px;
+  font-size: 12px;
+  letter-spacing: -0.24px;
+  line-height: 1;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.markets-mobile-head span {
+  text-box: trim-both cap alphabetic;
+}
+
+.markets-mobile-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  padding: 14px 0;
+}
+
+.markets-mobile-row .markets-star img {
+  display: block;
+  width: 16px;
+  height: 16px;
+}
+
+.markets-mobile-link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+  color: inherit;
+  text-decoration: none;
+}
+
+.markets-mobile-name {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+
+.markets-mobile-pair {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 19px;
+  min-width: 0;
+  font-size: 16px;
+  letter-spacing: -0.32px;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.markets-mobile-pair img,
+.markets-mobile-pair .market-mark {
+  width: 19px;
+  height: 19px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.markets-mobile-pair span:nth-child(2) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-box: trim-both cap alphabetic;
+}
+
+/* Figma leverage badge: 18px tall, the whole chip at 70% opacity. */
+.markets-mobile-lev {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  height: 18px;
+  padding: 0 4px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: rgba(255, 255, 255, 0.05);
+  opacity: 0.7;
+  color: #fff;
+  font-size: 11px;
+  letter-spacing: -0.22px;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.markets-mobile-lev > span {
+  text-box: trim-both cap alphabetic;
+}
+
+.markets-mobile-vol {
+  font-size: 11px;
+  letter-spacing: -0.22px;
+  line-height: 15px;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.markets-mobile-spark {
+  display: flex;
+  flex: 0 0 66px;
+  align-items: center;
+}
+
+.markets-mobile-px {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  width: 76px;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.markets-mobile-px span:first-child {
+  font-size: 14px;
+  letter-spacing: -0.28px;
+  line-height: 19px;
+}
+
+.markets-mobile-px span:last-child {
+  font-size: 12px;
+  letter-spacing: -0.24px;
+  line-height: 16px;
+}
+
+.markets-mobile-px .is-up {
+  color: #10edbf;
+}
+
+.markets-mobile-px .is-down {
+  color: #f63d6d;
+}
+
+/* Figma "Markets · Mobile": the page column starts 32px under the header,
+   then 8px of padding above the 28px title. */
+@media (max-width: 1023px) {
+  .markets-page {
+    background: #010204;
+  }
+
+  .markets-main {
+    padding: 40px 20px 138px;
+  }
+
+  .markets-title {
+    height: 20px;
+    font-size: 28px;
+    font-weight: 600;
+    letter-spacing: 2.24px;
+    line-height: 1;
+    text-box: trim-both cap alphabetic;
+  }
+
+  .markets-tabs {
+    gap: 0;
+    margin-top: 20px;
+  }
+
+  .markets-tab {
+    display: flex;
+    flex: 1 1 0;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    height: 19px;
+    padding: 0;
+    background: transparent;
+    color: #fff;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.8px;
+    line-height: 1;
+    white-space: nowrap;
+    backdrop-filter: blur(5.4px);
+  }
+
+  .markets-tab > span {
+    text-box: trim-both cap alphabetic;
+  }
+
+  .markets-tab.is-active {
+    color: #fff;
+    background:
+      linear-gradient(180deg, rgba(0, 0, 0, 0) 50%, rgba(177, 95, 248, 0.06) 76.923%, rgba(184, 188, 249, 0.2) 100%),
+      rgba(255, 255, 255, 0.1);
+  }
+
+  .markets-ranges {
+    display: none;
+  }
+
+  .markets-stage {
+    margin-top: 20px;
+  }
+
+  .markets-panel {
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  /* Figma search: 32px tall, 10px in from each side (1px of it is border). */
+  .markets-search {
+    width: 100%;
+    height: 32px;
+    margin: 0 0 20px;
+    border-color: rgba(255, 255, 255, 0.15);
+    background: rgba(255, 255, 255, 0.05);
+    backdrop-filter: blur(5.4px);
+  }
+
+  .markets-search input {
+    height: 100%;
+    padding: 0 0 0 9px;
+    font-size: 12px;
+    letter-spacing: -0.24px;
+  }
+
+  .markets-search input::placeholder {
+    color: rgba(255, 255, 255, 0.5);
+  }
+
+  .markets-search-icon {
+    margin-right: 9px;
+  }
+}
+
+/* ── Phone Portfolio: Figma "Portfolio · Mobile" (412px frame) ──
+   Column starts 32px under the header, then 8px above the 28px title. */
+@media (max-width: 1023px) {
+  .portfolio-page {
+    padding-bottom: 0;
+  }
+
+  .portfolio-glow,
+  .portfolio-wallet,
+  .portfolio-actions > .portfolio-gear,
+  .portfolio-footer,
+  .portfolio-chips {
+    display: none;
+  }
+
+  .portfolio-main {
+    padding: 40px 20px 138px;
+  }
+
+  .portfolio-head {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 20px;
+  }
+
+  .portfolio-head h1 {
+    height: 20px;
+    font-size: 28px;
+    letter-spacing: 2.24px;
+    line-height: 1;
+    text-box: trim-both cap alphabetic;
+  }
+
+  /* Figma "Primary button / Small" x3, 8px apart. */
+  .portfolio-actions {
+    gap: 8px;
+  }
+
+  .portfolio-actions > button {
+    display: flex;
+    flex: 1 1 0;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    height: 24.6px;
+    padding: 0;
+    font-size: 9.68px;
+    letter-spacing: 0.7744px;
+    line-height: 1;
+    white-space: nowrap;
+    backdrop-filter: blur(5.4px);
+  }
+
+  .portfolio-actions > button > span,
+  .portfolio-mobile-switch button > span,
+  .portfolio-tabs button > span,
+  .portfolio-ranges button > span {
+    text-box: trim-both cap alphabetic;
+  }
+
+  /* Total worth / Positions: 37px tall, 2px underline inside the box. */
+  .portfolio-mobile-switch {
+    display: flex;
+    height: 37px;
+    margin-top: 20px;
+  }
+
+  .portfolio-mobile-switch button {
+    display: flex;
+    flex: 1 1 0;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    padding: 2px 0 0;
+    border-bottom: 2px solid transparent;
+    font-family: var(--font-display);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.88px;
+    line-height: 1;
+    text-transform: uppercase;
+    backdrop-filter: blur(5.4px);
+  }
+
+  .portfolio-mobile-switch button.is-active {
+    border-bottom-color: #fff;
+    background: rgba(255, 255, 255, 0.1);
+  }
+
+  .portfolio-page.is-worth .portfolio-account,
+  .portfolio-page.is-positions .portfolio-overview {
+    display: none;
+  }
+
+  /* "Overview card": same treatment as the Perps market card. */
+  .portfolio-overview {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    min-height: 0;
+    margin-top: 20px;
+    padding: 16px 12px 12px;
+    background-color: rgba(0, 0, 0, 0.82);
+    background-image:
+      url("data:image/svg+xml;utf8,<svg viewBox='0 0 372 739' xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='none'><rect x='0' y='0' height='100%' width='100%' fill='url(%23grad)' opacity='0.15000000596046448'/><defs><radialGradient id='grad' gradientUnits='userSpaceOnUse' cx='0' cy='0' r='10' gradientTransform='matrix(21.629 48.38 -4.2949 28.525 276.02 27.626)'><stop stop-color='rgba(184,188,249,1)' offset='0'/><stop stop-color='rgba(181,142,249,0.65)' offset='0.23077'/><stop stop-color='rgba(177,95,248,0.3)' offset='0.46154'/><stop stop-color='rgba(89,48,124,0.15)' offset='0.73077'/><stop stop-color='rgba(0,0,0,0)' offset='1'/></radialGradient></defs></svg>"),
+      url("data:image/svg+xml;utf8,<svg viewBox='0 0 372 739' xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='none'><rect x='0' y='0' height='100%' width='100%' fill='url(%23grad)' opacity='0.20000000298023224'/><defs><radialGradient id='grad' gradientUnits='userSpaceOnUse' cx='0' cy='0' r='10' gradientTransform='matrix(43.122 109.44 -20.774 12.573 69.41 79.171)'><stop stop-color='rgba(184,188,249,1)' offset='0'/><stop stop-color='rgba(181,142,249,0.65)' offset='0.23077'/><stop stop-color='rgba(177,95,248,0.3)' offset='0.46154'/><stop stop-color='rgba(89,48,124,0.15)' offset='0.73077'/><stop stop-color='rgba(0,0,0,0)' offset='1'/></radialGradient></defs></svg>");
+    background-size: 100% 100%;
+    backdrop-filter: none;
+  }
+
+  /* All / Shielded / Unshielded: 19px tabs like the Perps chart tabs. */
+  .portfolio-overview .portfolio-tabs button {
+    display: flex;
+    flex: 1 1 0;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    height: 19px;
+    padding: 2px 0 0;
+    border-bottom-width: 2px;
+    line-height: 1;
+    white-space: nowrap;
+    backdrop-filter: blur(5.4px);
+  }
+
+  .portfolio-tabs button.is-active {
+    background:
+      linear-gradient(180deg, rgba(0, 0, 0, 0) 50%, rgba(177, 95, 248, 0.06) 76.923%, rgba(184, 188, 249, 0.2) 100%),
+      rgba(255, 255, 255, 0.1);
+  }
+
+  .portfolio-kicker {
+    margin: 20px 0 0;
+    padding: 0;
+    font-size: 12px;
+    letter-spacing: -0.24px;
+    line-height: 16px;
+  }
+
+  .portfolio-total {
+    align-items: flex-end;
+    gap: 10px;
+    height: 30px;
+    margin-top: 6px;
+    padding: 0;
+  }
+
+  .portfolio-total strong {
+    font-size: 24px;
+    letter-spacing: 1.92px;
+    line-height: 30px;
+  }
+
+  .portfolio-total .is-up,
+  .portfolio-total .is-down {
+    margin-bottom: 0;
+    line-height: 19px;
+  }
+
+  .portfolio-overview-chart {
+    order: 2;
+    border-left: 0;
+    padding: 0;
+  }
+
+  /* Timeframe selector: six 18px buttons, 5px apart. */
+  .portfolio-ranges {
+    justify-content: stretch;
+    gap: 5px;
+    height: 18px;
+  }
+
+  .portfolio-ranges button {
+    position: relative;
+    display: flex;
+    flex: 1 1 0;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    height: 18px;
+    overflow: hidden;
+    padding: 2px 0 0;
+    background: rgba(246, 61, 109, 0.01);
+    font-size: 14px;
+    line-height: 1;
+  }
+
+  .portfolio-ranges button.is-active {
+    background: rgba(255, 255, 255, 0.1);
+  }
+
+  /* Blurred glow under the active range, as in the design. */
+  .portfolio-ranges button.is-active::after {
+    content: "";
+    position: absolute;
+    top: 27px;
+    left: calc(50% + 0.25px);
+    width: 36px;
+    height: 38px;
+    border-radius: 300px;
+    background: #416161;
+    filter: blur(38.75px);
+    transform: translateX(-50%);
+    pointer-events: none;
+  }
+
+  /* Chart: 23px y-axis, 16px gap, 225px plot, x-axis 20px under it. */
+  .portfolio-chart {
+    margin-top: 20px;
+  }
+
+  .portfolio-chart-plot {
+    height: 254px;
+    min-height: 0;
+  }
+
+  .portfolio-chart-canvas {
+    flex: 0 0 225px;
+    gap: 16px;
+  }
+
+  .portfolio-chart-y {
+    width: 23px;
+    color: rgba(255, 255, 255, 0.5);
+    font-size: 12px;
+    letter-spacing: -0.24px;
+    line-height: 1;
+    text-align: left;
+    text-transform: uppercase;
+  }
+
+  .portfolio-chart-y span {
+    right: auto;
+    left: 0;
+  }
+
+  .portfolio-chart-area {
+    display: none;
+  }
+
+  .portfolio-chart-stroke {
+    stroke-width: 1.65px;
+  }
+
+  .portfolio-chart-grid {
+    stroke: rgba(255, 255, 255, 0.07);
+  }
+
+  .portfolio-chart-x {
+    height: 9px;
+    margin-top: 20px;
+    padding-left: 39px;
+    line-height: 1;
+  }
+
+  .portfolio-chart-x span {
+    text-box: trim-both cap alphabetic;
+  }
+
+  .portfolio-chart-x .is-aug {
+    display: inline;
+  }
+
+  /* Breakdown rows: 41px with a 1px rule, the last one 40px. */
+  .portfolio-stats {
+    order: 3;
+    gap: 0;
+    margin-top: 0;
+    padding: 0;
+    border-top: 0;
+  }
+
+  .portfolio-stat {
+    height: 41px;
+    min-height: 0;
+    padding: 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  }
+
+  .portfolio-stat span {
+    font-size: 11px;
+    letter-spacing: -0.22px;
+    line-height: 15px;
+  }
+
+  .portfolio-stat span.is-dotted {
+    text-decoration: none;
+  }
+
+  .portfolio-stat b {
+    font-size: 12px;
+    letter-spacing: -0.24px;
+    line-height: 16px;
+  }
+
+  .portfolio-stat.is-shielded { order: 0; }
+  .portfolio-stat.is-unshielded { order: 0; }
+  .portfolio-stat.is-perps { order: 1; }
+  .portfolio-stat.is-equity { order: 2; }
+  .portfolio-stat.is-pnl { order: 3; }
+  .portfolio-stat.is-volume { order: 4; }
+  .portfolio-stat.is-drawdown { order: 5; height: 40px; border-bottom: 0; }
+
+  /* Positions pane: 20px under the switch, then the shared positions panel. */
+  .portfolio-account {
+    margin-top: 20px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    backdrop-filter: none;
+  }
+}
+
+/* New-Frontend leftovers the phone layout replaces: the leverage now sits
+   inside the pair button, under the pair. */
+@media (max-width: 1023px) {
+  .trade-pair-lev {
+    margin-left: 0;
+  }
+}
+
+/* Phone-only blocks set display above, so hide them again on desktop here,
+   after them (lg:hidden can't, it's in a lower cascade layer). */
+@media (min-width: 1024px) {
+  .pos-tabs,
+  .pos-info,
+  .trade-mobile-panes,
+  .mobile-dock,
+  .mobile-dock-blur {
+    display: none;
+  }
+}
+
+/* ── Phone order ticket: Figma "Order flow" (270:8961) ──
+   Long / Short grow the bottom bar into the ticket; the tab bar stays at the
+   bottom of the same card. Content is 362px wide (372 card, 5px inside). */
+.mobile-flow-dismiss {
+  position: fixed;
+  inset: 0;
+  z-index: 39;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: default;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* The bar's radial haze scales with its height, so the 102px version
+   stretched to any height matches Figma's taller variants. */
+.mobile-dock.is-flow {
+  max-height: calc(100dvh - 17px - env(safe-area-inset-bottom) - 52px);
+  background-image: url("data:image/svg+xml;utf8,<svg viewBox='0 0 372 102' xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='none'><rect x='0' y='0' height='100%' width='100%' fill='url(%23grad)' opacity='0.10000000149011612'/><defs><radialGradient id='grad' gradientUnits='userSpaceOnUse' cx='0' cy='0' r='10' gradientTransform='matrix(57.189 27.816 -0.67174 7.2106 29.477 -0.000002472)'><stop stop-color='rgba(184,188,249,1)' offset='0'/><stop stop-color='rgba(181,142,249,0.65)' offset='0.23077'/><stop stop-color='rgba(177,95,248,0.3)' offset='0.46154'/><stop stop-color='rgba(89,48,124,0.15)' offset='0.73077'/><stop stop-color='rgba(0,0,0,0)' offset='1'/></radialGradient></defs></svg>");
+}
+
+.mobile-dock.is-flow .mobile-dock-nav {
+  flex-shrink: 0;
+}
+
+/* 36px back button, 6.5px above the card, flush with its left edge. */
+.flow-back {
+  position: absolute;
+  top: -43.5px;
+  left: -1px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  background-color: rgba(0, 0, 0, 0.22);
+  background-image: url("data:image/svg+xml;utf8,<svg viewBox='0 0 36 36' xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='none'><rect x='0' y='0' height='100%' width='100%' fill='url(%23grad)' opacity='0.20000000298023224'/><defs><radialGradient id='grad' gradientUnits='userSpaceOnUse' cx='0' cy='0' r='10' gradientTransform='matrix(6.4115 7.0368 -2.4217 2.2066 2.8526 -0.0000076035)'><stop stop-color='rgba(184,188,249,1)' offset='0'/><stop stop-color='rgba(181,142,249,0.65)' offset='0.23077'/><stop stop-color='rgba(177,95,248,0.3)' offset='0.46154'/><stop stop-color='rgba(89,48,124,0.15)' offset='0.73077'/><stop stop-color='rgba(0,0,0,0)' offset='1'/></radialGradient></defs></svg>");
+  background-size: 100% 100%;
+  backdrop-filter: blur(10px);
+  cursor: pointer;
+}
+
+.flow-back:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.flow-body {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 20px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  color: #fff;
+  font-family: var(--font-sans);
+  font-weight: 400;
+  line-height: normal;
+  animation: flow-in 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.flow-body::-webkit-scrollbar {
+  display: none;
+}
+
+.flow-body > * {
+  flex-shrink: 0;
+}
+
+@keyframes flow-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/* Text boxes trimmed to cap height, as Figma draws them. */
+.flow-types span,
+.flow-pair > span,
+.flow-quote,
+.flow-amount-value span,
+.flow-slider-value > span,
+.flow-price-label,
+.flow-unit > span,
+.flow-key > span,
+.flow-value,
+.flow-lev > span,
+.flow-check > span,
+.flow-isolated > span,
+.flow-field-label,
+.flow-primary span,
+.flow-keypad span,
+.flow-review-title h2,
+.flow-review-title p,
+.flow-slip > span,
+.flow-disclaimer,
+.flow-swipe-label > span,
+.flow-filled-copy h2,
+.flow-filled-copy p {
+  text-box: trim-both cap alphabetic;
+}
+
+/* Order type tabs: 38px; the active tab is 10% white with a 2px white
+   underline drawn inside the box. */
+.flow-types {
+  display: flex;
+  height: 38px;
+}
+
+.flow-types button {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  padding: 0 20px;
+  border: 0;
+  background: transparent;
+  color: #fff;
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.88px;
+  line-height: normal;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.flow-types button.is-active {
+  background: rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 -2px 0 #fff;
+}
+
+.flow-title {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 10px;
+  overflow: hidden;
+}
+
+.flow-pair {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 1.12px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.flow-pair img {
+  opacity: 0.5;
+}
+
+.flow-quote {
+  margin: 0;
+  font-size: 12px;
+  letter-spacing: -0.24px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.flow-quote .is-dim {
+  color: rgba(255, 255, 255, 0.5);
+}
+
+/* Amount: 44px figure, then the 36 x 32 unit swap. */
+.flow-amount {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 10px;
+}
+
+.flow-amount-value {
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: transparent;
+  color: #fff;
+  font-family: var(--font-sans);
+  font-size: 44px;
+  font-weight: 400;
+  letter-spacing: -0.88px;
+  line-height: normal;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.flow-amount-value span {
+  display: block;
+}
+
+.flow-swap {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  padding: 7px 9px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.05);
+  cursor: pointer;
+}
+
+/* Figma "Slider": 25px area, 4px track 9px down, six ticks, 19px knob. */
+.flow-slider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.flow-slider.is-inset {
+  padding: 0 10px;
+}
+
+.flow-slider-area {
+  position: relative;
+  height: 25px;
+  min-width: 0;
+  flex: 1 1 0;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+}
+
+.flow-slider-track {
+  position: absolute;
+  top: 9px;
+  left: 0;
+  right: 0;
+  height: 4px;
+  overflow: hidden;
+  background: rgba(217, 217, 217, 0.2);
+}
+
+/* Track stroke, drawn above the fill and ticks as in Figma. */
+.flow-slider-track::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  pointer-events: none;
+}
+
+/* Figma fills with #ee63fc in Overlay. Blend modes can't reach through the
+   card's backdrop blur, so the overlay is baked over the track's look on the
+   card (#2c2c2c), as the desktop leverage slider does. */
+.flow-slider-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  background-color: #2c2c2c;
+  background-image: linear-gradient(#ee63fc, #ee63fc);
+  background-blend-mode: overlay;
+}
+
+.flow-slider-track > span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: #d9d9d9;
+}
+
+.flow-slider-track > span.is-under {
+  background: #fad1fe;
+}
+
+.flow-slider-knob {
+  position: absolute;
+  top: 1px;
+  z-index: 1;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.flow-slider-area:has(input:focus-visible) .flow-slider-knob {
+  border-radius: 50%;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.35);
+}
+
+.flow-slider-value {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  letter-spacing: -0.24px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* Two digits wide, so the track doesn't jump while dragging. */
+.flow-slider-value > span:first-child {
+  min-width: 2ch;
+  opacity: 0.5;
+  text-align: right;
+}
+
+/* Figma "Limit price input" / "Trigger price input". The frame doesn't
+   animate: picking Limit or Trigger snaps it in, and its label and price
+   blur in. Between Limit and Trigger the old ones blur out in place while
+   the new ones blur in, so the contents morph inside the same frame. */
+.flow-price {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  height: 36px;
+  padding: 10px;
+  overflow: hidden;
+  background: rgba(217, 217, 217, 0.05);
+  backdrop-filter: blur(5.4px);
+  cursor: text;
+}
+
+.flow-morph-in {
+  animation: flow-morph-in 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.flow-price-label.flow-morph-in {
+  animation-name: flow-morph-in-dim;
+}
+
+/* The outgoing label and price, laid over the frame exactly where they were. */
+.flow-price-ghost {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px;
+  pointer-events: none;
+  animation: flow-morph-out 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.flow-price-ghost-text {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12px;
+  letter-spacing: -0.24px;
+  white-space: nowrap;
+}
+
+.flow-price-ghost-text.is-dim {
+  color: rgba(255, 255, 255, 0.5);
+}
+
+@keyframes flow-morph-in {
+  from {
+    opacity: 0;
+    filter: blur(4px);
+  }
+}
+
+/* The label rests at 50%, so it morphs into that. */
+@keyframes flow-morph-in-dim {
+  from {
+    opacity: 0;
+    filter: blur(4px);
+  }
+  to {
+    opacity: 0.5;
+  }
+}
+
+@keyframes flow-morph-out {
+  to {
+    opacity: 0;
+    filter: blur(4px);
+  }
+}
+
+.flow-price-label {
+  flex-shrink: 0;
+  font-size: 12px;
+  letter-spacing: -0.24px;
+  opacity: 0.5;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.flow-price-value {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.flow-price-value input,
+.flow-field input {
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #fff;
+  font-family: var(--font-sans);
+  text-align: right;
+}
+
+.flow-price-value input {
+  font-size: 12px;
+  letter-spacing: -0.24px;
+}
+
+.flow-price-value input::placeholder,
+.flow-field input::placeholder {
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.flow-unit {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  letter-spacing: -0.24px;
+  text-transform: uppercase;
+}
+
+/* Info rows: 20px tall, 8px apart; labels (and help icons) at 50%. */
+.flow-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 10px;
+}
+
+.flow-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+  letter-spacing: -0.24px;
+  text-transform: uppercase;
+}
+
+.flow-key {
+  display: flex;
+  height: 20px;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+  opacity: 0.5;
+  white-space: nowrap;
+}
+
+.flow-value {
+  white-space: nowrap;
+}
+
+.flow-value.is-dim {
+  opacity: 0.6;
+}
+
+.flow-lev {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #fff;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.flow-lev > span {
+  opacity: 0.6;
+  text-decoration: underline;
+  text-underline-position: from-font;
+}
+
+.flow-lev > img {
+  opacity: 0.6;
+  transition: transform 0.2s cubic-bezier(0, 0, 0.58, 1);
+}
+
+.flow-lev.is-open > img {
+  transform: rotate(180deg);
+}
+
+.flow-divider {
+  height: 1px;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+/* Reduce only / TP/SL row, then the TP/SL fields 24px below. */
+.flow-tp {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding: 0 10px;
+}
+
+.flow-tp-row {
+  display: flex;
+  height: 16px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.flow-checks {
+  display: flex;
+  align-items: center;
+  gap: 23px;
+}
+
+.flow-check {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #fff;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  letter-spacing: -0.24px;
+  line-height: normal;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.flow-check i {
+  position: relative;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.flow-check i.is-on::after {
+  content: "";
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  width: 6px;
+  height: 6px;
+  background: #fff;
+}
+
+.flow-isolated {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  letter-spacing: -0.22px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.flow-tpsl {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.flow-tpsl-pair {
+  display: flex;
+  gap: 10px;
+}
+
+/* Figma's line between the pairs takes no height. */
+.flow-tpsl-line {
+  position: relative;
+  height: 0;
+}
+
+.flow-tpsl-line::after {
+  content: "";
+  position: absolute;
+  top: -0.5px;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+/* Ticket text fields (price, TP/SL) share the desktop order form's field
+   stroke: 1px white 7.5% inside the box, 17.5% while typing in it. */
+.flow-price,
+.flow-field {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.075);
+}
+
+.flow-price:focus-within,
+.flow-field:focus-within {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.175);
+}
+
+.flow-field {
+  display: flex;
+  height: 32px;
+  min-width: 0;
+  flex: 1 1 0;
+  align-items: center;
+  gap: 10px;
+  padding: 0 10px;
+  overflow: hidden;
+  background: rgba(217, 217, 217, 0.05);
+  cursor: text;
+}
+
+.flow-field-label {
+  flex-shrink: 0;
+  font-size: 11px;
+  letter-spacing: -0.22px;
+  opacity: 0.5;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.flow-field input {
+  flex: 1 1 auto;
+  font-size: 11px;
+  letter-spacing: -0.22px;
+}
+
+/* Review / Done frame (36px) holding Figma's 28px white primary button. */
+.flow-cta {
+  display: flex;
+  padding: 3px 4px;
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.flow-primary {
+  display: flex;
+  height: 28px;
+  min-width: 0;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  padding: 0 24px;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  background: #fff;
+  color: #000;
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.88px;
+  line-height: normal;
+  text-transform: uppercase;
+  white-space: nowrap;
+  backdrop-filter: blur(5.4px);
+  cursor: pointer;
+  transition: opacity 0.2s cubic-bezier(0, 0, 0.58, 1);
+}
+
+.flow-primary:not(:disabled):active {
+  opacity: 0.6;
+}
+
+.flow-primary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Keypad: 4 rows of 52px, digits 26px. */
+.flow-keypad {
+  display: grid;
+  grid-auto-rows: 52px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.flow-keypad button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #fff;
+  font-family: var(--font-sans);
+  font-size: 26px;
+  letter-spacing: -0.52px;
+  line-height: normal;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.flow-keypad button:active {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+/* Review (steps 5–7). */
+.flow-body.is-review {
+  padding-top: 20px;
+}
+
+.flow-review-title {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 10px;
+  overflow: hidden;
+}
+
+.flow-review-title h2,
+.flow-filled-copy h2 {
+  margin: 0;
+  color: #fff;
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: 1.76px;
+  line-height: normal;
+  text-transform: uppercase;
+}
+
+.flow-review-title h2 {
+  white-space: nowrap;
+}
+
+.flow-review-title p,
+.flow-filled-copy p {
+  margin: 0;
+  color: rgba(255, 255, 255, 0.5);
+  font-size: 12px;
+  letter-spacing: -0.24px;
+  text-transform: uppercase;
+}
+
+.flow-review-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 0 10px;
+}
+
+.flow-review-rows .flow-rows {
+  padding: 0;
+}
+
+.flow-slip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.flow-slip > span {
+  text-decoration: underline;
+  text-underline-position: from-font;
+}
+
+.flow-disclaimer {
+  margin: 0;
+  padding: 0 10px;
+  color: rgba(255, 255, 255, 0.6);
+  font-size: 12px;
+  letter-spacing: -0.24px;
+}
+
+.flow-error {
+  margin: -8px 0 0;
+  padding: 0 10px;
+  color: #f63d6d;
+  font-size: 12px;
+  letter-spacing: -0.24px;
+  line-height: 1.35;
+}
+
+/* Figma "CTA - Slide to trade": 38px; 28px white handle; the label is
+   centred in the space right of the handle. */
+.flow-swipe {
+  position: relative;
+  display: flex;
+  height: 38px;
+  align-items: center;
+  padding: 4px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.flow-swipe-handle {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0 5px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: #fff;
+  cursor: grab;
+  touch-action: none;
+  transition: width 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.flow-swipe-handle img {
+  flex-shrink: 0;
+}
+
+.flow-swipe.is-dragging .flow-swipe-handle {
+  cursor: grabbing;
+  transition: none;
+}
+
+.flow-swipe.is-loading .flow-swipe-handle {
+  width: 100%;
+  justify-content: center;
+  cursor: default;
+}
+
+.flow-swipe-label {
+  position: absolute;
+  top: 50%;
+  left: 46px;
+  display: flex;
+  width: calc(100% - 32px);
+  justify-content: center;
+  padding-right: 48px;
+  overflow: hidden;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.flow-swipe-label > span {
+  color: #fff;
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.88px;
+  line-height: normal;
+  opacity: 0.5;
+  text-transform: uppercase;
+  white-space: nowrap;
+  transition: opacity 0.2s cubic-bezier(0, 0, 0.58, 1);
+}
+
+.flow-swipe.is-dragging .flow-swipe-label > span {
+  opacity: 0.9;
+}
+
+/* Step 5 hint: the handle slides out to 72px and back, once. */
+.flow-swipe.is-hint .flow-swipe-handle {
+  animation: flow-swipe-hint 1.2s cubic-bezier(0.22, 1, 0.36, 1) 0.6s;
+}
+
+.flow-swipe.is-hint .flow-swipe-label > span {
+  animation: flow-swipe-hint-label 1.2s cubic-bezier(0.22, 1, 0.36, 1) 0.6s;
+}
+
+@keyframes flow-swipe-hint {
+  0%,
+  100% {
+    width: 28px;
+  }
+  35%,
+  60% {
+    width: 72px;
+  }
+}
+
+@keyframes flow-swipe-hint-label {
+  0%,
+  100% {
+    opacity: 0.5;
+  }
+  35%,
+  60% {
+    opacity: 0.9;
+  }
+}
+
+.flow-spinner {
+  animation: flow-spin 0.8s steps(8) infinite;
+}
+
+@keyframes flow-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Filled (step 8): the 235px check 40px down, the title tucked 7px into
+   its frame, then the side and Done. */
+.flow-body.is-filled {
+  gap: 0;
+}
+
+.flow-filled-icon {
+  display: flex;
+  height: 274px;
+  justify-content: center;
+  padding-top: 40px;
+}
+
+.flow-filled-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: -7px;
+  padding: 0 10px;
+}
+
+.flow-body.is-filled .flow-cta {
+  margin-top: 20px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flow-body,
+  .flow-morph-in,
+  .flow-swipe.is-hint .flow-swipe-handle,
+  .flow-swipe.is-hint .flow-swipe-label > span {
+    animation: none;
+  }
+
+  .flow-swipe-handle,
+  .flow-lev > img {
+    transition: none;
+  }
+
+  .flow-price-ghost {
+    display: none;
+  }
+}
+
+/* Phone market dropdown rows pick in place, so they're buttons there. */
+button.markets-mobile-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* ── Figma popups: Deposit / Withdraw / Swap / Sell all ──
+   403px cards (350px on a 412px phone) centred over black 60%. Figma draws
+   strokes inside the box, so each 1px border comes out of the padding. */
+.fig-popup {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  padding: 20px 0;
+}
+
+.fig-popup-backdrop {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  background: rgba(0, 0, 0, 0.6);
+  cursor: default;
+}
+
+.fig-popup-card {
+  position: relative;
+  display: flex;
+  width: min(403px, calc(100vw - 62px));
+  max-height: calc(100dvh - 40px);
+  flex-direction: column;
+  gap: 20px;
+  overflow-y: auto;
+  padding: 19px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  background-color: rgba(0, 0, 0, 0.22);
+  background-image: url("data:image/svg+xml;utf8,<svg viewBox='0 0 350 296' xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='none'><rect x='0' y='0' height='100%' width='100%' fill='url(%23grad)' opacity='0.20000000298023224'/><defs><radialGradient id='grad' gradientUnits='userSpaceOnUse' cx='0' cy='0' r='10' gradientTransform='matrix(53.807 80.721 -0.63201 20.925 27.734 -0.0000071737)'><stop stop-color='rgba(184,188,249,1)' offset='0'/><stop stop-color='rgba(181,142,249,0.65)' offset='0.23077'/><stop stop-color='rgba(177,95,248,0.3)' offset='0.46154'/><stop stop-color='rgba(89,48,124,0.15)' offset='0.73077'/><stop stop-color='rgba(0,0,0,0)' offset='1'/></radialGradient></defs></svg>");
+  background-size: 100% 100%;
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  color: #fff;
+  font-family: var(--font-sans);
+  line-height: normal;
+  scrollbar-width: none;
+  animation: fig-pop 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Swap's haze is at 10%. */
+.fig-popup-card.is-soft {
+  background-image: url("data:image/svg+xml;utf8,<svg viewBox='0 0 350 376' xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='none'><rect x='0' y='0' height='100%' width='100%' fill='url(%23grad)' opacity='0.10000000149011612'/><defs><radialGradient id='grad' gradientUnits='userSpaceOnUse' cx='0' cy='0' r='10' gradientTransform='matrix(53.807 102.54 -0.63201 26.58 27.734 -0.0000091125)'><stop stop-color='rgba(184,188,249,1)' offset='0'/><stop stop-color='rgba(181,142,249,0.65)' offset='0.23077'/><stop stop-color='rgba(177,95,248,0.3)' offset='0.46154'/><stop stop-color='rgba(89,48,124,0.15)' offset='0.73077'/><stop stop-color='rgba(0,0,0,0)' offset='1'/></radialGradient></defs></svg>");
+}
+
+@keyframes fig-pop {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+}
+
+.fig-popup-title {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.fig-popup-title h2 {
+  margin: 0;
+  color: #fff;
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: 1.76px;
+  line-height: normal;
+}
+
+.fig-popup-tag {
+  color: #f63d6d;
+  font-size: 11px;
+  letter-spacing: -0.22px;
+}
+
+.fig-popup-title h2,
+.fig-popup-tag,
+.fig-note span,
+.fig-row-key > span,
+.fig-row-value,
+.fig-amount-label,
+.fig-amount-hint,
+.fig-token > span,
+.fig-field > span,
+.fig-btn > span {
+  text-box: trim-both cap alphabetic;
+}
+
+.fig-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* Warning / result box: white 5% with a 15% stroke. */
+.fig-note {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 7px 9px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: rgba(255, 255, 255, 0.05);
+  text-transform: uppercase;
+}
+
+.fig-note p {
+  margin: 0;
+  font-size: 13px;
+  letter-spacing: -0.26px;
+  line-height: normal;
+}
+
+.fig-note span {
+  font-size: 11px;
+  letter-spacing: -0.22px;
+  opacity: 0.5;
+}
+
+/* Info rows: 20px tall, 8px apart, labels at 50%. */
+.fig-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.fig-row {
+  display: flex;
+  height: 20px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+  letter-spacing: -0.24px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.fig-row-key {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  opacity: 0.5;
+}
+
+.fig-row-value.is-up {
+  color: #10edbf;
+}
+
+.fig-row-value.is-down {
+  color: #f63d6d;
+}
+
+.fig-row-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-decoration: underline;
+  text-transform: inherit;
+  text-underline-position: from-font;
+  cursor: pointer;
+}
+
+/* Figma writes addresses in their own case (0xed5c...d586). */
+.fig-addr {
+  text-transform: none;
+}
+
+/* Figma "Amount input": 84px, label / value with token / hint. */
+.fig-amount {
+  display: flex;
+  height: 84px;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 7px 9px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.fig-amount-label,
+.fig-amount-hint {
+  font-size: 11px;
+  letter-spacing: -0.22px;
+  opacity: 0.5;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+button.fig-amount-hint {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #fff;
+  font-family: var(--font-sans);
+  text-align: left;
+  cursor: pointer;
+}
+
+.fig-amount-row {
+  display: flex;
+  height: 32px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.fig-amount-row input,
+.fig-field input {
+  min-width: 0;
+  flex: 1 1 auto;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #fff;
+  font-family: var(--font-sans);
+}
+
+.fig-amount-row input {
+  font-size: 16px;
+  letter-spacing: -0.32px;
+}
+
+.fig-amount-row input::placeholder,
+.fig-field input::placeholder {
+  color: rgba(255, 255, 255, 0.5);
+}
+
+/* Token selector: 119 x 32, the caret 6px from the right. */
+.fig-token {
+  display: flex;
+  width: 119px;
+  height: 32px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 6px 0 10px;
+  border: 0;
+  background: transparent;
+  color: #fff;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  letter-spacing: -0.24px;
+  text-transform: uppercase;
+}
+
+button.fig-token {
+  cursor: pointer;
+}
+
+/* Withdraw to another wallet: the address box (not in Figma, same style). */
+.fig-field {
+  display: flex;
+  height: 36px;
+  align-items: center;
+  gap: 10px;
+  padding: 0 9px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: rgba(255, 255, 255, 0.05);
+  cursor: text;
+}
+
+.fig-field > span {
+  flex-shrink: 0;
+  font-size: 11px;
+  letter-spacing: -0.22px;
+  opacity: 0.5;
+  text-transform: uppercase;
+}
+
+.fig-field input {
+  font-size: 12px;
+  letter-spacing: -0.24px;
+  text-align: right;
+}
+
+/* Swap: Sell and Buy boxes 4px either side of the 16px arrows. */
+.fig-swap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.fig-swap .fig-amount {
+  align-self: stretch;
+}
+
+.fig-error {
+  margin: -8px 0 0;
+  color: #f63d6d;
+  font-size: 12px;
+  letter-spacing: -0.24px;
+  line-height: 1.35;
+}
+
+/* Figma "Primary button": 28px, white; Red for Sell all. */
+.fig-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.fig-btn {
+  display: flex;
+  width: 100%;
+  height: 28px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  padding: 0 24px;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  background: #fff;
+  color: #000;
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.88px;
+  line-height: normal;
+  text-transform: uppercase;
+  white-space: nowrap;
+  -webkit-backdrop-filter: blur(5.4px);
+  backdrop-filter: blur(5.4px);
+  cursor: pointer;
+  transition: opacity 0.2s cubic-bezier(0, 0, 0.58, 1);
+}
+
+.fig-actions .fig-btn {
+  min-width: 0;
+  flex: 1 1 0;
+}
+
+.fig-btn:not(:disabled):active {
+  opacity: 0.6;
+}
+
+.fig-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.fig-btn.is-danger {
+  border-color: rgba(255, 255, 255, 0.25);
+  background:
+    url("data:image/svg+xml;utf8,<svg viewBox='0 0 150 28' xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='none'><rect x='0' y='0' height='100%' width='100%' fill='url(%23grad)' opacity='0.1899999976158142'/><defs><radialGradient id='grad' gradientUnits='userSpaceOnUse' cx='0' cy='0' r='10' gradientTransform='matrix(-6.5266e-14 -2.8 8.802 1.3343e-14 75 28)'><stop stop-color='rgba(246,61,109,0.71)' offset='0'/><stop stop-color='rgba(246,61,109,0)' offset='1'/></radialGradient></defs></svg>") 0 0 / 100% 100%,
+    rgba(246, 61, 109, 0.28);
+  box-shadow: inset 0 0 4px #f63d6d;
+  color: #fff;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fig-popup-card {
+    animation: none;
+  }
+}
+
+/* ── Tab interaction, shared with .trade-tab ──
+   The phone tabs look like the desktop .trade-tab (uppercase label, a fill
+   and a white underline when selected), so they get the same interaction:
+   hover shows the fill at half strength, the fill fades in over 200ms, and
+   the selected underline grows from the centre (trade-tab-in, 0.3s). Each
+   keeps its own Figma fill and underline weight; the underline still sits
+   inside the box, over the transparent bottom border. */
+.trade-mobile-pane,
+.pos-tab,
+.flow-types button,
+.portfolio-mobile-switch button {
+  position: relative;
+  --tab-line: 2px;
+  --tab-fill: rgba(255, 255, 255, 0.1);
+}
+
+.trade-mobile-pane {
+  --tab-fill:
+    linear-gradient(180deg, rgba(0, 0, 0, 0) 50%, rgba(177, 95, 248, 0.06) 76.923%, rgba(184, 188, 249, 0.2) 100%),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.1));
+}
+
+.pos-tab {
+  --tab-line: 3px;
+  --tab-fill: rgba(217, 217, 217, 0.1);
+}
+
+/* The order ticket's type tabs have no bottom border; the line is drawn inside. */
+.flow-types button {
+  --tab-border: 0px;
+}
+
+.trade-mobile-pane > span,
+.pos-tab > span,
+.pos-tab > img,
+.flow-types button > span,
+.portfolio-mobile-switch button > span {
+  position: relative;
+}
+
+.trade-mobile-pane::before,
+.pos-tab::before,
+.flow-types button::before,
+.portfolio-mobile-switch button::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 calc(-1 * var(--tab-border, var(--tab-line)));
+  background: var(--tab-fill);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 200ms cubic-bezier(0, 0, 0.58, 1);
+}
+
+.trade-mobile-pane:hover::before,
+.pos-tab:hover::before,
+.flow-types button:hover::before,
+.portfolio-mobile-switch button:hover::before {
+  opacity: 0.5;
+}
+
+/* Chart / Order book / Trades: only the selected tab gets Figma's gradient.
+   Hovering an unselected one shows a flat white 10% fill (at half), without
+   the tab's backdrop blur, which smeared the card behind it and darkened the
+   edges like an inner shadow. The flat fill stays while it fades back out. */
+.trade-mobile-pane:not(.is-active)::before {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.trade-mobile-pane:not(.is-active):hover {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.trade-mobile-pane.is-active,
+.pos-tab.is-active,
+.flow-types button.is-active,
+.portfolio-mobile-switch button.is-active {
+  border-bottom-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+
+.trade-mobile-pane.is-active::before,
+.pos-tab.is-active::before,
+.flow-types button.is-active::before,
+.portfolio-mobile-switch button.is-active::before {
+  opacity: 1;
+}
+
+.trade-mobile-pane.is-active::after,
+.pos-tab.is-active::after,
+.flow-types button.is-active::after,
+.portfolio-mobile-switch button.is-active::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(-1 * var(--tab-border, var(--tab-line)));
+  height: var(--tab-line);
+  background: #fff;
+  pointer-events: none;
+  transform-origin: center;
+  animation: trade-tab-in 0.3s ease;
+}
+
+/* Markets tabs (page and phone market dropdown) and the Portfolio balance
+   tabs already animate on desktop; on phones they get the same treatment
+   with their Figma gradient fill. */
+@media (max-width: 1023px) {
+  .markets-tab,
+  .portfolio-tabs button {
+    position: relative;
+  }
+
+  .markets-tab > span,
+  .portfolio-tabs button > span {
+    position: relative;
+  }
+
+  .markets-tab::before,
+  .portfolio-tabs button::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background:
+      linear-gradient(180deg, rgba(0, 0, 0, 0) 50%, rgba(177, 95, 248, 0.06) 76.923%, rgba(184, 188, 249, 0.2) 100%),
+      rgba(255, 255, 255, 0.1);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 200ms cubic-bezier(0, 0, 0.58, 1);
+  }
+
+  .portfolio-tabs button::before {
+    bottom: -2px;
+  }
+
+  .markets-tab:hover::before,
+  .portfolio-tabs button:hover::before {
+    opacity: 0.5;
+  }
+
+  .markets-tab.is-active,
+  .portfolio-tabs button.is-active {
+    border-bottom-color: transparent;
+    background: transparent;
+  }
+
+  .markets-tab.is-active::before,
+  .portfolio-tabs button.is-active::before {
+    opacity: 1;
+  }
+
+  .markets-tab.is-active::after,
+  .portfolio-tabs button.is-active::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 2px;
+    background: #fff;
+    pointer-events: none;
+    transform-origin: center;
+    animation: trade-tab-in 0.3s ease;
+  }
+
+  .portfolio-tabs button.is-active::after {
+    bottom: -2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .trade-mobile-pane::before,
+  .pos-tab::before,
+  .flow-types button::before,
+  .portfolio-mobile-switch button::before,
+  .markets-tab::before,
+  .portfolio-tabs button::before {
+    transition: none;
+  }
+
+  .trade-mobile-pane.is-active::after,
+  .pos-tab.is-active::after,
+  .flow-types button.is-active::after,
+  .portfolio-mobile-switch button.is-active::after,
+  .markets-tab.is-active::after,
+  .portfolio-tabs button.is-active::after {
+    animation: none;
+  }
+}
+
+/* Portfolio USDW chip: the minimal Winx logo at its own 21 x 16 size. */
+.portfolio-chips img.portfolio-chip-winx {
+  width: 21px;
+  height: 16px;
+}
+
+/* Perps skeleton screens (TradeSkeletons.tsx). The real panel loads invisibly
+   underneath until everything on the page is in, then fades in once (only
+   while revealing, so panels keep their own animations and transitions). */
+.skel-host {
+  position: relative;
+}
+
+.skel-host:not(.is-ready) > :not(.skel-cover) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.skel-host.is-revealing > :not(.skel-cover) {
+  animation: skel-content-in 320ms cubic-bezier(0.23, 1, 0.32, 1) backwards;
+}
+
+@keyframes skel-content-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.skel-cover {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  pointer-events: none;
+  transition: opacity 240ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.skel-host.is-ready > .skel-cover {
+  opacity: 0;
+}
+
+/* No position here: unlayered CSS would beat Tailwind's `absolute`. Bone adds
+   `relative` itself. */
+.skel-bone {
+  display: block;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.skel-bone::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.1) 50%, transparent 100%);
+  transform: translateX(-100%);
+  animation: skel-shimmer 1.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@keyframes skel-shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes skel-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+/* The dock row's glow waits for Long / Short too. */
+.mobile-dock-sides.skel-host:not(.is-ready)::before {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skel-bone::after {
+    display: none;
+  }
+
+  .skel-bone {
+    animation: skel-pulse 2s ease-in-out infinite;
+  }
+}
+
+
+/* Portfolio overview, 640px up to desktop: the total and the timeframe
+   selector share a row, with the timeframes in the upper right. The copy and
+   chart columns become transparent to the grid so their children line up
+   across them; phones keep Figma's stacked layout, where both won't fit. */
+@media (min-width: 640px) and (max-width: 1023px) {
+  .portfolio-overview {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 20px;
+    row-gap: 0;
+  }
+
+  .portfolio-overview-copy,
+  .portfolio-overview-chart {
+    display: contents;
+  }
+
+  .portfolio-overview .portfolio-tabs {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+
+  .portfolio-overview .portfolio-kicker {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .portfolio-overview .portfolio-total {
+    grid-column: 1;
+    grid-row: 3;
+    min-width: 0;
+  }
+
+  .portfolio-overview .portfolio-ranges {
+    grid-column: 2;
+    grid-row: 2;
+    align-self: start;
+    justify-content: flex-end;
+    margin-top: 20px;
+  }
+
+  .portfolio-overview .portfolio-ranges button {
+    flex: 0 0 auto;
+    min-width: 36px;
+    padding: 2px 10px 0;
+  }
+
+  .portfolio-overview .portfolio-chart {
+    grid-column: 1 / -1;
+    grid-row: 4;
+    margin-top: 20px;
+  }
+
+  .portfolio-overview .portfolio-stats {
+    grid-column: 1 / -1;
+    grid-row: 5;
+    margin-top: 20px;
+  }
+}
+
+/* Header stays pinned to the top while the page scrolls, above everything
+   else on the page (the highest z-index). A dark frosted backing keeps the
+   logo and links readable over content scrolling under it. Popups are
+   rendered at the end of <body>, outside the page, so they still cover it. */
+.trade-header {
+  position: sticky;
+  top: 0;
+  z-index: 2147483647;
+  background: rgba(1, 2, 4, 0.82);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+}
+
+/* overflow-x: hidden turns the page into its own (non-scrolling) scroll box,
+   which stops the sticky header from following the window. clip hides the
+   same overflow without that, so the header stays pinned on phones too. */
+.portfolio-page {
+  overflow-x: clip;
+}
+
+/* Keep each page's layers to itself (the trade desk already does), so the
+   header's top z-index wins over everything on the page while popups and
+   modals, rendered at the end of <body>, still cover it. */
+.portfolio-page,
+.markets-page {
+  isolation: isolate;
+}
+
+/* Shared selected-tab frame (components/TabFrame): slides and resizes from
+   the old tab to the new one. Desktop Markets tabs: white 10% fill, 2px white
+   stroke outside the bottom; phones: the gradient fill, stroke inside. */
+.markets-tabs.has-frame {
+  position: relative;
+}
+
+.tab-frame {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  background: rgba(255, 255, 255, 0.1);
+  pointer-events: none;
+}
+
+.tab-frame.is-ready {
+  transition:
+    transform 350ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 350ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tab-frame::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -2px;
+  height: 2px;
+  background: #fff;
+}
+
+/* The frame replaces the selected tab's own fill and stroke. */
+.markets-tabs.has-frame .markets-tab.is-active::before {
+  opacity: 0;
+}
+
+.markets-tabs.has-frame .markets-tab.is-active::after {
+  display: none;
+}
+
+@media (max-width: 1023px) {
+  .tab-frame {
+    background:
+      linear-gradient(180deg, rgba(0, 0, 0, 0) 50%, rgba(177, 95, 248, 0.06) 76.923%, rgba(184, 188, 249, 0.2) 100%),
+      rgba(255, 255, 255, 0.1);
+  }
+
+  .tab-frame::after {
+    bottom: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tab-frame.is-ready {
+    transition: none;
+  }
+}
+
+/* Smart-animate stage (components/MorphStage): the frame's height eases to
+   the new view with the order flow's curve while the old contents blur out
+   and the new ones blur in. */
+.morph-stage {
+  position: relative;
+  transition: height 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.morph-stage.is-moving {
+  overflow: clip;
+}
+
+.morph-layer.is-leaving {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  pointer-events: none;
+  animation: morph-out 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.morph-layer.is-entering {
+  animation: morph-in 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes morph-out {
+  to {
+    opacity: 0;
+    filter: blur(12px);
+  }
+}
+
+@keyframes morph-in {
+  from {
+    opacity: 0;
+    filter: blur(12px);
+  }
+}
+
+/* Desktop Markets: the card's stroke and backdrop blur sit on the stage, so
+   the frame itself grows and shrinks while each view's fill fades across. */
+@media (min-width: 1024px) {
+  .markets-stage.morph-stage {
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
+    -webkit-backdrop-filter: blur(40.95px);
+    backdrop-filter: blur(40.95px);
+  }
+
+  .markets-stage .markets-panel {
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .morph-stage {
+    transition: none;
+  }
+
+  .morph-layer.is-leaving {
+    display: none;
+  }
+
+  .morph-layer.is-entering {
+    animation: none;
+  }
+}
+
+/* Markets card while loading: hold roughly the loaded card's height so the
+   skeleton has room (the real card loads invisibly underneath). */
+.markets-stage-host.skel-host:not(.is-ready) {
+  min-height: 206px;
+}
+
+@media (min-width: 1024px) {
+  .markets-stage-host.skel-host:not(.is-ready) {
+    min-height: 222px;
+  }
+}
+
+/* Phone Markets page: no sliding tab frame and no morph between Overview,
+   Heatmap and Watchlist. Each tab draws its own selected fill and underline
+   again, the view swaps at once, and the tabs have no backdrop blur. An
+   unselected tab's hover is a flat white 10% fill (at half), like the Perps
+   card tabs, so the gradient and the blur's dark edges don't show. */
+@media (max-width: 1023px) {
+  .markets-tabs .tab-frame {
+    display: none;
+  }
+
+  .markets-tabs.has-frame .markets-tab.is-active::before {
+    opacity: 1;
+  }
+
+  .markets-tabs.has-frame .markets-tab.is-active::after {
+    display: block;
+  }
+
+  .markets-tab {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .markets-tab:not(.is-active)::before {
+    background: rgba(255, 255, 255, 0.1);
+  }
+
+  .markets-stage.morph-stage {
+    transition: none;
+  }
+
+  .markets-stage .morph-layer.is-leaving {
+    display: none;
+  }
+
+  .markets-stage .morph-layer.is-entering {
     animation: none;
   }
 }

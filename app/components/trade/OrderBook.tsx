@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { markets } from "../../lib/config";
 import { formatCompactUsd, formatNumber } from "../../lib/format";
+import { useReportReady } from "../../lib/page-ready";
 import type { MarketKey } from "../../hooks/useTradeDesk";
 import {
   useOrderBook,
   usePublicTrades,
+  usePublicTradesLoaded,
   type BookLevel,
 } from "../../hooks/use-order-book";
 
@@ -41,7 +43,7 @@ const TABS = [
 ] as const;
 
 /** Price grouping steps per market (Extended tick sizes upward). */
-const TICKS: Record<MarketKey, number[]> = {
+export const TICKS: Record<MarketKey, number[]> = {
   btc: [1, 10, 50, 100],
   eth: [0.1, 1, 5, 10],
 };
@@ -74,6 +76,12 @@ export function OrderBook({
   const live = !collapsed;
   const activeTab = forcedTab ?? tab;
 
+  // Trades loads with the book, whichever tab is showing, so opening it is
+  // instant. The page's skeletons wait for both.
+  const feed = markets[marketKey].extendedMarket;
+  const tradesLoaded = usePublicTradesLoaded(feed, live);
+  useReportReady("trades", !live || !feed || tradesLoaded);
+
   return (
     <section
       className={`trade-book relative h-[420px] shrink-0 overflow-hidden transition-[width] sm:h-[561px] xl:h-full ${EASE}`}
@@ -83,14 +91,16 @@ export function OrderBook({
     >
       <div
         inert={collapsed || undefined}
-        className={`absolute inset-y-0 left-0 flex h-full flex-col gap-[18px] overflow-hidden bg-black/70 p-2.5 transition-[opacity,translate] lg:bg-transparent ${EASE} ${
+        className={`absolute inset-y-0 left-0 flex h-full flex-col gap-[18px] overflow-hidden p-2.5 xl:pl-5 xl:pr-0 transition-[opacity,translate] ${EASE} ${
           collapsed ? "-translate-x-6 opacity-0" : "translate-x-0 opacity-100 delay-100"
         }`}
         style={{ width: collapsible ? ORDER_BOOK_WIDTH : "100%" }}
       >
         {hideTabs ? null : (
-          // The 20px caret toggle sits at the right end of this row.
-          <div className={`flex h-5 w-full shrink-0 ${collapsible ? "pr-5" : ""}`}>
+          // The 20px caret toggle sits 10px in from the panel's right edge, at
+          // the end of this row, 4px after the Trades tab. From xl the panel
+          // drops its right padding, so the row reserves 10px more there.
+          <div className={`flex h-5 w-full shrink-0 ${collapsible ? "pr-6 xl:pr-[34px]" : ""}`}>
             {TABS.map(([k, label]) => (
               <BookTabButton
                 key={k}
@@ -117,12 +127,17 @@ export function OrderBook({
         aria-label={collapsed ? "Show order book" : "Hide order book"}
         aria-expanded={!collapsed}
         onClick={onToggle}
-        className="absolute top-2.5 right-2.5 z-10 size-5 transition-opacity duration-200 hover:opacity-80"
+        className="group absolute top-2.5 right-2.5 z-10 size-5 outline-none focus-visible:outline focus-visible:outline-1 focus-visible:outline-white/35"
       >
+        {/* No fill; on hover the book tabs' 2px white stroke grows in from the centre. */}
+        <span
+          aria-hidden
+          className="pointer-events-none absolute inset-x-0 -bottom-0.5 hidden h-0.5 origin-center animate-[trade-tab-in_0.3s_ease] bg-white group-hover:block group-focus-visible:block motion-reduce:animate-none"
+        />
         <img
           src="/logo/icon-caret-right.svg"
           alt=""
-          className={`block size-full transition-transform ${EASE} ${
+          className={`relative block size-full transition-transform ${EASE} ${
             collapsed ? "rotate-180" : ""
           }`}
         />
@@ -206,6 +221,7 @@ function BookBody({ marketKey, live }: { marketKey: MarketKey; live: boolean }) 
   useEffect(() => setTickIndex(0), [marketKey]);
 
   const book = useOrderBook(live ? market.extendedMarket : "", tick, DEPTH);
+  useReportReady("order-book", !live || !market.extendedMarket || book.connected);
   const asks = [...book.asks].reverse();
   const maxTotal = Math.max(
     book.asks.at(-1)?.total ?? 0,
@@ -231,12 +247,20 @@ function BookBody({ marketKey, live }: { marketKey: MarketKey; live: boolean }) 
     <div className="flex h-full w-full flex-col items-start gap-[18px]">
       <div className="flex h-5 w-full shrink-0 items-center justify-between">
         <Dropdown
-          label={formatNumber(tick, tickDecimals(tick))}
-          onClick={() => setTickIndex((i) => (i + 1) % ticks.length)}
+          label="Price grouping"
+          value={tickIndex}
+          options={ticks.map((t, i) => ({ value: i, label: formatNumber(t, tickDecimals(t)) }))}
+          onChange={setTickIndex}
         />
         <Dropdown
-          label={unitLabel}
-          onClick={() => setUnit((u) => (u === "coin" ? "usd" : "coin"))}
+          label="Size unit"
+          align="end"
+          value={unit}
+          options={[
+            { value: "coin", label: symbol },
+            { value: "usd", label: "USD" },
+          ]}
+          onChange={setUnit}
         />
       </div>
 
@@ -299,21 +323,106 @@ function BookBody({ marketKey, live }: { marketKey: MarketKey; live: boolean }) 
   );
 }
 
-/** Figma selector: Satoshi 14px at 50% with a 20px caret, 6px apart. */
-function Dropdown({ label, onClick }: { label: string; onClick: () => void }) {
+/**
+ * Figma selector: Satoshi 14px at 50% with a 20px caret, 6px apart. Opens a
+ * small glass menu (the order book panel's black 82%, 1px white 7% stroke,
+ * blur) listing every option; the chosen one is full white, the rest 50%,
+ * 80% on hover. Closes on a pick, a click outside or Escape. The menu eases
+ * in from 4px above over 150ms; the caret turns over with it.
+ */
+function Dropdown<T extends string | number>({
+  label,
+  value,
+  options,
+  onChange,
+  align = "start",
+}: {
+  label: string;
+  value: T;
+  options: { value: T; label: string }[];
+  onChange: (value: T) => void;
+  align?: "start" | "end";
+}) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const current = options.find((o) => o.value === value) ?? options[0];
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => {
+      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="flex h-5 items-center justify-center gap-1.5 opacity-50 transition-opacity duration-200 hover:opacity-80"
-    >
-      <span
-        className={`whitespace-nowrap text-[14px] uppercase leading-normal tracking-[-0.28px] text-white ${TRIM}`}
+    <div ref={rootRef} className="relative z-10">
+      <button
+        type="button"
+        aria-label={`${label}: ${current?.label ?? ""}`}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className={`flex h-5 items-center justify-center gap-1.5 transition-opacity duration-200 hover:opacity-80 ${
+          open ? "opacity-80" : "opacity-50"
+        }`}
       >
-        {label}
-      </span>
-      <img src="/logo/icon-caret-down.svg" alt="" width={20} height={20} className="size-5" />
-    </button>
+        <span
+          className={`whitespace-nowrap text-[14px] uppercase leading-normal tracking-[-0.28px] text-white ${TRIM}`}
+        >
+          {current?.label}
+        </span>
+        <img
+          src="/logo/icon-caret-down.svg"
+          alt=""
+          width={20}
+          height={20}
+          className={`size-5 transition-transform duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+            open ? "rotate-180" : ""
+          }`}
+        />
+      </button>
+      <ul
+        role="listbox"
+        aria-label={label}
+        className={`absolute top-[calc(100%+8px)] ${align === "end" ? "right-0" : "left-0"} flex min-w-[88px] flex-col bg-black/[0.82] p-1 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.07)] backdrop-blur-[20px] transition-[opacity,translate] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+          open ? "translate-y-0 opacity-100" : "pointer-events-none -translate-y-1 opacity-0"
+        }`}
+      >
+        {options.map((option) => {
+          const selected = option.value === value;
+          return (
+            <li key={String(option.value)} role="option" aria-selected={selected}>
+              <button
+                type="button"
+                tabIndex={open ? 0 : -1}
+                onClick={() => {
+                  onChange(option.value);
+                  setOpen(false);
+                }}
+                className={`flex h-7 w-full items-center whitespace-nowrap px-2.5 transition-[opacity,background-color] duration-150 hover:bg-white/5 ${
+                  align === "end" ? "justify-end" : "justify-start"
+                } ${selected ? "bg-white/10 opacity-100" : "opacity-50 hover:opacity-80"}`}
+              >
+                <span
+                  className={`text-[14px] uppercase leading-normal tracking-[-0.28px] text-white ${TRIM}`}
+                >
+                  {option.label}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }
 

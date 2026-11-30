@@ -1,13 +1,18 @@
 import { useEffect, useMemo, useState } from "react";
 import { CardGlow } from "../CardGlow";
+import { MorphStage } from "../MorphStage";
+import { MarketsCardSkeleton, MarketsTabsSkeleton } from "../PageSkeletons";
+import { SkeletonCover, skelHost } from "../trade/TradeSkeletons";
+import { usePageReadyGate } from "../../lib/page-ready";
 import { PageBackdrop } from "../PageBackdrop";
+import { TabFrame } from "../TabFrame";
 import { MARKETS_GLOW } from "./markets-glow";
 import { TradeFooter } from "../trade/TradeFooter";
 import { TradeHeader } from "../trade/TradeHeader";
-import { MobileTradeDock } from "../trade/MobileTradeDock";
 import { useListedMarkets } from "../../hooks/useListedMarkets";
 import { useMarketsBoard } from "../../hooks/useMarketsBoard";
 import { useNow } from "../../hooks/use-poll";
+import { demoActive, readDemoState } from "../../lib/demo-account";
 import { loadStore, type LocalPosition } from "../../lib/privacy/notes";
 import { MARKET_RANGES, type RangeId } from "../../lib/markets-board";
 import { MarketsHeatmap } from "./MarketsHeatmap";
@@ -35,10 +40,15 @@ export function MarketsPage() {
   const [watched, setWatched] = useState<Set<string>>(() => readWatch());
   const [positions, setPositions] = useState<LocalPosition[]>([]);
   const quotes = useMarketsBoard(listed, range);
+  // Perps' skeleton behaviour: shimmer until the list, every market's quote,
+  // images and fonts are in, then fade the content in once.
+  const { phase, revealed } = usePageReadyGate(
+    listed != null && listed.every((m) => quotes[m.key]?.stats != null),
+  );
   const now = useNow();
 
   useEffect(() => {
-    const read = () => setPositions(loadStore().positions);
+    const read = () => setPositions(demoActive() ? readDemoState().positions : loadStore().positions);
     read();
     const id = window.setInterval(read, 3_000);
     window.addEventListener("storage", read);
@@ -104,7 +114,17 @@ export function MarketsPage() {
       <main className="markets-main">
         <h1 className="markets-title">Markets</h1>
 
-        <div className="markets-tabs" role="tablist" aria-label="Market views">
+        {/* One frame slides between the tabs instead of each drawing its own. */}
+        <div
+          className={`markets-tabs has-frame ${skelHost(phase)}`}
+          role="tablist"
+          aria-label="Market views"
+          aria-busy={!revealed}
+        >
+          <SkeletonCover phase={phase}>
+            <MarketsTabsSkeleton />
+          </SkeletonCover>
+          <TabFrame active={tab} />
           {(
             [
               ["overview", "Overview"],
@@ -125,7 +145,15 @@ export function MarketsPage() {
           ))}
         </div>
 
-        <div className="markets-stage">
+        {/* Switching tabs blur-morphs the card's contents and eases its size. */}
+        <div className={`markets-stage-host ${skelHost(phase)}`} aria-busy={!revealed}>
+          <SkeletonCover phase={phase}>
+            <MarketsCardSkeleton />
+          </SkeletonCover>
+        <MorphStage
+          className="markets-stage"
+          id={listed == null ? "loading" : tab}
+        >
           {listed == null ? (
             <section className="markets-panel markets-loading">Loading listed markets…</section>
           ) : tab === "heatmap" ? (
@@ -164,10 +192,10 @@ export function MarketsPage() {
               />
             </section>
           )}
+        </MorphStage>
         </div>
       </main>
       <TradeFooter />
-      <MobileTradeDock active="markets" showSides={false} />
     </div>
   );
 }

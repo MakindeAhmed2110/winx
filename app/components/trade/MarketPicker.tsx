@@ -8,6 +8,8 @@ import { useMarketStats } from "../../hooks/use-market-stats";
 type Props = {
   marketKey: MarketKey;
   onSelect: (key: MarketKey) => void;
+  /** Phones show the chosen leverage under the pair, inside the trigger. */
+  leverage?: number;
 };
 
 const WATCH_KEY = "winx.watchlist.v1";
@@ -52,7 +54,7 @@ function volumeLabel(value: number | null | undefined) {
   return `$${scaled}`;
 }
 
-export function MarketPicker({ marketKey, onSelect }: Props) {
+export function MarketPicker({ marketKey, onSelect, leverage }: Props) {
   const market = markets[marketKey];
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -142,7 +144,11 @@ export function MarketPicker({ marketKey, onSelect }: Props) {
         {/* Figma "Token dropdown": 24px logo, pair in Orbitron 16px, 20px
             caret, 10px apart. */}
         <img src={market.icon} alt="" className="trade-pair-icon" width={24} height={24} />
-        <span className="trade-pair-title">{market.pair.replace("-", "/")}</span>
+        <span className="trade-pair-text">
+          <span className="trade-pair-title">{market.pair.replace("-", "/")}</span>
+          {/* Phones: Figma puts the chosen leverage under the pair. */}
+          {leverage != null ? <span className="trade-pair-lev lg:hidden">{leverage}x</span> : null}
+        </span>
         <img
           src="/icons/caret-down-20.svg"
           alt=""
@@ -160,7 +166,8 @@ export function MarketPicker({ marketKey, onSelect }: Props) {
         aria-label="Select market"
         aria-hidden={!open}
       >
-        {/* Figma search: Idle reads SEARCH; focused it reads "Type a market
+        {/* Figma "Market selector" at every size (the phone styles narrow it).
+            Figma search: Idle reads SEARCH; focused it reads "Type a market
             name" with a brighter edge; with text, an X clears it. */}
         <div className="market-picker-search">
           <input

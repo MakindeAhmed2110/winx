@@ -1,5 +1,6 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { MarketKey } from "../../hooks/useTradeDesk";
+import { useReportReady } from "../../lib/page-ready";
 
 declare global {
   interface Window {
@@ -40,9 +41,13 @@ function loadTradingView(): Promise<void> {
 export function TradingChart({ marketKey }: { marketKey: MarketKey }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const idRef = useRef(`tv_${marketKey}_${Math.random().toString(36).slice(2, 9)}`);
+  const [ready, setReady] = useState(false);
+  useReportReady("chart", ready);
 
   useEffect(() => {
     let cancelled = false;
+    let observer: MutationObserver | undefined;
+    setReady(false);
     const host = containerRef.current;
     if (!host) return;
 
@@ -52,6 +57,22 @@ export function TradingChart({ marketKey }: { marketKey: MarketKey }) {
     mount.style.height = "100%";
     mount.style.width = "100%";
     host.appendChild(mount);
+
+    // The widget renders into an iframe; the chart is up once that iframe loads.
+    const done = () => {
+      if (!cancelled) setReady(true);
+    };
+    const watchFrame = () => {
+      const frame = mount.querySelector("iframe");
+      if (!frame) return false;
+      observer?.disconnect();
+      frame.addEventListener("load", done, { once: true });
+      return true;
+    };
+    if (!watchFrame()) {
+      observer = new MutationObserver(() => void watchFrame());
+      observer.observe(mount, { childList: true, subtree: true });
+    }
 
     loadTradingView()
       .then(() => {
@@ -127,6 +148,7 @@ export function TradingChart({ marketKey }: { marketKey: MarketKey }) {
         });
       })
       .catch(() => {
+        done();
         if (!cancelled && host) {
           host.innerHTML =
             '<div class="flex h-full items-center justify-center text-sm text-fog">Chart unavailable</div>';
@@ -135,15 +157,24 @@ export function TradingChart({ marketKey }: { marketKey: MarketKey }) {
 
     return () => {
       cancelled = true;
+      observer?.disconnect();
       if (host) host.innerHTML = "";
     };
   }, [marketKey]);
 
   return (
-    // Figma chart frame: rgba(1,2,4,0.2) fill and, beside the book, a 1px
-    // inside stroke on its right edge (white 40% -> 100% top to bottom, at 20%).
+    // Figma chart frame: rgba(1,2,4,0.2) fill. Its only stroke is the 1px line
+    // on the right edge, between the chart and the order book beside it
+    // (white 8% -> 20% top to bottom); no other border.
     <div className="trade-chart relative h-[420px] w-full overflow-hidden bg-black sm:h-[561px] lg:bg-[rgba(1,2,4,0.2)] xl:h-full">
-      <div ref={containerRef} className="absolute inset-0" />
+      {/* The TradingView widget draws a 1px frame round the edge of its iframe,
+          which no option turns off and our CSS can't reach. The host spills 1px
+          past each side so that frame falls outside, clipped by overflow-hidden. */}
+      {/* 20px of padding on the right, before the line by the order book.
+          The wrapper clips, so the widget's frame still falls outside it. */}
+      <div className="absolute inset-y-0 left-0 right-[20px] overflow-hidden">
+        <div ref={containerRef} className="absolute -inset-px" />
+      </div>
       <span
         aria-hidden
         className="pointer-events-none absolute inset-y-0 right-0 hidden w-px bg-[linear-gradient(rgba(255,255,255,0.08),rgba(255,255,255,0.2))] xl:block"

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { formatUnits } from "viem";
 import { formatUsdw } from "../../lib/format";
+import { SellAllPopup } from "../Popup";
 import { useSettlementMarks } from "../../hooks/useSettlementMarks";
 import type { LocalNote } from "../../lib/privacy/notes";
 import type { TradeDeskState } from "../../hooks/useTradeDesk";
@@ -82,7 +83,14 @@ function GlassButton({
   );
 }
 
-export function PositionsPanel({ desk }: { desk: TradeDeskState }) {
+export function PositionsPanel({
+  desk,
+  variant = "trade",
+}: {
+  desk: TradeDeskState;
+  /** "portfolio": Figma's Portfolio Positions pane (Balances tab, close-all row). */
+  variant?: "trade" | "portfolio";
+}) {
   const {
     bottomTab,
     setBottomTab,
@@ -104,7 +112,21 @@ export function PositionsPanel({ desk }: { desk: TradeDeskState }) {
   const liveMarkByMarket = useSettlementMarks();
   const [ordersOpen, setOrdersOpen] = useState(false);
   const [settingsPair, setSettingsPair] = useState<string | null>(null);
+  const [closingAll, setClosingAll] = useState(false);
+  const [confirmAll, setConfirmAll] = useState(false);
   const ordersRef = useRef<HTMLDivElement>(null);
+
+  const closeAll = async () => {
+    if (busy || closingAll || !address || positions.length === 0) return;
+    setClosingAll(true);
+    try {
+      for (const position of positions) {
+        await onClosePosition(position);
+      }
+    } finally {
+      setClosingAll(false);
+    }
+  };
 
   useEffect(() => {
     if (!settingsPair) return;
@@ -143,7 +165,7 @@ export function PositionsPanel({ desk }: { desk: TradeDeskState }) {
             setBottomTab("positions");
           }}
         >
-          Positions
+          <span>Positions</span>
         </button>
         <div className="pos-orders" ref={ordersRef}>
           <button
@@ -154,8 +176,8 @@ export function PositionsPanel({ desk }: { desk: TradeDeskState }) {
             aria-expanded={ordersOpen}
             onClick={() => setOrdersOpen((open) => !open)}
           >
-            Open orders
-            <img src="/logo/icon-caret-down.svg" alt="" width={16} height={16} />
+            <span>Open orders</span>
+            <img src="/logo/mobile/caret.svg" alt="" width={16} height={16} />
           </button>
           {ordersOpen ? (
             <div className="pos-orders-menu" role="menu">
@@ -202,7 +224,7 @@ export function PositionsPanel({ desk }: { desk: TradeDeskState }) {
             setBottomTab("balances");
           }}
         >
-          Info
+          <span>{variant === "portfolio" ? "Balances" : "Info"}</span>
         </button>
       </div>
       {/* Figma "Account panel" tabs row: 20px tall, tabs on the left (bottom
@@ -240,6 +262,21 @@ export function PositionsPanel({ desk }: { desk: TradeDeskState }) {
         {bottomTab === "positions" && (
           <>
           <div className="pos-mobile lg:hidden">
+            {variant === "portfolio" ? (
+              <div className="pos-summary">
+                <span>
+                  {positions.length} open position{positions.length === 1 ? "" : "s"}
+                </span>
+                <button
+                  type="button"
+                  className="pos-close-all"
+                  disabled={busy || closingAll || !address || positions.length === 0}
+                  onClick={() => setConfirmAll(true)}
+                >
+                  <span>{closingAll ? "Closing…" : "Sell all"}</span>
+                </button>
+              </div>
+            ) : null}
             {positions.length === 0 && (
               <p className="px-3 py-8 text-center text-sm text-fog">
                 No private positions yet. Place an order to open one.
@@ -287,7 +324,8 @@ export function PositionsPanel({ desk }: { desk: TradeDeskState }) {
                         disabled={busy || !address}
                         onClick={() => void onClosePosition(p)}
                       >
-                        Close
+                        {/* Closing a long sells it; closing a short buys it back. */}
+                        {p.isLong ? "Sell" : "Buy"}
                       </button>
                       <button
                         type="button"
@@ -553,6 +591,22 @@ export function PositionsPanel({ desk }: { desk: TradeDeskState }) {
             document.body,
           )
         : null}
+      {confirmAll ? (
+        <SellAllPopup
+          count={positions.length}
+          pnl={positions.reduce((sum, p) => {
+            const entry = Number(p.entryPrice) / 1e8;
+            const mark = liveMarkByMarket[p.marketId] ?? entry;
+            const notional = Number(formatUnits(BigInt(p.size), 6));
+            return entry > 0 ? sum + (p.isLong ? 1 : -1) * ((mark - entry) / entry) * notional : sum;
+          }, 0)}
+          busy={closingAll}
+          onCancel={() => setConfirmAll(false)}
+          onConfirm={() => {
+            void closeAll().finally(() => setConfirmAll(false));
+          }}
+        />
+      ) : null}
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { explorerTx } from "../../lib/config";
+import { DEMO_ADDRESS, demoAccount, demoActive } from "../../lib/demo-account";
 import { useOperatingAddress } from "../../lib/operating-wallet";
 
 type FaucetStatus = {
@@ -45,7 +46,10 @@ export function FaucetModal({
   onClose: () => void;
   onClaimed?: () => void;
 }) {
-  const address = useOperatingAddress();
+  const operating = useOperatingAddress();
+  // Demo account (?demo=1): claims top up the pretend account; nothing is sent.
+  const demoOn = demoActive();
+  const address = demoOn ? DEMO_ADDRESS : operating;
   const [status, setStatus] = useState<FaucetStatus | null>(null);
   const [now, setNow] = useState(Date.now());
   const [busy, setBusy] = useState(false);
@@ -56,6 +60,10 @@ export function FaucetModal({
   const loadStatus = useCallback(async (addr: string | undefined) => {
     if (!addr) {
       setStatus({ available: false });
+      return;
+    }
+    if (demoActive()) {
+      setStatus({ available: true });
       return;
     }
     try {
@@ -103,6 +111,15 @@ export function FaucetModal({
     setBusy(true);
     setError(null);
     try {
+      if (demoOn) {
+        await new Promise((resolve) => setTimeout(resolve, 900));
+        demoAccount.faucet();
+        setTxHash("demo");
+        setEthTxHash("demo");
+        setStatus({ available: false, amount: "1000", ethAmount: "0.025", nextClaimAt: Date.now() });
+        onClaimed?.();
+        return;
+      }
       const res = await fetch("/api/faucet", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -213,15 +230,21 @@ export function FaucetModal({
             <p className="text-[13px]" style={{ color: "var(--trade-green)" }}>
               {ethTxHash ? "1,000 USDW + 0.025 ETH sent" : "1,000 USDW sent"}
             </p>
-            <a
-              href={explorerTx(txHash)}
-              target="_blank"
-              rel="noreferrer"
-              className="mt-1 inline-block text-[11px] text-fog underline hover:text-paper"
-            >
-              View USDW transaction
-            </a>
-            {ethTxHash ? (
+            {demoOn ? (
+              <span className="mt-1 inline-block text-[11px] text-fog">
+                Demo account: nothing was sent.
+              </span>
+            ) : (
+              <a
+                href={explorerTx(txHash)}
+                target="_blank"
+                rel="noreferrer"
+                className="mt-1 inline-block text-[11px] text-fog underline hover:text-paper"
+              >
+                View USDW transaction
+              </a>
+            )}
+            {ethTxHash && !demoOn ? (
               <a
                 href={explorerTx(ethTxHash)}
                 target="_blank"
