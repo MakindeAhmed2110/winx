@@ -25,6 +25,7 @@ export type OpenSuccess = {
 
 export type CloseSuccess = {
   kind: "close";
+  trigger?: "tp" | "sl";
   txHash: string;
   marketId: number;
   isLong: boolean;
@@ -129,6 +130,18 @@ export function TradeSuccessModal({
               Order has been
               <br />
               filled
+            </>
+          ) : result.kind === "close" && result.trigger === "tp" ? (
+            <>
+              Take profit
+              <br />
+              hit
+            </>
+          ) : result.kind === "close" && result.trigger === "sl" ? (
+            <>
+              Stop loss
+              <br />
+              hit
             </>
           ) : (
             <>

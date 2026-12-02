@@ -52,6 +52,7 @@ import {
   reservedNoteCommitments,
   restorePayoutBackups,
   updateLimitOrder,
+  updatePositionTpSl,
   type LocalLimitOrder,
   type LocalNote,
   type LocalPosition,
@@ -232,6 +233,65 @@ function marketRisk(row: unknown) {
   };
 }
 
+export function validateTpSl(args: {
+  isLong: boolean;
+  refPriceUsd: number | null | undefined;
+  tpRaw: string;
+  slRaw: string;
+}): {
+  takeProfitPrice?: string;
+  stopLossPrice?: string;
+  error?: string;
+} {
+  const tpClean = args.tpRaw.replace(/,/g, "").trim();
+  const slClean = args.slRaw.replace(/,/g, "").trim();
+  const ref = args.refPriceUsd;
+  let takeProfitPrice: string | undefined;
+  let stopLossPrice: string | undefined;
+
+  if (tpClean) {
+    const tpNum = Number(tpClean);
+    if (!Number.isFinite(tpNum) || tpNum <= 0) {
+      return { error: "Enter a valid take profit price." };
+    }
+    if (ref != null && ref > 0) {
+      if (args.isLong && tpNum <= ref) {
+        return { error: "Take profit for a Long must be above entry price." };
+      }
+      if (!args.isLong && tpNum >= ref) {
+        return { error: "Take profit for a Short must be below entry price." };
+      }
+    }
+    try {
+      takeProfitPrice = parseUnits(tpClean, 8).toString();
+    } catch {
+      return { error: "Enter a valid take profit price." };
+    }
+  }
+
+  if (slClean) {
+    const slNum = Number(slClean);
+    if (!Number.isFinite(slNum) || slNum <= 0) {
+      return { error: "Enter a valid stop loss price." };
+    }
+    if (ref != null && ref > 0) {
+      if (args.isLong && slNum >= ref) {
+        return { error: "Stop loss for a Long must be below entry price." };
+      }
+      if (!args.isLong && slNum <= ref) {
+        return { error: "Stop loss for a Short must be above entry price." };
+      }
+    }
+    try {
+      stopLossPrice = parseUnits(slClean, 8).toString();
+    } catch {
+      return { error: "Enter a valid stop loss price." };
+    }
+  }
+
+  return { takeProfitPrice, stopLossPrice };
+}
+
 export function useTradeDesk() {
   const { address: wagmiAddress, isConnected, chainId } = useAccount();
   const publicClient = usePublicClient({ chainId: robinhoodTestnet.id });
@@ -260,6 +320,8 @@ export function useTradeDesk() {
   const [orderType, setOrderType] = useState<"market" | "limit" | "trigger">("market");
   const [sizeUsd, setSizeUsd] = useState("400");
   const [limitPrice, setLimitPrice] = useState("");
+  const [takeProfitPrice, setTakeProfitPrice] = useState("");
+  const [stopLossPrice, setStopLossPrice] = useState("");
   const [status, setStatus] = useState<TradeStatus>({ kind: "idle", text: "Ready." });
   const [success, setSuccess] = useState<TradeSuccess | null>(null);
   const [notes, setNotes] = useState<LocalNote[]>([]);
@@ -272,6 +334,8 @@ export function useTradeDesk() {
   const liveMarkByMarket = useSettlementMarks();
   const fillingOrdersRef = useRef<Set<string>>(new Set());
   const retryAfterRef = useRef<Map<string, number>>(new Map());
+  const closingTpslRef = useRef<Set<string>>(new Set());
+  const tpslRetryRef = useRef<Map<string, number>>(new Map());
 
   const onPrivyAddress = useCallback((a: `0x${string}` | undefined) => {
     setPrivyAddress(a);
@@ -764,9 +828,17 @@ export function useTradeDesk() {
   );
 
   const onClosePosition = useCallback(
-    async (pos: LocalPosition, opts?: { quiet?: boolean }): Promise<boolean> => {
+    async (
+      pos: LocalPosition,
+      opts?: { quiet?: boolean; trigger?: "tp" | "sl" },
+    ): Promise<boolean> => {
       const quiet = opts?.quiet === true;
-      if (!(await ensureSigner()) || !address || !publicClient) return false;
+      const trigger = opts?.trigger;
+      if (trigger) {
+        if (!address || !publicClient) return false;
+      } else {
+        if (!(await ensureSigner()) || !address || !publicClient) return false;
+      }
       const clock = startCloseClock();
       try {
         const stillOpen = await publicClient.readContract({
@@ -787,9 +859,59 @@ export function useTradeDesk() {
           return false;
         }
 
-        await refreshSettlementMark(pos.marketId);
-
         const feed = feedId(feedForMarketId(pos.marketId));
+
+        if (trigger) {
+          // Ensure on-chain oracle mark reflects the crossed TP/SL price before proving.
+          const [curMark, curBlock] = await Promise.all([
+            publicClient.readContract({
+              address: addresses.oracle,
+              abi: oracleAbi,
+              functionName: "getPrice",
+              args: [feed],
+            }),
+            publicClient.getBlock(),
+          ]);
+          const curPrice = oraclePrice(curMark);
+          const curUpdated = Array.isArray(curMark)
+            ? asBig(curMark[1])
+            : asBig((curMark as { publishTime?: bigint } | null)?.publishTime);
+          const stale =
+            curPrice == null ||
+            curPrice <= 0n ||
+            curBlock.timestamp - curUpdated >= 45n;
+          const threshold =
+            trigger === "tp"
+              ? pos.takeProfitPrice
+                ? BigInt(pos.takeProfitPrice)
+                : null
+              : pos.stopLossPrice
+                ? BigInt(pos.stopLossPrice)
+                : null;
+          const alreadyCrossed =
+            curPrice != null &&
+            threshold != null &&
+            (trigger === "tp"
+              ? pos.isLong
+                ? curPrice >= threshold
+                : curPrice <= threshold
+              : pos.isLong
+                ? curPrice <= threshold
+                : curPrice >= threshold);
+          if (stale || !alreadyCrossed) {
+            setStatus({
+              kind: "work",
+              text: `${trigger === "tp" ? "Take profit" : "Stop loss"} hit — syncing settlement mark…`,
+            });
+            try {
+              await requestServerMarkSync(pos.marketId);
+            } catch {
+              await refreshSettlementMark(pos.marketId);
+            }
+          }
+        } else {
+          await refreshSettlementMark(pos.marketId);
+        }
 
         for (let attempt = 0; attempt < 3; attempt++) {
         let proved: Awaited<ReturnType<typeof proveClose>> | null = null;
@@ -821,6 +943,29 @@ export function useTradeDesk() {
           const exitPrice = oraclePrice(markTuple);
           if (exitPrice == null || exitPrice <= 0n) {
             throw new Error("Settlement mark unavailable after sync");
+          }
+
+          if (trigger) {
+            const threshold =
+              trigger === "tp"
+                ? pos.takeProfitPrice
+                  ? BigInt(pos.takeProfitPrice)
+                  : null
+                : pos.stopLossPrice
+                  ? BigInt(pos.stopLossPrice)
+                  : null;
+            const okOnChain =
+              threshold != null &&
+              (trigger === "tp"
+                ? pos.isLong
+                  ? exitPrice >= threshold
+                  : exitPrice <= threshold
+                : pos.isLong
+                  ? exitPrice <= threshold
+                  : exitPrice >= threshold);
+            if (!okOnChain) {
+              return false;
+            }
           }
 
           const risk = marketRisk(marketRow);
@@ -930,9 +1075,17 @@ export function useTradeDesk() {
         refreshLocal();
         const backed = await pushBackup();
 
+        const triggerLabel =
+          trigger === "tp"
+            ? "Take profit hit"
+            : trigger === "sl"
+              ? "Stop loss hit"
+              : "Closed";
+
         if (!quiet) {
           setSuccess({
             kind: "close",
+            trigger,
             txHash: hash,
             marketId: pos.marketId,
             isLong: pos.isLong,
@@ -949,8 +1102,8 @@ export function useTradeDesk() {
           kind: "ok",
           text:
             (proved.leftover > 0n
-              ? `Closed · Live payout ${formatUsdw(formatUnits(proved.leftover, 6))} USDW — Notes → Withdraw`
-              : "Closed · no payout (loss/fees consumed equity)") + backupNote(backed),
+              ? `${triggerLabel} · Live payout ${formatUsdw(formatUnits(proved.leftover, 6))} USDW — Notes → Withdraw`
+              : `${triggerLabel} · no payout (loss/fees consumed equity)`) + backupNote(backed),
         });
         if (!quiet) setBottomTab("notes");
         return true;
@@ -1017,6 +1170,16 @@ export function useTradeDesk() {
       return;
     }
     if (!(await ensureSigner()) || !address || !publicClient) return;
+    const tpSlChecked = validateTpSl({
+      isLong,
+      refPriceUsd: liveMarkByMarket[market.id] ?? markUsd,
+      tpRaw: takeProfitPrice,
+      slRaw: stopLossPrice,
+    });
+    if (tpSlChecked.error) {
+      setStatus({ kind: "err", text: tpSlChecked.error });
+      return;
+    }
     let shieldConfirmed = false;
     try {
       const noteAmount = parseUnits(sizeUsd || "0", 6);
@@ -1268,8 +1431,12 @@ export function useTradeDesk() {
         posBlinding: proved.posBlinding.toString(),
         openedAt: proved.openedAt.toString(),
         fundingIndexEntry: proved.fundingIndex.toString(),
+        takeProfitPrice: tpSlChecked.takeProfitPrice,
+        stopLossPrice: tpSlChecked.stopLossPrice,
         createdAt: Date.now(),
       });
+      setTakeProfitPrice("");
+      setStopLossPrice("");
       refreshLocal();
 
       try {
@@ -1335,6 +1502,10 @@ export function useTradeDesk() {
     refetchUsdw,
     refreshSettlementMark,
     pushBackup,
+    liveMarkByMarket,
+    markUsd,
+    takeProfitPrice,
+    stopLossPrice,
   ]);
 
   const onPlaceLimitOrder = useCallback(async () => {
@@ -1361,6 +1532,17 @@ export function useTradeDesk() {
     }
     if (limitPrice8 <= 0n) {
       setStatus({ kind: "err", text: "Enter a limit price greater than 0." });
+      return;
+    }
+
+    const tpSlChecked = validateTpSl({
+      isLong,
+      refPriceUsd: limitNum,
+      tpRaw: takeProfitPrice,
+      slRaw: stopLossPrice,
+    });
+    if (tpSlChecked.error) {
+      setStatus({ kind: "err", text: tpSlChecked.error });
       return;
     }
 
@@ -1479,9 +1661,13 @@ export function useTradeDesk() {
         margin: noteAmount.toString(),
         size: size.toString(),
         limitPrice: limitPrice8.toString(),
+        takeProfitPrice: tpSlChecked.takeProfitPrice,
+        stopLossPrice: tpSlChecked.stopLossPrice,
         status: "open",
         createdAt: Date.now(),
       });
+      setTakeProfitPrice("");
+      setStopLossPrice("");
       refreshLocal();
       void pushBackup();
 
@@ -1534,6 +1720,8 @@ export function useTradeDesk() {
     refreshLocal,
     refetchUsdw,
     pushBackup,
+    takeProfitPrice,
+    stopLossPrice,
   ]);
 
   const onCancelLimitOrder = useCallback(
@@ -1841,6 +2029,8 @@ export function useTradeDesk() {
           posBlinding: provedOpen.posBlinding.toString(),
           openedAt: provedOpen.openedAt.toString(),
           fundingIndexEntry: provedOpen.fundingIndex.toString(),
+          takeProfitPrice: order.takeProfitPrice,
+          stopLossPrice: order.stopLossPrice,
           createdAt: Date.now(),
         });
 
@@ -1923,6 +2113,86 @@ export function useTradeDesk() {
     }
   }, [address, publicClient, limitOrders, liveMarkByMarket, executeLimitOrder]);
 
+  // Watch live marks across all markets and auto-close any position whose private TP or SL is hit.
+  useEffect(() => {
+    if (!address || !publicClient) return;
+    if (closingTpslRef.current.size > 0) return;
+    const now = Date.now();
+    for (const pos of positions) {
+      if (!pos.takeProfitPrice && !pos.stopLossPrice) continue;
+      const key = pos.commitment.toLowerCase();
+      const retryAt = tpslRetryRef.current.get(key) ?? 0;
+      if (now < retryAt) continue;
+      const liveUsd = liveMarkByMarket[pos.marketId];
+      if (liveUsd == null || liveUsd <= 0) continue;
+
+      const tpUsd = pos.takeProfitPrice ? Number(pos.takeProfitPrice) / 1e8 : null;
+      const slUsd = pos.stopLossPrice ? Number(pos.stopLossPrice) / 1e8 : null;
+      const tpHit =
+        tpUsd != null && tpUsd > 0 && (pos.isLong ? liveUsd >= tpUsd : liveUsd <= tpUsd);
+      const slHit =
+        slUsd != null && slUsd > 0 && (pos.isLong ? liveUsd <= slUsd : liveUsd >= slUsd);
+
+      if (!tpHit && !slHit) continue;
+      const trigger: "tp" | "sl" = tpHit ? "tp" : "sl";
+      closingTpslRef.current.add(key);
+      void onClosePosition(pos, { trigger })
+        .then((closed) => {
+          if (!closed) {
+            tpslRetryRef.current.set(key, Date.now() + 10_000);
+          }
+        })
+        .catch(() => {
+          tpslRetryRef.current.set(key, Date.now() + 10_000);
+        })
+        .finally(() => {
+          closingTpslRef.current.delete(key);
+        });
+      break;
+    }
+  }, [address, publicClient, positions, liveMarkByMarket, onClosePosition]);
+
+  const onUpdatePositionTpSl = useCallback(
+    (
+      commitment: `0x${string}`,
+      tpRaw: string,
+      slRaw: string,
+    ): { ok: boolean; error?: string } => {
+      const pos = loadStore().positions.find(
+        (p) => p.commitment.toLowerCase() === commitment.toLowerCase(),
+      );
+      if (!pos) return { ok: false, error: "Position not found." };
+      const entryUsd = Number(pos.entryPrice) / 1e8;
+      const checked = validateTpSl({
+        isLong: pos.isLong,
+        refPriceUsd: entryUsd,
+        tpRaw,
+        slRaw,
+      });
+      if (checked.error) {
+        return { ok: false, error: checked.error };
+      }
+      updatePositionTpSl(commitment, {
+        takeProfitPrice: checked.takeProfitPrice,
+        stopLossPrice: checked.stopLossPrice,
+      });
+      tpslRetryRef.current.delete(commitment.toLowerCase());
+      refreshLocal();
+      void pushBackup();
+      const meta = marketById(pos.marketId);
+      const label = meta?.label ?? `Market ${pos.marketId}`;
+      const hasAny = Boolean(checked.takeProfitPrice || checked.stopLossPrice);
+      setStatus({
+        kind: "ok",
+        text: hasAny
+          ? `Private TP/SL updated for ${label} (off-chain · zero gas).`
+          : `Cleared TP/SL for ${label}.`,
+      });
+      return { ok: true };
+    },
+    [refreshLocal, pushBackup],
+  );
+
   const onSubmitOrder = useCallback(async () => {
     if (orderType === "limit") {
       await onPlaceLimitOrder();
@@ -1939,6 +2209,8 @@ export function useTradeDesk() {
     const max = markets[key].maxLeverage;
     if (max > 0) setLeverage(max);
     setLimitPrice("");
+    setTakeProfitPrice("");
+    setStopLossPrice("");
   }, [setSearchParams]);
 
   const selectBookPrice = useCallback(
@@ -1973,6 +2245,10 @@ export function useTradeDesk() {
     setSizeUsd,
     limitPrice,
     setLimitPrice,
+    takeProfitPrice,
+    setTakeProfitPrice,
+    stopLossPrice,
+    setStopLossPrice,
     status,
     success,
     dismissSuccess,
@@ -2000,6 +2276,7 @@ export function useTradeDesk() {
     onPlaceLimitOrder,
     onCancelLimitOrder,
     onClosePosition,
+    onUpdatePositionTpSl,
     onWithdraw: () => void onWithdraw(),
     onWithdrawNote: (note: LocalNote) => void onWithdraw(note),
     onDownloadNotes,

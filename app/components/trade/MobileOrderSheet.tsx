@@ -28,6 +28,10 @@ export function MobileOrderSheet({
     setSizeUsd,
     limitPrice,
     setLimitPrice,
+    takeProfitPrice,
+    setTakeProfitPrice,
+    stopLossPrice,
+    setStopLossPrice,
     usdwDisplay,
     markUsd,
     onOpen,
@@ -297,7 +301,18 @@ export function MobileOrderSheet({
                 <i className={reduceOnly ? "is-on" : ""} />
                 Reduce only
               </button>
-              <button type="button" onClick={() => setTpsl((v) => !v)}>
+              <button
+                type="button"
+                onClick={() => {
+                  setTpsl((v) => {
+                    if (v) {
+                      setTakeProfitPrice("");
+                      setStopLossPrice("");
+                    }
+                    return !v;
+                  });
+                }}
+              >
                 <i className={tpsl ? "is-on" : ""} />
                 TP/SL
               </button>
@@ -305,7 +320,39 @@ export function MobileOrderSheet({
                 Isolated <ArrowsH />
               </span>
             </div>
-            {tpsl || reduceOnly ? <p className="sheet-soon">Coming soon</p> : null}
+            {reduceOnly ? <p className="sheet-soon">Reduce only coming soon</p> : null}
+            {tpsl ? (
+              <div className="mt-2 space-y-2 px-1">
+                <div className="trade-input-wrap">
+                  <span className="text-[11px] uppercase tracking-wide text-[var(--trade-green)]">
+                    TP
+                  </span>
+                  <input
+                    className="trade-input text-right"
+                    value={takeProfitPrice}
+                    onChange={(e) => setTakeProfitPrice(e.target.value)}
+                    onFocus={() => setKeypad(false)}
+                    placeholder="Take profit price"
+                    inputMode="decimal"
+                    aria-label="Take profit price"
+                  />
+                </div>
+                <div className="trade-input-wrap">
+                  <span className="text-[11px] uppercase tracking-wide text-[var(--trade-red)]">
+                    SL
+                  </span>
+                  <input
+                    className="trade-input text-right"
+                    value={stopLossPrice}
+                    onChange={(e) => setStopLossPrice(e.target.value)}
+                    onFocus={() => setKeypad(false)}
+                    placeholder="Stop loss price"
+                    inputMode="decimal"
+                    aria-label="Stop loss price"
+                  />
+                </div>
+              </div>
+            ) : null}
             </div>
 
             <button
@@ -381,6 +428,22 @@ export function MobileOrderSheet({
                 <span>Mark price</span>
                 <b>{px ? formatUsd(px, priceDecimals) : "—"}</b>
               </div>
+              {takeProfitPrice.trim() ? (
+                <div>
+                  <span>Take profit</span>
+                  <b className="text-[var(--trade-green)]">
+                    ${Number(takeProfitPrice.replace(/,/g, "")).toLocaleString(undefined, { maximumFractionDigits: priceDecimals })}
+                  </b>
+                </div>
+              ) : null}
+              {stopLossPrice.trim() ? (
+                <div>
+                  <span>Stop loss</span>
+                  <b className="text-[var(--trade-red)]">
+                    ${Number(stopLossPrice.replace(/,/g, "")).toLocaleString(undefined, { maximumFractionDigits: priceDecimals })}
+                  </b>
+                </div>
+              ) : null}
             </div>
             <div className="sheet-rule" />
             <div className="sheet-rows">

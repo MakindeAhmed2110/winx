@@ -29,6 +29,10 @@ export type LocalPosition = {
   openedAt: string;
   /** Funding index locked at open (usually 0 on this deploy). */
   fundingIndexEntry?: string;
+  /** Optional private off-chain Take Profit trigger price (1e8 scaled). */
+  takeProfitPrice?: string;
+  /** Optional private off-chain Stop Loss trigger price (1e8 scaled). */
+  stopLossPrice?: string;
   createdAt: number;
 };
 
@@ -44,6 +48,9 @@ export type LocalLimitOrder = {
   size: string;
   /** 1e8 oracle-scaled limit price. */
   limitPrice: string;
+  /** Optional TP/SL carried onto the opened position upon fill (1e8 scaled). */
+  takeProfitPrice?: string;
+  stopLossPrice?: string;
   status: LimitOrderStatus;
   createdAt: number;
   filledAt?: number;
@@ -247,6 +254,24 @@ export function removePosition(commitment: `0x${string}`) {
   store.positions = store.positions.filter(
     (p) => p.commitment.toLowerCase() !== commitment.toLowerCase(),
   );
+  save(store);
+  return store;
+}
+
+export function updatePositionTpSl(
+  commitment: `0x${string}`,
+  tpSl: { takeProfitPrice?: string; stopLossPrice?: string },
+) {
+  const store = loadStore();
+  const pos = store.positions.find(
+    (p) => p.commitment.toLowerCase() === commitment.toLowerCase(),
+  );
+  if (pos) {
+    if (tpSl.takeProfitPrice) pos.takeProfitPrice = tpSl.takeProfitPrice;
+    else delete pos.takeProfitPrice;
+    if (tpSl.stopLossPrice) pos.stopLossPrice = tpSl.stopLossPrice;
+    else delete pos.stopLossPrice;
+  }
   save(store);
   return store;
 }

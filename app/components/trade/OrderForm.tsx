@@ -1,10 +1,10 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { usePrivy } from "@privy-io/react-auth";
 import { usePrivyStatus } from "../auth/privy-status";
 import { formatUsdw } from "../../lib/format";
 import { useLiveMark } from "../../hooks/use-live-mark";
 import { useRhQuote } from "../../hooks/useRhQuote";
-import type { TradeDeskState } from "../../hooks/useTradeDesk";
+import { validateTpSl, type TradeDeskState } from "../../hooks/useTradeDesk";
 import { LeverageSlider } from "./LeverageSlider";
 
 export function OrderForm({ desk }: { desk: TradeDeskState }) {
@@ -25,12 +25,17 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
     setSizeUsd,
     limitPrice,
     setLimitPrice,
+    takeProfitPrice,
+    setTakeProfitPrice,
+    stopLossPrice,
+    setStopLossPrice,
     usdwDisplay,
     markUsd,
     onOpen,
     busy,
     status,
   } = desk;
+  const [tpSlOpen, setTpSlOpen] = useState(false);
 
   const live = useLiveMark(market.extendedMarket);
   const rh = useRhQuote(market.extendedMarket ? "" : market.rh);
@@ -57,6 +62,39 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
 
   const limitCrossesNow =
     hasLimit && px != null && px > 0 && (isLong ? px <= limitNum : px >= limitNum);
+
+  const tpSlCheck = tpSlOpen
+    ? validateTpSl({
+        isLong,
+        refPriceUsd: refPx,
+        tpRaw: takeProfitPrice,
+        slRaw: stopLossPrice,
+      })
+    : {};
+
+  const estPnlAt = (raw: string) => {
+    const target = Number(raw.replace(/,/g, ""));
+    if (!refPx || refPx <= 0 || !Number.isFinite(target) || target <= 0 || notional <= 0) {
+      return null;
+    }
+    const dir = isLong ? 1 : -1;
+    const pnl = dir * ((target - refPx) / refPx) * notional;
+    const pct = marginUsd > 0 ? (pnl / marginUsd) * 100 : 0;
+    return { pnl, pct };
+  };
+
+  const tpEst = tpSlOpen ? estPnlAt(takeProfitPrice) : null;
+  const slEst = tpSlOpen ? estPnlAt(stopLossPrice) : null;
+
+  const applyRoiPreset = (kind: "tp" | "sl", roiPct: number) => {
+    if (!refPx || refPx <= 0 || leverage <= 0) return;
+    const move = (roiPct / 100) / leverage;
+    const dir = isLong ? 1 : -1;
+    const target = refPx * (1 + dir * move);
+    if (target <= 0) return;
+    if (kind === "tp") setTakeProfitPrice(target.toFixed(priceDecimals));
+    else setStopLossPrice(target.toFixed(priceDecimals));
+  };
 
   const applyOffset = (pct: number) => {
     if (px == null || px <= 0) return;
@@ -187,6 +225,107 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
             />
             <span className="text-[11px] text-fog">USDW</span>
           </div>
+        </div>
+
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <button
+              type="button"
+              className="inline-flex items-center gap-2 text-[11px] text-fog hover:text-paper"
+              onClick={() => {
+                setTpSlOpen((open) => {
+                  if (open) {
+                    setTakeProfitPrice("");
+                    setStopLossPrice("");
+                  }
+                  return !open;
+                });
+              }}
+            >
+              <span
+                aria-hidden
+                className={`inline-flex size-3.5 items-center justify-center rounded-[3px] border text-[9px] ${
+                  tpSlOpen
+                    ? "border-[var(--trade-green)] bg-[var(--trade-green)]/20 text-[var(--trade-green)]"
+                    : "border-white/25"
+                }`}
+              >
+                {tpSlOpen ? "✓" : ""}
+              </span>
+              <span>Private TP / SL</span>
+            </button>
+            {tpSlOpen && (
+              <span className="text-[10px] text-fog">Off-chain · hidden from book</span>
+            )}
+          </div>
+
+          {tpSlOpen && (
+            <div className="space-y-2">
+              <div className="space-y-1">
+                <div className="trade-input-wrap">
+                  <span className="text-[11px] uppercase tracking-wide text-[var(--trade-green)]">
+                    TP
+                  </span>
+                  <input
+                    className="trade-input text-right"
+                    value={takeProfitPrice}
+                    onChange={(e) => setTakeProfitPrice(e.target.value)}
+                    placeholder="Take profit price"
+                    inputMode="decimal"
+                    aria-label="Take profit price"
+                  />
+                  <button
+                    type="button"
+                    className="shrink-0 rounded border border-white/[0.1] px-1.5 py-0.5 text-[10px] tabular-nums text-[var(--trade-green)]/80 hover:border-[var(--trade-green)]/40"
+                    disabled={!refPx || refPx <= 0}
+                    onClick={() => applyRoiPreset("tp", 50)}
+                  >
+                    +50%
+                  </button>
+                </div>
+                {tpEst && (
+                  <p className="text-right text-[10px] tabular-nums text-[var(--trade-green)]">
+                    Est. {tpEst.pnl >= 0 ? "+" : "-"}${formatUsdw(Math.abs(tpEst.pnl))} ({tpEst.pct >= 0 ? "+" : ""}
+                    {tpEst.pct.toFixed(1)}%)
+                  </p>
+                )}
+              </div>
+
+              <div className="space-y-1">
+                <div className="trade-input-wrap">
+                  <span className="text-[11px] uppercase tracking-wide text-[var(--trade-red)]">
+                    SL
+                  </span>
+                  <input
+                    className="trade-input text-right"
+                    value={stopLossPrice}
+                    onChange={(e) => setStopLossPrice(e.target.value)}
+                    placeholder="Stop loss price"
+                    inputMode="decimal"
+                    aria-label="Stop loss price"
+                  />
+                  <button
+                    type="button"
+                    className="shrink-0 rounded border border-white/[0.1] px-1.5 py-0.5 text-[10px] tabular-nums text-[var(--trade-red)]/80 hover:border-[var(--trade-red)]/40"
+                    disabled={!refPx || refPx <= 0}
+                    onClick={() => applyRoiPreset("sl", -25)}
+                  >
+                    -25%
+                  </button>
+                </div>
+                {slEst && (
+                  <p className="text-right text-[10px] tabular-nums text-[var(--trade-red)]">
+                    Est. {slEst.pnl >= 0 ? "+" : "-"}${formatUsdw(Math.abs(slEst.pnl))} ({slEst.pct >= 0 ? "+" : ""}
+                    {slEst.pct.toFixed(1)}%)
+                  </p>
+                )}
+              </div>
+
+              {tpSlCheck.error && (
+                <p className="text-[10px] text-[var(--trade-red)]">{tpSlCheck.error}</p>
+              )}
+            </div>
+          )}
         </div>
 
         <PlaceOrderButton

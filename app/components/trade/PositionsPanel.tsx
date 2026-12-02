@@ -4,7 +4,7 @@ import { formatUnits } from "viem";
 import { explorerTx, marketById } from "../../lib/config";
 import { formatUsdw } from "../../lib/format";
 import { useSettlementMarks } from "../../hooks/useSettlementMarks";
-import type { LocalNote } from "../../lib/privacy/notes";
+import type { LocalNote, LocalPosition } from "../../lib/privacy/notes";
 import type { TradeDeskState } from "../../hooks/useTradeDesk";
 
 export function PositionsPanel({ desk }: { desk: TradeDeskState }) {
@@ -23,6 +23,7 @@ export function PositionsPanel({ desk }: { desk: TradeDeskState }) {
     onWithdraw,
     onWithdrawNote,
     onClosePosition,
+    onUpdatePositionTpSl,
     onCancelLimitOrder,
     onDownloadNotes,
     onDownloadNote,
@@ -35,17 +36,33 @@ export function PositionsPanel({ desk }: { desk: TradeDeskState }) {
   // Same oracle family as settlement: mainnet Chainlink (→ testnet Aggregator).
   const liveMarkByMarket = useSettlementMarks();
   const [ordersOpen, setOrdersOpen] = useState(false);
-  const [settingsPair, setSettingsPair] = useState<string | null>(null);
+  const [editingPos, setEditingPos] = useState<LocalPosition | null>(null);
+  const [tpDraft, setTpDraft] = useState("");
+  const [slDraft, setSlDraft] = useState("");
+  const [tpSlErr, setTpSlErr] = useState<string | null>(null);
   const ordersRef = useRef<HTMLDivElement>(null);
 
+  const openTpSlEditor = (pos: LocalPosition) => {
+    const meta = marketById(pos.marketId);
+    const dec = Math.max(2, meta?.priceDecimals ?? 2);
+    setTpDraft(
+      pos.takeProfitPrice ? (Number(pos.takeProfitPrice) / 1e8).toFixed(dec) : "",
+    );
+    setSlDraft(
+      pos.stopLossPrice ? (Number(pos.stopLossPrice) / 1e8).toFixed(dec) : "",
+    );
+    setTpSlErr(null);
+    setEditingPos(pos);
+  };
+
   useEffect(() => {
-    if (!settingsPair) return;
+    if (!editingPos) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setSettingsPair(null);
+      if (event.key === "Escape") setEditingPos(null);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [settingsPair]);
+  }, [editingPos]);
 
   useEffect(() => {
     if (!ordersOpen) return;
@@ -206,18 +223,36 @@ export function PositionsPanel({ desk }: { desk: TradeDeskState }) {
                       <button
                         type="button"
                         className="pos-card-gear"
-                        aria-label="Position settings"
-                        onClick={() => setSettingsPair(pair)}
+                        aria-label="Edit TP/SL"
+                        onClick={() => openTpSlEditor(p)}
                       >
                         <img src="/logo/gear.svg" alt="" width={16} height={16} />
                       </button>
                     </div>
                   </div>
+                  {(p.takeProfitPrice || p.stopLossPrice) && (
+                    <div className="mt-2 flex items-center justify-between border-t border-white/[0.06] pt-1.5 text-[11px] tabular-nums">
+                      <span className="text-fog">Private TP/SL</span>
+                      <span className="flex items-center gap-2">
+                        {p.takeProfitPrice && (
+                          <span className="text-[var(--trade-green)]">
+                            TP ${(Number(p.takeProfitPrice) / 1e8).toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                          </span>
+                        )}
+                        {p.stopLossPrice && (
+                          <span className="text-[var(--trade-red)]">
+                            SL ${(Number(p.stopLossPrice) / 1e8).toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                          </span>
+                        )}
+                      </span>
+                    </div>
+                  )}
                 </div>
               );
             })}
           </div>
-          <table className="trade-table hidden lg:table">
+          <div className="hidden h-full flex-col justify-between lg:flex">
+          <table className="trade-table">
             <thead>
               <tr>
                 <th>Asset</th>
@@ -227,6 +262,7 @@ export function PositionsPanel({ desk }: { desk: TradeDeskState }) {
                 <th>Notional</th>
                 <th>Entry</th>
                 <th>Mark</th>
+                <th>TP / SL</th>
                 <th>Unrealized PnL</th>
                 <th />
               </tr>
@@ -234,7 +270,7 @@ export function PositionsPanel({ desk }: { desk: TradeDeskState }) {
             <tbody>
               {positions.length === 0 && (
                 <tr>
-                  <td colSpan={9} className="py-8 text-center text-fog">
+                  <td colSpan={10} className="py-8 text-center text-fog">
                     No private positions yet. Place an order to open one.
                   </td>
                 </tr>
@@ -249,10 +285,14 @@ export function PositionsPanel({ desk }: { desk: TradeDeskState }) {
                 const pnl = entry > 0 ? dir * ((mark - entry) / entry) * notional : 0;
                 const pct = margin > 0 ? (pnl / margin) * 100 : 0;
                 const up = pnl >= 0;
+                const meta = marketById(p.marketId);
+                const dec = Math.max(2, meta?.priceDecimals ?? 2);
+                const tpUsd = p.takeProfitPrice ? Number(p.takeProfitPrice) / 1e8 : null;
+                const slUsd = p.stopLossPrice ? Number(p.stopLossPrice) / 1e8 : null;
                 return (
                   <tr key={p.commitment}>
                     <td className="text-paper">
-                      {marketById(p.marketId)?.label ?? `Market ${p.marketId}`}
+                      {meta?.label ?? `Market ${p.marketId}`}
                     </td>
                     <td className={p.isLong ? "text-[var(--trade-green)]" : "text-[var(--trade-red)]"}>
                       {p.isLong ? "Long" : "Short"}
@@ -261,10 +301,36 @@ export function PositionsPanel({ desk }: { desk: TradeDeskState }) {
                     <td className="tabular-nums">${margin.toFixed(2)}</td>
                     <td className="tabular-nums">${formatUsdw(notional, 0)}</td>
                     <td className="tabular-nums">
-                      ${entry.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                      ${entry.toLocaleString(undefined, { maximumFractionDigits: dec })}
                     </td>
                     <td className="tabular-nums">
-                      ${mark.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                      ${mark.toLocaleString(undefined, { maximumFractionDigits: dec })}
+                    </td>
+                    <td className="tabular-nums">
+                      <button
+                        type="button"
+                        className="inline-flex items-center gap-1.5 rounded border border-white/[0.1] px-2 py-0.5 text-[11px] hover:border-white/30"
+                        onClick={() => openTpSlEditor(p)}
+                        title="Edit private off-chain Take Profit / Stop Loss"
+                      >
+                        {tpUsd != null || slUsd != null ? (
+                          <>
+                            <span className="text-[var(--trade-green)]">
+                              {tpUsd != null
+                                ? `$${tpUsd.toLocaleString(undefined, { maximumFractionDigits: dec })}`
+                                : "—"}
+                            </span>
+                            <span className="text-fog">/</span>
+                            <span className="text-[var(--trade-red)]">
+                              {slUsd != null
+                                ? `$${slUsd.toLocaleString(undefined, { maximumFractionDigits: dec })}`
+                                : "—"}
+                            </span>
+                          </>
+                        ) : (
+                          <span className="text-fog">+ Set</span>
+                        )}
+                      </button>
                     </td>
                     <td
                       className={`tabular-nums ${up ? "text-[var(--trade-green)]" : "text-[var(--trade-red)]"}`}
@@ -288,6 +354,12 @@ export function PositionsPanel({ desk }: { desk: TradeDeskState }) {
               })}
             </tbody>
           </table>
+          {positions.some((p) => p.takeProfitPrice || p.stopLossPrice) && (
+            <p className="border-t border-white/[0.06] px-3 py-2 text-[11px] text-fog">
+              Private TP/SL stays off-chain (hidden from the book) and auto-closes via Groth16 + relayer — keep this tab open.
+            </p>
+          )}
+          </div>
           </>
         )}
 
@@ -735,36 +807,190 @@ export function PositionsPanel({ desk }: { desk: TradeDeskState }) {
           </>
         )}
       </div>
-      {settingsPair
-        ? createPortal(
-            <div
-              className="pos-settings-modal"
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="pos-settings-title"
-              onClick={() => setSettingsPair(null)}
-            >
-              <div className="pos-settings-card" onClick={(event) => event.stopPropagation()}>
-                <div className="pos-settings-head">
-                  <h2 id="pos-settings-title">Position settings</h2>
-                  <span className="pos-soon">Coming soon</span>
-                </div>
-                <p className="pos-settings-pair">{settingsPair}</p>
-                <div className="pos-settings-list">
-                  <div className="pos-settings-row">
-                    <span>TP/SL</span>
+      {editingPos
+        ? (() => {
+            const meta = marketById(editingPos.marketId);
+            const dec = Math.max(2, meta?.priceDecimals ?? 2);
+            const entry = Number(editingPos.entryPrice) / 1e8;
+            const live = liveMarkByMarket[editingPos.marketId] ?? entry;
+            const margin = Number(formatUnits(BigInt(editingPos.margin), 6));
+            const notional = Number(formatUnits(BigInt(editingPos.size), 6));
+            const dir = editingPos.isLong ? 1 : -1;
+
+            const estAt = (raw: string) => {
+              const target = Number(raw.replace(/,/g, ""));
+              if (!entry || !Number.isFinite(target) || target <= 0) return null;
+              const pnl = dir * ((target - entry) / entry) * notional;
+              const pct = margin > 0 ? (pnl / margin) * 100 : 0;
+              return { pnl, pct };
+            };
+            const tpEst = estAt(tpDraft);
+            const slEst = estAt(slDraft);
+
+            const applyRoi = (kind: "tp" | "sl", roiPct: number) => {
+              if (!entry || editingPos.leverage <= 0) return;
+              const move = (roiPct / 100) / editingPos.leverage;
+              const target = entry * (1 + dir * move);
+              if (target <= 0) return;
+              setTpSlErr(null);
+              if (kind === "tp") setTpDraft(target.toFixed(dec));
+              else setSlDraft(target.toFixed(dec));
+            };
+
+            return createPortal(
+              <div
+                className="pos-settings-modal"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="pos-settings-title"
+                onClick={() => setEditingPos(null)}
+              >
+                <div className="pos-settings-card" onClick={(event) => event.stopPropagation()}>
+                  <div className="pos-settings-head">
+                    <h2 id="pos-settings-title">Private TP / SL</h2>
+                    <span className="rounded border border-[var(--trade-green)]/35 px-2 py-0.5 text-[10px] uppercase tracking-[0.08em] text-[var(--trade-green)]">
+                      Off-chain · Zero gas
+                    </span>
                   </div>
-                  <div className="pos-settings-row">
-                    <span>Price settings</span>
+                  <p className="pos-settings-pair">
+                    {meta?.label ?? `Market ${editingPos.marketId}`} ·{" "}
+                    <span className={editingPos.isLong ? "text-[var(--trade-green)]" : "text-[var(--trade-red)]"}>
+                      {editingPos.isLong ? "Long" : "Short"} {editingPos.leverage}x
+                    </span>
+                  </p>
+                  <div className="mb-3 flex items-center justify-between text-[11px] tabular-nums text-fog">
+                    <span>Entry ${entry.toLocaleString(undefined, { maximumFractionDigits: dec })}</span>
+                    <span>Mark ${live.toLocaleString(undefined, { maximumFractionDigits: dec })}</span>
+                  </div>
+
+                  <div className="space-y-3">
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="text-[var(--trade-green)]">Take profit</span>
+                        <div className="flex items-center gap-1">
+                          {[25, 50, 100].map((roi) => (
+                            <button
+                              key={roi}
+                              type="button"
+                              className="rounded border border-white/[0.1] px-1.5 py-0.5 text-[10px] tabular-nums text-fog hover:border-[var(--trade-green)]/40 hover:text-[var(--trade-green)]"
+                              onClick={() => applyRoi("tp", roi)}
+                            >
+                              +{roi}%
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <div className="trade-input-wrap">
+                        <span className="text-[11px] uppercase tracking-wide text-fog">TP</span>
+                        <input
+                          className="trade-input text-right"
+                          value={tpDraft}
+                          onChange={(e) => {
+                            setTpDraft(e.target.value);
+                            setTpSlErr(null);
+                          }}
+                          placeholder={editingPos.isLong ? "Above entry" : "Below entry"}
+                          inputMode="decimal"
+                          aria-label="Take profit price"
+                        />
+                        <span className="text-[11px] text-fog">USD</span>
+                      </div>
+                      {tpEst && (
+                        <p className="text-right text-[11px] tabular-nums text-[var(--trade-green)]">
+                          Est. {tpEst.pnl >= 0 ? "+" : "-"}${formatUsdw(Math.abs(tpEst.pnl))} ({tpEst.pct >= 0 ? "+" : ""}
+                          {tpEst.pct.toFixed(1)}%)
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="text-[var(--trade-red)]">Stop loss</span>
+                        <div className="flex items-center gap-1">
+                          {[-10, -25, -50].map((roi) => (
+                            <button
+                              key={roi}
+                              type="button"
+                              className="rounded border border-white/[0.1] px-1.5 py-0.5 text-[10px] tabular-nums text-fog hover:border-[var(--trade-red)]/40 hover:text-[var(--trade-red)]"
+                              onClick={() => applyRoi("sl", roi)}
+                            >
+                              {roi}%
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <div className="trade-input-wrap">
+                        <span className="text-[11px] uppercase tracking-wide text-fog">SL</span>
+                        <input
+                          className="trade-input text-right"
+                          value={slDraft}
+                          onChange={(e) => {
+                            setSlDraft(e.target.value);
+                            setTpSlErr(null);
+                          }}
+                          placeholder={editingPos.isLong ? "Below entry" : "Above entry"}
+                          inputMode="decimal"
+                          aria-label="Stop loss price"
+                        />
+                        <span className="text-[11px] text-fog">USD</span>
+                      </div>
+                      {slEst && (
+                        <p className="text-right text-[11px] tabular-nums text-[var(--trade-red)]">
+                          Est. {slEst.pnl >= 0 ? "+" : "-"}${formatUsdw(Math.abs(slEst.pnl))} ({slEst.pct >= 0 ? "+" : ""}
+                          {slEst.pct.toFixed(1)}%)
+                        </p>
+                      )}
+                    </div>
+
+                    {tpSlErr && (
+                      <p className="text-[11px] text-[var(--trade-red)]">{tpSlErr}</p>
+                    )}
+
+                    <p className="text-[11px] leading-snug text-fog">
+                      Stored locally &amp; in your encrypted backup. Auto-closes via Groth16 + relayer while this tab is open.
+                    </p>
+                  </div>
+
+                  <div className="mt-4 flex items-center gap-2">
+                    <button
+                      type="button"
+                      className="flex-1 rounded border border-white/20 bg-white px-3 py-2 text-xs font-semibold uppercase tracking-[0.08em] text-black hover:bg-white/90"
+                      onClick={() => {
+                        const res = onUpdatePositionTpSl(editingPos.commitment, tpDraft, slDraft);
+                        if (!res.ok) {
+                          setTpSlErr(res.error ?? "Invalid TP/SL");
+                          return;
+                        }
+                        setEditingPos(null);
+                      }}
+                    >
+                      Save TP/SL
+                    </button>
+                    {(editingPos.takeProfitPrice || editingPos.stopLossPrice) && (
+                      <button
+                        type="button"
+                        className="rounded border border-white/[0.15] px-3 py-2 text-xs uppercase tracking-[0.08em] text-fog hover:border-white/30 hover:text-paper"
+                        onClick={() => {
+                          onUpdatePositionTpSl(editingPos.commitment, "", "");
+                          setEditingPos(null);
+                        }}
+                      >
+                        Clear
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="rounded border border-white/[0.12] px-3 py-2 text-xs uppercase tracking-[0.08em] text-paper hover:border-white/30"
+                      onClick={() => setEditingPos(null)}
+                    >
+                      Cancel
+                    </button>
                   </div>
                 </div>
-                <button type="button" className="pos-settings-dismiss" onClick={() => setSettingsPair(null)}>
-                  Close
-                </button>
-              </div>
-            </div>,
-            document.body,
-          )
+              </div>,
+              document.body,
+            );
+          })()
         : null}
     </div>
   );
