@@ -20,14 +20,17 @@ const STREAK = {
 export function PageBackdrop({
   streak,
   bottom = false,
+  fixed = false,
 }: {
   streak?: keyof typeof STREAK;
   bottom?: boolean;
+  /** Pin the glows to the window, so they stay put while the page scrolls. */
+  fixed?: boolean;
 }) {
   return (
     <div
       aria-hidden
-      className="pointer-events-none absolute inset-0 -z-10 hidden overflow-hidden lg:block"
+      className={`pointer-events-none ${fixed ? "fixed" : "absolute"} inset-0 -z-10 hidden overflow-hidden lg:block`}
     >
       <img
         src="/backgrounds/corner-glow.png"

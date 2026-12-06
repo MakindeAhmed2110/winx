@@ -152,6 +152,7 @@ export function MarketsPage() {
           </SkeletonCover>
         <MorphStage
           className="markets-stage"
+          animate={phase === "done"}
           id={listed == null ? "loading" : tab}
         >
           {listed == null ? (

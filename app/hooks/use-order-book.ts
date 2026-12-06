@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { readLiveCache, writeLiveCache } from "../lib/live-cache";
 
 const EXTENDED_STREAM = "wss://api.starknet.extended.exchange/stream.extended.exchange/v1";
 /** Coalesce the 100ms Extended pushes into fewer React renders. */
@@ -9,6 +10,12 @@ const FLUSH_MS = 200;
  * live data at once instead of reconnecting from empty.
  */
 const LINGER_MS = 120_000;
+/**
+ * Price levels per side saved for the next refresh: the ones nearest the touch.
+ * Enough for the widest grouping (6 rows of the largest tick); the full book
+ * runs to thousands of levels.
+ */
+const CACHED_LEVELS = 600;
 /** Trades kept per market, more than any view shows. */
 const TRADE_CACHE = 50;
 
@@ -25,6 +32,8 @@ export interface OrderBookState {
   bestBid: number | null;
   bestAsk: number | null;
   connected: boolean;
+  /** Something to show: live levels, or the cached ones from the last visit until the feed connects. */
+  ready: boolean;
 }
 
 export interface PublicTrade {
@@ -43,7 +52,14 @@ interface WireLevel {
   c?: string;
 }
 
-const EMPTY: OrderBookState = { asks: [], bids: [], bestBid: null, bestAsk: null, connected: false };
+const EMPTY: OrderBookState = {
+  asks: [],
+  bids: [],
+  bestBid: null,
+  bestAsk: null,
+  connected: false,
+  ready: false,
+};
 
 function aggregate(levels: Map<number, number>, side: "ask" | "bid", tick: number, depth: number): BookLevel[] {
   const prices = [...levels.keys()].sort((a, b) => (side === "ask" ? a - b : b - a));
@@ -102,16 +118,20 @@ interface BookStream extends Stream {
   bids: Map<number, number>;
   asks: Map<number, number>;
   connected: boolean;
+  /** Showing the cached book from the last visit; cleared by the first live snapshot. */
+  fromCache: boolean;
 }
 
 const bookStreams = new Map<string, BookStream>();
 
 /** Extended L2 stream: snapshot, then absolute-size deltas; reconnects on a sequence gap. */
 function openBookStream(market: string): BookStream {
+  const cached = readLiveCache<{ bids: [number, number][]; asks: [number, number][] }>(`book:${market}`);
   const stream: BookStream = {
-    bids: new Map(),
-    asks: new Map(),
+    bids: new Map(cached?.bids ?? []),
+    asks: new Map(cached?.asks ?? []),
     connected: false,
+    fromCache: !!cached && (cached.bids.length > 0 || cached.asks.length > 0),
     listeners: new Set(),
     stop: () => {},
   };
@@ -130,9 +150,9 @@ function openBookStream(market: string): BookStream {
     }
   };
 
+  // Levels are only cleared by a snapshot, so the cached book stays on screen
+  // until the live one replaces it.
   const connect = () => {
-    stream.bids.clear();
-    stream.asks.clear();
     seq = 0;
     ws = new WebSocket(`${EXTENDED_STREAM}/orderbooks/${market}`);
     ws.onmessage = (e) => {
@@ -154,6 +174,7 @@ function openBookStream(market: string): BookStream {
       apply(stream.bids, msg.data.b, snapshot);
       apply(stream.asks, msg.data.a, snapshot);
       stream.connected = true;
+      if (snapshot) stream.fromCache = false;
       dirty = true;
     };
     ws.onclose = () => {
@@ -168,6 +189,12 @@ function openBookStream(market: string): BookStream {
     if (!dirty) return;
     dirty = false;
     stream.listeners.forEach((listener) => listener());
+    if (stream.connected && !stream.fromCache) {
+      writeLiveCache(`book:${market}`, () => ({
+        bids: nearest(stream.bids, "bid"),
+        asks: nearest(stream.asks, "ask"),
+      }));
+    }
   }, FLUSH_MS);
 
   stream.stop = () => {
@@ -182,6 +209,13 @@ function openBookStream(market: string): BookStream {
   return stream;
 }
 
+/** The CACHED_LEVELS levels closest to the touch, as [price, size] pairs. */
+function nearest(levels: Map<number, number>, side: "ask" | "bid"): [number, number][] {
+  return [...levels]
+    .sort((a, b) => (side === "ask" ? a[0] - b[0] : b[0] - a[0]))
+    .slice(0, CACHED_LEVELS);
+}
+
 function bookState(market: string, tick: number, depth: number): OrderBookState {
   const stream = market ? bookStreams.get(market) : undefined;
   if (!stream) return EMPTY;
@@ -191,6 +225,7 @@ function bookState(market: string, tick: number, depth: number): OrderBookState 
     bestAsk: stream.asks.size ? Math.min(...stream.asks.keys()) : null,
     bestBid: stream.bids.size ? Math.max(...stream.bids.keys()) : null,
     connected: stream.connected,
+    ready: stream.connected || stream.fromCache,
   };
 }
 
@@ -225,7 +260,14 @@ interface TradeStream extends Stream {
 const tradeStreams = new Map<string, TradeStream>();
 
 function openTradeStream(market: string): TradeStream {
-  const stream: TradeStream = { trades: [], loaded: false, listeners: new Set(), stop: () => {} };
+  // Last visit's trades (fresh ids, no new-trade flash) until the live backlog arrives.
+  const cached = readLiveCache<PublicTrade[]>(`trades:${market}`);
+  const stream: TradeStream = {
+    trades: (cached ?? []).map((t) => ({ ...t, id: ++tradeId, fresh: false })),
+    loaded: cached != null,
+    listeners: new Set(),
+    stop: () => {},
+  };
   let ws: WebSocket | undefined;
   let closed = false;
   let retry: number | undefined;
@@ -261,6 +303,7 @@ function openTradeStream(market: string): TradeStream {
       }
       stream.trades = (isSnapshot ? batch : [...batch, ...stream.trades]).slice(0, TRADE_CACHE);
       stream.listeners.forEach((listener) => listener());
+      writeLiveCache(`trades:${market}`, () => stream.trades);
     };
     ws.onclose = () => {
       if (!closed) retry = window.setTimeout(connect, 1000);

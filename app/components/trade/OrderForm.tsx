@@ -1,4 +1,6 @@
 import {
+  Fragment,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -13,13 +15,16 @@ import { formatUsdw } from "../../lib/format";
 import { useLiveMark } from "../../hooks/use-live-mark";
 import type { TradeDeskState } from "../../hooks/useTradeDesk";
 import { LeverageSlider } from "./LeverageSlider";
+import { LensOrderButton } from "./LensOrderButton";
+import { setOrderMotion } from "../../lib/order-motion";
 import { SIDE, SideButton, type Side } from "./SideButton";
 
 /** Figma trims text boxes to cap height; this keeps boxes the same size here. */
 const TRIM = "[text-box:trim-both_cap_alphabetic]";
 const T12 = `text-[12px] uppercase tracking-[-0.24px] ${TRIM}`;
 const T11 = `text-[11px] uppercase tracking-[-0.22px] ${TRIM}`;
-const NUM = "font-mono tabular-nums";
+/** Figma sets values in Satoshi with proportional digits, like the labels. */
+const NUM = "font-sans";
 /** Figma "Ease out" preset, as used by every transition in this panel. */
 const FIGMA_EASE_OUT = "cubic-bezier(0,0,0.58,1)";
 /** Figma strokes sit inside the box and take no layout space (inset shadows, not borders). */
@@ -60,6 +65,9 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
     sizeUsd,
     setSizeUsd,
     usdwDisplay,
+    usdwBal,
+    shieldedBal,
+    shieldedDisplay,
     markUsd,
     onOpen,
     busy,
@@ -68,6 +76,21 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
 
   const live = useLiveMark(market.extendedMarket);
   const px = live ?? markUsd;
+
+  // The button animates to success only when the order went through: the desk
+  // reports that as a new "ok" status, which React commits just after onOpen.
+  const statusRef = useRef(status);
+  statusRef.current = status;
+  const placeOrder = async () => {
+    const before = statusRef.current;
+    await onOpen();
+    await new Promise<void>((done) => {
+      requestAnimationFrame(() => done());
+      setTimeout(done, 120);
+    });
+    const after = statusRef.current;
+    return after !== before && after.kind === "ok";
+  };
   const marginUsd = Number(sizeUsd) || 0;
   const notional = marginUsd * leverage;
   const liqApprox =
@@ -98,10 +121,64 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
   const [tpGain, setTpGain] = useState("");
   const [slPrice, setSlPrice] = useState("");
   const [slLoss, setSlLoss] = useState("");
-  const soon = orderType !== "market" || tpsl || reduceOnly;
+  /** Gain / Loss entered as a percentage or as a USD amount. */
+  const [tpUnit, setTpUnit] = useState<TpslUnit>("%");
+  const [slUnit, setSlUnit] = useState<TpslUnit>("%");
+  /** Which balance the Available row shows. */
+  const [balance, setBalance] = useState<BalanceView>("Available");
+  const [triggerBy, setTriggerBy] = useState<TriggerBy>("Mark price");
+  /** Limit / trigger price as a USD price or as a % offset from the mark. */
+  const [priceUnit, setPriceUnit] = useState<"USD" | "%">("USD");
+  /** The base amount as typed, while that side of the size box is being edited. */
+  const [sizeBase, setSizeBase] = useState<string | null>(null);
+  const [marginMode, setMarginMode] = useState<"Isolated" | "Cross">("Isolated");
+  // Only isolated margin is supported, so Cross shows its layout like Limit does.
+  const soon = orderType !== "market" || tpsl || reduceOnly || marginMode === "Cross";
   const pxText = px
     ? px.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
     : "0";
+
+  const balanceText = !address
+    ? "—"
+    : balance === "Shielded"
+      ? `${shieldedDisplay} USDW`
+      : balance === "Total"
+        ? `${formatUsdw((usdwBal ?? 0n) + shieldedBal)} USDW`
+        : `${usdwDisplay} USDW`;
+
+  // Price fields: USD <-> % from the mark, converting what was typed.
+  const swapPriceUnit = () => {
+    const next = priceUnit === "USD" ? "%" : "USD";
+    const convert = (text: string) => {
+      const n = Number(text);
+      if (!text || !Number.isFinite(n) || !px) return "";
+      return next === "%"
+        ? ((n / px - 1) * 100).toFixed(2)
+        : (px * (1 + n / 100)).toFixed(1);
+    };
+    setLimitPx(convert(limitPx));
+    setTriggerPx(convert(triggerPx));
+    setPriceUnit(next);
+  };
+  const pricePlaceholder = priceUnit === "USD" ? pxText : "0.00";
+
+  // Size: USDW margin <-> base amount (margin x leverage / price). Both sides
+  // of the size box are editable; the other follows.
+  const baseDigits = market.label.startsWith("BTC") ? 5 : 4;
+  const derivedBase =
+    px && marginUsd > 0 ? ((marginUsd * leverage) / px).toFixed(baseDigits) : "";
+  const onSizeBase = (text: string) => {
+    setSizeBase(text);
+    const n = Number(text);
+    if (!px || !Number.isFinite(n)) return;
+    setSizeUsd(n > 0 ? ((n * px) / leverage).toFixed(2) : "");
+  };
+  // Presets: a share of the balance the Available row counts (wallet USDW).
+  const availableUsd = usdwBal ? Number(usdwBal) / 1e6 : 0;
+  const setSizeShare = (share: number) => {
+    setSizeBase(null);
+    setSizeUsd(availableUsd > 0 ? (Math.floor(availableUsd * share * 100) / 100).toFixed(2) : "");
+  };
 
   // Smart Animate between variants: moved blocks slide, new ones fade in.
   const flipRoot = useRef<HTMLDivElement>(null);
@@ -119,6 +196,7 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
 
   return (
     <div
+      data-lens-scope=""
       className={`relative flex h-full min-h-0 flex-col bg-black/[0.82] py-2.5 backdrop-blur-[40.95px] ${STROKE_7}`}
     >
       {/* Order type tabs stay fixed above the scrolling form. z-[1] keeps
@@ -161,17 +239,23 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
 
       <div
         ref={flipRoot}
-        // Side padding sits inside the scroller: a vertical scroller also clips
-        // sideways, and the slider knob overhangs the content edge at max.
-        className="no-scrollbar relative flex min-h-0 flex-1 flex-col gap-[23px] overflow-y-auto px-[10px] pt-4 pb-[27px]"
+        // The form itself doesn't scroll: when the window is short only the
+        // summary list under Place order scrolls. Side padding sits inside the
+        // clip because the slider knob overhangs the content edge at max.
+        className="relative flex min-h-0 flex-1 flex-col gap-[23px] overflow-hidden px-[10px] pt-4 pb-[27px]"
       >
-        <div className="flex flex-col gap-9">
+        <div className="flex min-h-0 flex-col gap-9">
           <SideSwitch isLong={isLong} onChange={setIsLong} />
 
           <div className="flex flex-col gap-8">
             <div className="flex flex-col gap-6">
               <div className="flex flex-col gap-2">
-                <Row k="Available" v={address ? `${usdwDisplay} USDW` : "—"} num caret />
+                <Row
+                  k={balance}
+                  v={balanceText}
+                  num
+                  menu={{ label: "Balance", options: BALANCE_VIEWS, value: balance, onChange: setBalance, pickKey: true }}
+                />
                 <Row
                   k="Current position"
                   v={held ? `${netBase.toLocaleString(undefined, { maximumFractionDigits: 4 })} ${base}` : "—"}
@@ -179,7 +263,11 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
                 />
                 {orderType === "trigger" ? (
                   <div data-flip="trigger-by">
-                    <Row k="Trigger by" v="Mark price" caret />
+                    <Row
+                      k="Trigger by"
+                      v={triggerBy}
+                      menu={{ label: "Trigger by", options: TRIGGER_BY, value: triggerBy, onChange: setTriggerBy }}
+                    />
                   </div>
                 ) : null}
               </div>
@@ -190,9 +278,10 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
                   label="Limit price"
                   value={limitPx}
                   onChange={setLimitPx}
-                  placeholder={pxText}
-                  unit="USD"
+                  placeholder={pricePlaceholder}
+                  unit={priceUnit}
                   icon="arrows"
+                  onSwap={swapPriceUnit}
                 />
               ) : null}
               {orderType === "trigger" ? (
@@ -202,30 +291,37 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
                   label="Trigger price"
                   value={triggerPx}
                   onChange={setTriggerPx}
-                  placeholder={pxText}
-                  unit="USD"
+                  placeholder={pricePlaceholder}
+                  unit={priceUnit}
                   icon="arrows"
+                  onSwap={swapPriceUnit}
                 />
               ) : null}
-              <Field
-                flip="size"
-                label="Size"
-                value={sizeUsd}
-                onChange={setSizeUsd}
-                placeholder="0"
-                unit="USDW"
-                icon="arrows"
-                ariaLabel="Size in USDW"
+              <SizeBox
+                title={isLong ? "Buy amount" : "Sell amount"}
+                base={base}
+                baseIcon={market.icon}
+                usd={sizeUsd}
+                onUsd={(text) => {
+                  setSizeBase(null);
+                  setSizeUsd(text);
+                }}
+                baseValue={sizeBase ?? derivedBase}
+                onBase={onSizeBase}
+                onBaseBlur={() => setSizeBase(null)}
+                available={availableUsd}
+                onShare={setSizeShare}
               />
-            </div>
-
-            <div data-flip="slider">
-              <LeverageSlider
-                value={leverage}
-                min={1}
-                max={market.maxLeverage}
-                onChange={setLeverage}
-              />
+              {/* Figma (919:198141): 24px between the rows, the amount box and
+                  the leverage slider. */}
+              <div data-flip="slider">
+                <LeverageSlider
+                  value={leverage}
+                  min={1}
+                  max={market.maxLeverage}
+                  onChange={setLeverage}
+                />
+              </div>
             </div>
 
             <div className="flex flex-col gap-6">
@@ -238,23 +334,42 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
                     TP/SL
                   </CheckButton>
                 </div>
-                <span className="flex items-center gap-1">
-                  <span className={`${T11} text-white`}>Isolated</span>
-                  <Icon name="arrows" size={16} />
-                </span>
+                <button
+                  type="button"
+                  onClick={() => setMarginMode((m) => (m === "Isolated" ? "Cross" : "Isolated"))}
+                  aria-label={`Margin mode: ${marginMode}. Switch to ${marginMode === "Isolated" ? "cross" : "isolated"}`}
+                  className={SWAP_BUTTON}
+                >
+                  <span className={`${T11} text-white`}>{marginMode}</span>
+                  <SwapIcon flipped={marginMode === "Cross"} />
+                </button>
               </div>
               {tpsl ? (
                 <div data-flip="tp-fields" className="flex flex-col gap-2.5">
                   <div className="grid grid-cols-2 gap-2.5">
                     <Field label="TP price" value={tpPrice} onChange={setTpPrice} />
-                    <Field label="Gain" value={tpGain} onChange={setTpGain} unit="%" icon="caret" />
+                    <Field
+                      label="Gain"
+                      value={tpGain}
+                      onChange={setTpGain}
+                      unit={tpUnit}
+                      units={TPSL_UNITS}
+                      onUnit={setTpUnit}
+                    />
                   </div>
                   <div aria-hidden className="relative h-0">
                     <span className="absolute inset-x-0 top-[-0.5px] h-px bg-white/10" />
                   </div>
                   <div className="grid grid-cols-2 gap-2.5">
                     <Field label="SL price" value={slPrice} onChange={setSlPrice} />
-                    <Field label="Loss" value={slLoss} onChange={setSlLoss} unit="%" icon="caret" />
+                    <Field
+                      label="Loss"
+                      value={slLoss}
+                      onChange={setSlLoss}
+                      unit={slUnit}
+                      units={TPSL_UNITS}
+                      onUnit={setSlUnit}
+                    />
                   </div>
                 </div>
               ) : null}
@@ -267,13 +382,13 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
                 needsNetworkSwitch={needsNetworkSwitch}
                 busy={busy}
                 soon={soon}
-                onOpen={onOpen}
+                onOpen={placeOrder}
                 onSwitchNetwork={ensureNetwork}
               />
             </div>
           </div>
 
-          <div data-flip="summary" className="flex flex-col gap-2">
+          <div data-flip="summary" className="no-scrollbar flex min-h-0 flex-col gap-2 overflow-y-auto">
             <Row
               k="Est. liquidation"
               v={liqApprox ? `$${liqApprox.toLocaleString(undefined, { maximumFractionDigits: 2 })}` : "N/A"}
@@ -364,6 +479,9 @@ function Field({
   icon,
   flip,
   ariaLabel,
+  units,
+  onUnit,
+  onSwap,
 }: {
   label: string;
   value: string;
@@ -373,6 +491,11 @@ function Field({
   icon?: "arrows" | "caret";
   flip?: string;
   ariaLabel?: string;
+  /** With onUnit, the unit becomes a dropdown over these choices. */
+  units?: readonly TpslUnit[];
+  onUnit?: (unit: TpslUnit) => void;
+  /** With an arrows icon, makes the unit a button that swaps it. */
+  onSwap?: () => void;
 }) {
   return (
     <label
@@ -389,7 +512,23 @@ function Field({
           placeholder={placeholder}
           aria-label={ariaLabel ?? label}
         />
-        {unit ? (
+        {unit && units && onUnit ? (
+          <UnitPicker label={label} value={unit as TpslUnit} options={units} onChange={onUnit} />
+        ) : unit && onSwap ? (
+          <button
+            type="button"
+            onClick={(e) => {
+              // Inside the field's label: swap without focusing the input.
+              e.preventDefault();
+              onSwap();
+            }}
+            aria-label={`${label} in ${unit}. Swap unit`}
+            className={SWAP_BUTTON}
+          >
+            <span className={`${T12} text-white`}>{unit}</span>
+            <SwapIcon flipped={false} spinKey={unit} />
+          </button>
+        ) : unit ? (
           <span className="flex shrink-0 items-center gap-1">
             <span className={`${T12} text-white`}>{unit}</span>
             {icon ? <Icon name={icon} size={16} /> : null}
@@ -397,6 +536,458 @@ function Field({
         ) : null}
       </span>
     </label>
+  );
+}
+
+const SIZE_SHARES = [0.25, 0.5, 0.75, 1] as const;
+const amountText = "text-[16px] uppercase tracking-[-0.32px] [text-box:trim-both_cap_alphabetic]";
+const decimal = (text: string) => text.replace(/[^\d.]/g, "").replace(/(\..*)\./g, "$1");
+
+/**
+ * Figma size box (919:86546): Buy / Sell amount over the margin in USDW on the
+ * left and what it buys in the coin on the right, both editable, then the
+ * 25 / 50 / 75 / 100% presets (of the available balance) and the pencil,
+ * which opens a small label under it to type any share of the balance.
+ * White 5% fill and 5% strokes.
+ */
+function SizeBox({
+  title,
+  base,
+  baseIcon,
+  usd,
+  onUsd,
+  baseValue,
+  onBase,
+  onBaseBlur,
+  available,
+  onShare,
+}: {
+  title: string;
+  base: string;
+  baseIcon: string;
+  usd: string;
+  onUsd: (v: string) => void;
+  baseValue: string;
+  onBase: (v: string) => void;
+  onBaseBlur: () => void;
+  available: number;
+  onShare: (share: number) => void;
+}) {
+  const usdRef = useRef<HTMLInputElement>(null);
+  const usdNum = Number(usd) || 0;
+  const share = available > 0 ? usdNum / available : 0;
+  const [pctOpen, setPctOpen] = useState(false);
+  const pctRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!pctOpen) return;
+    const away = (event: PointerEvent) => {
+      if (!pctRef.current?.contains(event.target as Node)) setPctOpen(false);
+    };
+    const key = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setPctOpen(false);
+    };
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("keydown", key);
+    return () => {
+      document.removeEventListener("pointerdown", away);
+      document.removeEventListener("keydown", key);
+    };
+  }, [pctOpen]);
+  return (
+    <div
+      data-flip="size"
+      className="relative flex shrink-0 flex-col bg-white/5 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.05)] focus-within:shadow-[inset_0_0_0_1px_rgba(255,255,255,0.1)]"
+    >
+      <div className="flex flex-col gap-2.5 p-2.5 shadow-[inset_0_-1px_0_rgba(255,255,255,0.05)]">
+        <div className={`flex items-start justify-between ${T11} text-white/50`}>
+          <span className={TRIM}>{title}</span>
+          <span className={TRIM}>{base}</span>
+        </div>
+        <div className="flex h-4 items-center justify-between gap-3">
+          <label className="flex min-w-0 cursor-text items-center gap-1.5">
+            <input
+              ref={usdRef}
+              className={`${NUM} ${amountText} h-4 min-w-[1ch] max-w-[150px] bg-transparent text-white outline-none [field-sizing:content] placeholder:text-white/50`}
+              value={usd}
+              onChange={(e) => onUsd(decimal(e.target.value))}
+              inputMode="decimal"
+              placeholder="0.00"
+              aria-label="Size in USDW"
+            />
+            <span className={`${amountText} shrink-0 text-white`}>USDW</span>
+          </label>
+          <label className="flex min-w-0 cursor-text items-center gap-[5px]">
+            <input
+              className={`${NUM} ${amountText} h-4 min-w-[1ch] max-w-[120px] bg-transparent text-right text-white outline-none [field-sizing:content] placeholder:text-white/50`}
+              value={baseValue}
+              onChange={(e) => onBase(decimal(e.target.value))}
+              onBlur={onBaseBlur}
+              inputMode="decimal"
+              placeholder="0.00"
+              aria-label={`Size in ${base}`}
+            />
+            <img src={baseIcon} alt="" aria-hidden width={16} height={16} className="shrink-0 rounded-full" />
+          </label>
+        </div>
+      </div>
+      <div ref={pctRef} className="flex items-center">
+        {SIZE_SHARES.map((s) => {
+          const on = available > 0 && Math.abs(share - s) < 0.001;
+          return (
+            <Fragment key={s}>
+              <button
+                type="button"
+                onClick={() => onShare(s)}
+                disabled={available <= 0}
+                aria-pressed={on}
+                className={`group flex h-7 min-w-0 flex-1 items-center justify-center px-3 transition-colors duration-150 ease-out hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent ${
+                  on ? "bg-white/10 hover:bg-white/10" : ""
+                }`}
+              >
+                {/* 50% like the other labels, 80% on hover, full while pressed;
+                    the chosen share stays full white. */}
+                <span
+                  className={`${T12} text-white transition-opacity duration-150 ease-out ${
+                    on ? "" : "opacity-50 group-hover:opacity-80 group-active:opacity-100 group-disabled:opacity-50"
+                  }`}
+                >
+                  {s * 100}%
+                </span>
+              </button>
+              <span aria-hidden className="h-5 w-px shrink-0 bg-white/5" />
+            </Fragment>
+          );
+        })}
+        <div className="relative shrink-0">
+          <button
+            type="button"
+            onClick={() => setPctOpen((v) => !v)}
+            disabled={available <= 0}
+            aria-label="Type a share of the balance"
+            aria-haspopup="dialog"
+            aria-expanded={pctOpen}
+            className={`group flex h-7 w-10 shrink-0 items-center justify-center transition-colors duration-150 ease-out hover:bg-white/5 disabled:cursor-not-allowed disabled:hover:bg-transparent ${
+              pctOpen ? "bg-white/10 hover:bg-white/10" : ""
+            }`}
+          >
+            <img
+              src="/icons/pencil-line-16.svg"
+              alt=""
+              aria-hidden
+              width={16}
+              height={16}
+              className={`transition-opacity duration-150 ease-out ${
+                pctOpen ? "" : "opacity-50 group-hover:opacity-80 group-active:opacity-100 group-disabled:opacity-25"
+              }`}
+            />
+          </button>
+          <SharePicker
+            width={pctRef.current?.querySelector("button")?.offsetWidth}
+            open={pctOpen}
+            share={share}
+            onShare={onShare}
+            onDone={() => setPctOpen(false)}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The pencil's label: the leverage knob's value label (lavender 40%, glow)
+ * at the size of a share button (28px tall, as wide as 25% / 50% / 75%, 12px
+ * text), centred under the pencil, with the share of the balance typed
+ * straight into it. Typing sets the amount at once; Enter or
+ * Escape closes it.
+ */
+function SharePicker({
+  width,
+  open,
+  share,
+  onShare,
+  onDone,
+}: {
+  /** A share button's width, so the label matches it. */
+  width?: number;
+  open: boolean;
+  share: number;
+  onShare: (share: number) => void;
+  onDone: () => void;
+}) {
+  const pct = Math.min(100, Math.max(0, Math.round(share * 1000) / 10));
+  const [text, setText] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    setText(pct ? String(pct) : "");
+    const t = window.setTimeout(() => {
+      inputRef.current?.focus();
+      inputRef.current?.select();
+    }, 0);
+    return () => window.clearTimeout(t);
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  const type = (raw: string) => {
+    const clean = decimal(raw);
+    setText(clean);
+    const n = Number(clean);
+    if (clean !== "" && Number.isFinite(n)) onShare(Math.min(100, Math.max(0, n)) / 100);
+  };
+  return (
+    <div
+      className={`absolute top-[calc(100%+4px)] left-1/2 z-30 flex w-0 justify-center transition-[opacity,translate] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+        open ? "translate-y-0 opacity-100" : "pointer-events-none -translate-y-1 opacity-0"
+      }`}
+    >
+      <label
+        className="relative flex h-7 shrink-0 cursor-text items-center justify-center px-3"
+        style={{ width: width ?? 69 }}
+      >
+        <span
+          aria-hidden
+          className="absolute inset-0 bg-[rgba(227,144,255,0.4)] shadow-[0_0_27.6px_rgba(238,99,252,0.3)] backdrop-blur-[1.5px]"
+        />
+        <input
+          ref={inputRef}
+          tabIndex={open ? 0 : -1}
+          value={text}
+          onChange={(e) => type(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") onDone();
+          }}
+          inputMode="decimal"
+          placeholder="0"
+          aria-label="Share of the balance, in percent"
+          className={`${NUM} ${T12} relative min-w-[1ch] max-w-full bg-transparent text-right text-white outline-none [field-sizing:content] placeholder:text-white/50`}
+        />
+        <span className={`${T12} relative text-white`}>%</span>
+      </label>
+    </div>
+  );
+}
+
+type BalanceView = "Available" | "Shielded" | "Total";
+const BALANCE_VIEWS: readonly BalanceView[] = ["Available", "Shielded", "Total"];
+type TriggerBy = "Mark price" | "Last price" | "Oracle price";
+const TRIGGER_BY: readonly TriggerBy[] = ["Mark price", "Last price", "Oracle price"];
+
+/** A unit / mode with the swap arrows: 80% on hover, the arrows turn on each swap. */
+const SWAP_BUTTON =
+  "flex shrink-0 items-center gap-1 outline-none transition-opacity duration-200 hover:opacity-80 focus-visible:outline focus-visible:outline-1 focus-visible:outline-white/35";
+
+/** Swap arrows (16px) that make a half turn whenever spinKey or flipped changes. */
+function SwapIcon({ flipped, spinKey }: { flipped: boolean; spinKey?: string }) {
+  const [turns, setTurns] = useState(0);
+  const last = useRef(spinKey);
+  useEffect(() => {
+    if (spinKey === undefined || last.current === spinKey) return;
+    last.current = spinKey;
+    setTurns((t) => t + 1);
+  }, [spinKey]);
+  const half = (flipped ? 1 : 0) + turns;
+  return (
+    <img
+      src="/icons/arrows-left-right-16.svg"
+      alt=""
+      aria-hidden
+      width={16}
+      height={16}
+      className="shrink-0 transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+      style={{ transform: `rotate(${half * 180}deg)` }}
+    />
+  );
+}
+
+/**
+ * Row label as a dropdown (Available, Trigger by): the label and its 20px
+ * caret at 50% (80% on hover or open) open the same glass menu as the TP/SL
+ * unit picker, left-aligned under the label.
+ */
+function RowMenu<T extends string>({
+  text,
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  text: string;
+  label: string;
+  options: readonly T[];
+  value: T;
+  onChange: (value: T) => void;
+  pickKey?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => {
+      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  return (
+    <div ref={rootRef} className={`relative ${open ? "z-30" : "z-20"}`}>
+      <button
+        type="button"
+        aria-label={`${label}: ${value}`}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className={`flex items-center gap-1.5 outline-none transition-opacity duration-200 hover:opacity-80 focus-visible:outline focus-visible:outline-1 focus-visible:outline-white/35 ${
+          open ? "opacity-80" : "opacity-50"
+        }`}
+      >
+        <span className={`${T12} text-white`}>{text}</span>
+        <img
+          src="/icons/caret-down-20.svg"
+          alt=""
+          aria-hidden
+          width={20}
+          height={20}
+          className={`shrink-0 transition-transform duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+            open ? "rotate-180" : ""
+          }`}
+        />
+      </button>
+      <ul
+        role="listbox"
+        aria-label={label}
+        className={`absolute top-[calc(100%+8px)] -left-1 flex min-w-[132px] flex-col bg-black/[0.82] p-1 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.07)] backdrop-blur-[20px] transition-[opacity,translate] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+          open ? "translate-y-0 opacity-100" : "pointer-events-none -translate-y-1 opacity-0"
+        }`}
+      >
+        {options.map((option) => {
+          const selected = option === value;
+          return (
+            <li key={option} role="option" aria-selected={selected}>
+              <button
+                type="button"
+                tabIndex={open ? 0 : -1}
+                onClick={() => {
+                  onChange(option);
+                  setOpen(false);
+                }}
+                className={`flex h-7 w-full items-center whitespace-nowrap px-2.5 transition-[opacity,background-color] duration-150 hover:bg-white/5 ${
+                  selected ? "bg-white/10 opacity-100" : "opacity-50 hover:opacity-80"
+                }`}
+              >
+                <span className={`${T12} text-white`}>{option}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+type TpslUnit = "%" | "USD";
+const TPSL_UNITS: readonly TpslUnit[] = ["%", "USD"];
+
+/**
+ * Unit dropdown inside a TP/SL field: the unit and its 16px caret open a small
+ * glass menu (the order book selector's: black 82%, 1px white 7% stroke, blur)
+ * with % and USD. The chosen one is full white, the rest 50% (80% on hover).
+ * Eases in from 4px above over 150ms and the caret turns over with it; closes
+ * on a pick, a click outside or Escape.
+ */
+function UnitPicker({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: TpslUnit;
+  options: readonly TpslUnit[];
+  onChange: (unit: TpslUnit) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLSpanElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => {
+      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  return (
+    <span ref={rootRef} className={`relative flex shrink-0 ${open ? "z-30" : "z-20"}`}>
+      <button
+        type="button"
+        aria-label={`${label} unit: ${value === "%" ? "percent" : "USD"}`}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={(e) => {
+          // Inside the field's label: don't let the click focus the input.
+          e.preventDefault();
+          setOpen((v) => !v);
+        }}
+        className="flex items-center gap-1 outline-none transition-opacity duration-200 hover:opacity-80 focus-visible:outline focus-visible:outline-1 focus-visible:outline-white/35"
+      >
+        <span className={`${T12} text-white`}>{value}</span>
+        <img
+          src="/icons/caret-down-16.svg"
+          alt=""
+          aria-hidden
+          width={16}
+          height={16}
+          className={`shrink-0 transition-transform duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+            open ? "rotate-180" : ""
+          }`}
+        />
+      </button>
+      <ul
+        role="listbox"
+        aria-label={`${label} unit`}
+        className={`absolute top-[calc(100%+10px)] -right-2.5 flex min-w-[72px] flex-col bg-black/[0.82] p-1 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.07)] backdrop-blur-[20px] transition-[opacity,translate] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+          open ? "translate-y-0 opacity-100" : "pointer-events-none -translate-y-1 opacity-0"
+        }`}
+      >
+        {options.map((option) => {
+          const selected = option === value;
+          return (
+            <li key={option} role="option" aria-selected={selected}>
+              <button
+                type="button"
+                tabIndex={open ? 0 : -1}
+                onClick={(e) => {
+                  e.preventDefault();
+                  onChange(option);
+                  setOpen(false);
+                }}
+                className={`flex h-7 w-full items-center justify-end whitespace-nowrap px-2.5 transition-[opacity,background-color] duration-150 hover:bg-white/5 ${
+                  selected ? "bg-white/10 opacity-100" : "opacity-50 hover:opacity-80"
+                }`}
+              >
+                <span className={`${T12} text-white`}>{option}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </span>
   );
 }
 
@@ -486,7 +1077,7 @@ function PlaceOrderButton({
   needsNetworkSwitch: boolean;
   busy: boolean;
   soon: boolean;
-  onOpen: () => void | Promise<void>;
+  onOpen: () => Promise<boolean>;
   onSwitchNetwork: () => Promise<boolean>;
 }) {
   const status = usePrivyStatus();
@@ -526,7 +1117,7 @@ function AuthedPlaceOrder({
   needsNetworkSwitch: boolean;
   busy: boolean;
   soon: boolean;
-  onOpen: () => void | Promise<void>;
+  onOpen: () => Promise<boolean>;
   onSwitchNetwork: () => Promise<boolean>;
 }) {
   const { authenticated } = usePrivy();
@@ -538,9 +1129,9 @@ function AuthedPlaceOrder({
   const onClick = async () => {
     if (needsNetworkSwitch) {
       const ok = await onSwitchNetwork();
-      if (!ok) return;
+      if (!ok) return false;
     }
-    await onOpen();
+    return onOpen();
   };
 
   return (
@@ -555,20 +1146,20 @@ function AuthedPlaceOrder({
   );
 }
 
-/** Figma "Primary button" stroke: 1px inside, white 40% → 100% top to bottom, at 27%. */
-const PRIMARY_STROKE: CSSProperties = {
-  border: "1px solid transparent",
-  background: "linear-gradient(rgba(255,255,255,0.108), rgba(255,255,255,0.27)) border-box",
-  WebkitMask: "linear-gradient(#000 0 0) padding-box, linear-gradient(#000 0 0)",
-  WebkitMaskComposite: "xor",
-  mask: "linear-gradient(#000 0 0) padding-box, linear-gradient(#000 0 0)",
-  maskComposite: "exclude",
-};
+/**
+ * Whether Place order plays its light sequence (LensOrderButton: the green
+ * glow on hover and hold, the split while it checks, the pull, label split
+ * and ripple on success). Off for now. The sequence is kept whole, with its
+ * shader (lib/order-light-gl) and panel picture (lib/page-snapshot); setting
+ * this back to true is all it takes to bring it back.
+ */
+const ORDER_BUTTON_MOTION = false;
 
 /**
  * Figma "Primary button" (Size=Default, Color=White): 28px tall, 24px side
- * padding, background blur 5.4. Hover fades the fill to 80% and press to 60%,
- * each with a 200ms Smart Animate (ease out); only the fill's opacity animates.
+ * padding, background blur 5.4. Plain, hover fades the fill to 80% and press
+ * to 60%, each with a 200ms Smart Animate (ease out); with
+ * ORDER_BUTTON_MOTION it plays the light sequence instead.
  */
 function OrderButton({
   canTrade,
@@ -581,15 +1172,29 @@ function OrderButton({
   canTrade: boolean;
   busy: boolean;
   soon?: boolean;
-  onClick: () => void | Promise<void>;
+  onClick: () => Promise<boolean>;
   label: string;
   softDisable?: boolean;
 }) {
+  const off = !canTrade || busy || soon;
+  const text = busy ? "Shielding & proving…" : soon ? "Coming soon" : label;
+  if (ORDER_BUTTON_MOTION) {
+    return (
+      <LensOrderButton
+        label={text}
+        disabled={off}
+        dim={off}
+        ariaBusy={softDisable || busy}
+        onRun={onClick}
+        onRunningChange={setOrderMotion}
+      />
+    );
+  }
   return (
     <button
       type="button"
       className="group relative flex h-7 w-full items-center justify-center px-6 backdrop-blur-[5.4px] disabled:cursor-not-allowed disabled:opacity-45"
-      disabled={!canTrade || busy || soon}
+      disabled={off}
       aria-busy={softDisable || busy}
       onClick={() => void onClick()}
     >
@@ -597,34 +1202,40 @@ function OrderButton({
         aria-hidden
         className="pointer-events-none absolute inset-0 bg-white transition-opacity duration-200 ease-[cubic-bezier(0,0,0.58,1)] motion-reduce:transition-none group-enabled:group-hover:opacity-80 group-enabled:group-active:opacity-60"
       />
-      <span aria-hidden className="pointer-events-none absolute inset-0" style={PRIMARY_STROKE} />
       <span
         className={`relative font-display text-[11px] font-semibold uppercase tracking-[0.88px] text-black ${TRIM}`}
       >
-        {busy ? "Shielding & proving…" : soon ? "Coming soon" : label}
+        {text}
       </span>
     </button>
   );
 }
 
 /** Figma info row: 20px tall; the label (and its caret) sit at 50% opacity. */
-function Row({
+function Row<T extends string>({
   k,
   v,
   num = false,
   caret = false,
+  menu,
 }: {
   k: string;
   v: string;
   num?: boolean;
   caret?: boolean;
+  /** Makes the label and caret a dropdown. pickKey: the choice becomes the label. */
+  menu?: { label: string; options: readonly T[]; value: T; onChange: (value: T) => void; pickKey?: boolean };
 }) {
   return (
     <div className="flex h-5 items-center justify-between gap-3">
+      {menu ? (
+        <RowMenu text={k} {...menu} />
+      ) : (
       <span className="flex items-center gap-1.5 opacity-50">
         <span className={`${T12} text-white`}>{k}</span>
         {caret ? <Icon name="caret" size={20} /> : null}
       </span>
+      )}
       <span className={`${T12} text-white ${num ? NUM : ""}`}>{v}</span>
     </div>
   );

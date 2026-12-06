@@ -230,7 +230,7 @@ export function useTradeDesk() {
   const [positions, setPositions] = useState<LocalPosition[]>([]);
   const [ethDisplay, setEthDisplay] = useState("—");
   const [bottomTab, setBottomTab] = useState<
-    "positions" | "balances" | "notes" | "orders" | "history"
+    "positions" | "balances" | "notes" | "orders" | "history" | "orderHistory"
   >("positions");
 
   const onPrivyAddress = useCallback((a: `0x${string}` | undefined) => {

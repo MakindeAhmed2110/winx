@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { formatUnits, getAddress, isAddress, parseUnits } from "viem";
 import { usePublicClient, useWriteContract } from "wagmi";
 import { useLiveMark } from "../../hooks/use-live-mark";
@@ -29,8 +30,8 @@ const money = (value: number) =>
   value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /**
- * Figma "Deposit popup" (469:28817), "Withdraw popup" (469:28894) and
- * "Swap popup" (469:28691). Deposit asks the testnet faucet for USDW to the
+ * Figma "Deposit" (910:60868), "Withdraw" (910:60870) and
+ * "Swap" (910:60869). Deposit asks the testnet faucet for USDW to the
  * trading wallet; Withdraw sends USDW from the trading wallet to the
  * connected wallet or another address. Swap shows its Figma layout and a
  * live quote, but there is no swap venue yet, so its button stays disabled.
@@ -128,7 +129,7 @@ export function PortfolioCashModal({
 
   if (done) {
     return (
-      <Popup title={title} onClose={onClose}>
+      <Popup title={title} soft onClose={onClose}>
         <div className="fig-note">
           <p>{done}</p>
         </div>
@@ -150,13 +151,14 @@ export function PortfolioCashModal({
   const trading = address ? getAddress(address) : "";
 
   return (
-    <Popup title={title} busy={busy} onClose={onClose}>
+    <Popup title={title} busy={busy} soft onClose={onClose}>
       <div className="fig-body">
         <AmountBox
-          label="Amount"
+          label={mode === "deposit" ? "You deposit" : "You withdraw"}
           value={amount}
           onChange={setAmount}
           token="USDW"
+          icon={USDW_ICON}
           hint={
             mode === "deposit"
               ? `Wallet balance ${money(unshielded)} USDW`
@@ -183,7 +185,7 @@ export function PortfolioCashModal({
         <div className="fig-rows">
           {mode === "deposit" ? (
             <>
-              <PopupRow label="From">Testnet faucet</PopupRow>
+              <PopupRow label="From wallet">Testnet faucet</PopupRow>
               <PopupRow label="Deposit to">
                 {trading ? (
                   <button
@@ -197,13 +199,7 @@ export function PortfolioCashModal({
                         .catch(() => undefined);
                     }}
                   >
-                    {copied ? (
-                      "Copied"
-                    ) : (
-                      <>
-                        Trading account <span className="fig-addr">{short(trading)}</span>
-                      </>
-                    )}
+                    {copied ? "Copied" : "Trading account"}
                   </button>
                 ) : (
                   "Trading account"
@@ -242,35 +238,192 @@ export function PortfolioCashModal({
   );
 }
 
-/** Figma "Amount input": 84px box, label, value with the token, then a hint. */
+const USDW_ICON = "/assets/usdw.svg";
+
+type TokenOption = { token: string; icon: string; soon?: boolean };
+
+const COIN_OPTIONS: TokenOption[] = (Object.keys(markets) as MarketKey[]).map((key) => ({
+  token: markets[key].label.split("-")[0]!,
+  icon: markets[key].icon,
+}));
+
+/** Deposit and Withdraw move USDW only; the coins are listed but not yet open. */
+const CASH_OPTIONS: TokenOption[] = [
+  { token: "USDW", icon: USDW_ICON },
+  ...COIN_OPTIONS.map((option) => ({ ...option, soon: true })),
+];
+
+/**
+ * Figma "Token" chip: white 10%, 40px tall, the 24px logo, the symbol and a
+ * caret. It opens a token list under it. The list is portalled so the Swap
+ * box's overflow and the popup's scroll don't clip it, and sits above the
+ * popup (z 80).
+ */
+function TokenChip({
+  token,
+  icon,
+  label,
+  options,
+  onSelect,
+}: {
+  token: string;
+  icon: string;
+  label: string;
+  options: TokenOption[];
+  onSelect?: (token: string) => void;
+}) {
+  const chipRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  const [rect, setRect] = useState<{ left: number; top: number; width: number } | null>(null);
+  const menuId = useId();
+
+  useEffect(() => {
+    if (!open) return;
+    const place = () => {
+      const box = chipRef.current?.getBoundingClientRect();
+      if (box) setRect({ left: box.left, top: box.bottom + 6, width: box.width });
+    };
+    place();
+    const onPointer = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (chipRef.current?.contains(target) || menuRef.current?.contains(target)) return;
+      setOpen(false);
+    };
+    // Capture, so Escape closes the list without also closing the popup.
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.stopImmediatePropagation();
+      setOpen(false);
+      chipRef.current?.focus();
+    };
+    const onScroll = (event: Event) => {
+      if (menuRef.current?.contains(event.target as Node)) return;
+      setOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointer);
+    window.addEventListener("keydown", onKey, true);
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", onScroll, true);
+    return () => {
+      document.removeEventListener("pointerdown", onPointer);
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", onScroll, true);
+    };
+  }, [open]);
+
+  return (
+    <>
+      <button
+        ref={chipRef}
+        type="button"
+        className={`fig-token ${open ? "is-open" : ""}`}
+        aria-label={`${label}: ${token}. Change token`}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={open ? menuId : undefined}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <span className="fig-token-name">
+          <img src={icon} alt="" width={24} height={24} />
+          <span>{token}</span>
+        </span>
+        <img className="fig-token-caret" src="/icons/caret-down-16.svg" alt="" width={16} height={16} />
+      </button>
+      {open && rect
+        ? createPortal(
+            <div
+              ref={menuRef}
+              id={menuId}
+              role="listbox"
+              aria-label={`${label} token`}
+              className="fig-token-menu"
+              style={{ left: rect.left, top: rect.top, minWidth: Math.max(rect.width, 160) }}
+            >
+              {options.map((option) => {
+                const selected = option.token === token;
+                return (
+                  <button
+                    key={option.token}
+                    type="button"
+                    role="option"
+                    aria-selected={selected}
+                    disabled={option.soon}
+                    className={`fig-token-option ${selected ? "is-selected" : ""}`}
+                    onClick={() => {
+                      setOpen(false);
+                      chipRef.current?.focus();
+                      if (!selected) onSelect?.(option.token);
+                    }}
+                  >
+                    <span className="fig-token-name">
+                      <img src={option.icon} alt="" width={24} height={24} />
+                      <span>{option.token}</span>
+                    </span>
+                    {option.soon ? (
+                      <span className="fig-token-soon">Soon</span>
+                    ) : selected ? (
+                      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden>
+                        <path d="M3 8.5l3 3 7-7" stroke="#fff" strokeWidth="1.5" />
+                      </svg>
+                    ) : null}
+                  </button>
+                );
+              })}
+            </div>,
+            document.body,
+          )
+        : null}
+    </>
+  );
+}
+
+/**
+ * Figma amount box (Deposit 896:60757): 20px padding, the label and balance
+ * on top, then the token chip and the amount 16px below.
+ */
 function AmountBox({
   label,
   value,
   onChange,
   token,
+  icon,
+  options = CASH_OPTIONS,
   onToken,
   hint,
   onHint,
+  className = "",
+  children,
 }: {
   label: string;
   value: string;
-  /** Without it the value is read-only (Swap's Buy side). */
+  /** Without it the value is read-only (Swap's receive side). */
   onChange?: (value: string) => void;
   token: string;
-  onToken?: () => void;
+  icon: string;
+  options?: TokenOption[];
+  onToken?: (token: string) => void;
   hint: string;
   onHint?: () => void;
+  className?: string;
+  children?: ReactNode;
 }) {
-  const chip = (
-    <>
-      <span>{token}</span>
-      <img src="/icons/caret-down-16.svg" alt="" width={16} height={16} />
-    </>
-  );
   return (
-    <div className="fig-amount">
-      <span className="fig-amount-label">{label}</span>
+    <div className={`fig-amount ${className}`}>
+      {children}
+      <div className="fig-amount-head">
+        <span className="fig-amount-label">{label}</span>
+        {onHint ? (
+          <button type="button" className="fig-amount-hint" onClick={onHint}>
+            {hint}
+          </button>
+        ) : (
+          <span className="fig-amount-hint">{hint}</span>
+        )}
+      </div>
       <div className="fig-amount-row">
+        <TokenChip token={token} icon={icon} label={label} options={options} onSelect={onToken} />
         <input
           value={value}
           readOnly={!onChange}
@@ -279,59 +432,184 @@ function AmountBox({
           aria-label={label}
           onChange={(event) => onChange?.(event.target.value.replace(/[^\d.]/g, ""))}
         />
-        {onToken ? (
-          <button type="button" className="fig-token" aria-label={`Change ${label.toLowerCase()} token`} onClick={onToken}>
-            {chip}
-          </button>
-        ) : (
-          <span className="fig-token">{chip}</span>
-        )}
       </div>
-      {onHint ? (
-        <button type="button" className="fig-amount-hint" onClick={onHint}>
-          {hint}
-        </button>
-      ) : (
-        <span className="fig-amount-hint">{hint}</span>
-      )}
     </div>
   );
 }
 
-/** Figma "Swap popup": Sell USDW, Buy a listed market's coin at the live mark. */
+/** How long the swap button's flip animation runs (ms). */
+const SWAP_MS = 480;
+
+/**
+ * Figma "Swap" (894:62136): You pay and You receive in one box, split by two
+ * dividers around the round flip button, with a lavender glow under it.
+ * There is no swap venue yet, so the button stays disabled.
+ */
 function SwapBody({ unshielded }: { unshielded: number }) {
   const [amount, setAmount] = useState("1000");
-  const [buy, setBuy] = useState<MarketKey>("btc");
-  const market = markets[buy];
-  const px = useLiveMark(market.extendedMarket);
-  const base = market.label.split("-")[0];
-  const sell = Number(amount) || 0;
-  const qty = px ? sell / px : 0;
+  type Pair = { pay: string; get: string };
+  const [pair, setPair] = useState<Pair>({ pay: "USDW", get: "BTC" });
+  /** Toggles on each animated swap of the two sides (the flip button, or
+   * picking the token the other box already has). */
+  const [flipped, setFlipped] = useState(false);
+  const [shownPair, setShownPair] = useState<Pair>(pair);
+  const btcPx = useLiveMark(markets.btc.extendedMarket);
+  const ethPx = useLiveMark(markets.eth.extendedMarket);
+  const marks: Record<MarketKey, number | null> = { btc: btcPx, eth: ethPx };
+  const pay = Number(amount) || 0;
   const keys = Object.keys(markets) as MarketKey[];
+  const keyOf = (token: string) => keys.find((key) => markets[key].label.startsWith(`${token}-`));
+  const priceOf = (token: string) => {
+    const key = keyOf(token);
+    return key ? marks[key] : 1;
+  };
+  const options: TokenOption[] = [{ token: "USDW", icon: USDW_ICON }, ...COIN_OPTIONS];
+  const iconOf = (token: string) => options.find((o) => o.token === token)?.icon ?? USDW_ICON;
+
+  const swapSides = () => {
+    // What the boxes show until they cross halfway through the slide.
+    setShownPair(pair);
+    setPair((p) => ({ pay: p.get, get: p.pay }));
+    setFlipped((f) => !f);
+  };
+  // Picking the token the other box already has trades the two sides, with
+  // the swap animation. Any other token just replaces this side, in place.
+  const pick = (side: keyof Pair) => (token: string) => {
+    const other = side === "pay" ? pair.get : pair.pay;
+    if (token === other) swapSides();
+    else setPair((p) => ({ ...p, [side]: token }));
+  };
+  const paySide = { token: pair.pay, icon: iconOf(pair.pay), options, onToken: pick("pay") };
+  const getSide = { token: pair.get, icon: iconOf(pair.get), options, onToken: pick("get") };
+
+  // The words and numbers in each box (label, balance, amount) and the
+  // You receive approx. row switch halfway through the swap, when the boxes
+  // cross; until then each box keeps the text it had where it started.
+  const [shownFlipped, setShownFlipped] = useState(flipped);
+  useEffect(() => {
+    if (shownFlipped === flipped) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const timer = window.setTimeout(() => setShownFlipped(flipped), reduce ? 0 : SWAP_MS / 2);
+    return () => window.clearTimeout(timer);
+  }, [flipped, shownFlipped]);
+  const midSwap = shownFlipped !== flipped;
+  const hintFor = (token: string) =>
+    token === "USDW" ? `Balance ${money(unshielded)} USDW` : `Balance 0.0000 ${token}`;
+  const textFor = (side: "pay" | "receive", p: Pair) => {
+    const payPx = priceOf(p.pay);
+    const getPx = priceOf(p.get);
+    const got = payPx && getPx ? (pay * payPx) / getPx : 0;
+    return side === "pay"
+      ? { label: "You pay", value: amount, hint: hintFor(p.pay) }
+      : {
+          label: "You receive",
+          value: got ? (p.get === "USDW" ? money(got) : got.toFixed(6)) : "0",
+          hint: hintFor(p.get),
+        };
+  };
+  // Before the halfway point the boxes still show the sides they started as.
+  const before: Pair = midSwap ? shownPair : pair;
+  const topText = midSwap ? textFor("receive", before) : textFor("pay", pair);
+  const bottomText = midSwap ? textFor("pay", before) : textFor("receive", pair);
+  const shownGot = textFor("receive", before);
+  const shownGetToken = before.get;
+
+  // When the sides swap, each box's contents slide from the other box's
+  // place to their own, blurring on the way, so the two visibly trade places.
+  // Meanwhile the track holding both is masked as in Figma's "Gradient Mask"
+  // (911:161070): solid at the top and bottom, see-through at the seam.
+  const swapRef = useRef<HTMLDivElement>(null);
+  const flipIcon = useRef<HTMLImageElement>(null);
+  const lastFlipped = useRef(flipped);
+  useLayoutEffect(() => {
+    if (lastFlipped.current === flipped) return;
+    lastFlipped.current = flipped;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const track = swapRef.current?.querySelector<HTMLElement>(".fig-swap-track");
+    const boxes = track?.querySelectorAll<HTMLElement>(":scope > .fig-amount");
+    if (!track || !boxes || boxes.length !== 2) return;
+    const [top, bottom] = boxes;
+    const distance = bottom.offsetTop - top.offsetTop;
+    const timing = { duration: SWAP_MS, easing: "cubic-bezier(0.65, 0, 0.35, 1)" };
+    const slide = (el: HTMLElement, from: number) =>
+      el.animate(
+        [
+          { transform: `translateY(${from}px)`, filter: "blur(0px)" },
+          { filter: "blur(6px)", offset: 0.5 },
+          { transform: "translateY(0)", filter: "blur(0px)" },
+        ],
+        timing,
+      );
+    slide(top, distance);
+    slide(bottom, -distance);
+    // The mask eases in, holds while the boxes cross the seam, and eases out,
+    // and is taken off at rest so it never clips the token menus.
+    track.classList.add("is-swapping");
+    const mask = track.animate(
+      [
+        { "--swap-mask": 0 },
+        { "--swap-mask": 1, offset: 0.3 },
+        { "--swap-mask": 1, offset: 0.7 },
+        { "--swap-mask": 0 },
+      ],
+      { duration: timing.duration },
+    );
+    const unmask = () => {
+      if (!track.getAnimations().some((a) => a !== mask && a.playState === "running")) {
+        track.classList.remove("is-swapping");
+      }
+    };
+    mask.onfinish = unmask;
+    mask.oncancel = unmask;
+    flipIcon.current?.animate([{ transform: "rotate(0deg)" }, { transform: "rotate(360deg)" }], {
+      duration: SWAP_MS,
+      easing: "cubic-bezier(0.65, 0, 0.35, 1)",
+    });
+  }, [flipped]);
 
   return (
     <>
       <div className="fig-body">
-        <div className="fig-swap">
-          <AmountBox
-            label="Sell"
-            value={amount}
-            onChange={setAmount}
-            token="USDW"
-            hint={`Balance ${money(unshielded)} USDW`}
-          />
-          <img className="fig-swap-icon" src="/icons/arrows-down-up-16.svg" alt="" width={16} height={16} />
-          <AmountBox
-            label="Buy"
-            value={qty ? qty.toFixed(6) : "0"}
-            token={base}
-            onToken={() => setBuy((key) => keys[(keys.indexOf(key) + 1) % keys.length]!)}
-            hint={`≈ ${money(sell)} USDW`}
-          />
+        <div ref={swapRef} className="fig-swap">
+          <div className="fig-swap-track">
+            <AmountBox
+              {...paySide}
+              label={topText.label}
+              value={topText.value}
+              onChange={midSwap ? undefined : setAmount}
+              hint={topText.hint}
+            />
+            <div className="fig-swap-divider" aria-hidden>
+              <span />
+              <span />
+            </div>
+            <AmountBox
+              className="is-receive"
+              {...getSide}
+              label={bottomText.label}
+              value={bottomText.value}
+              hint={bottomText.hint}
+            />
+          </div>
+          {/* The glow belongs to the box, not to a side: it stays put while
+              the two amount boxes slide past each other. */}
+          <span className="fig-swap-glow" aria-hidden />
+          <button
+            type="button"
+            className="fig-swap-flip"
+            aria-label="Swap pay and receive"
+            onClick={swapSides}
+          >
+            <img ref={flipIcon} src="/icons/arrows-clockwise-16.svg" alt="" width={16} height={16} />
+          </button>
         </div>
         <div className="fig-rows">
-          <PopupRow label="You receive approx.">{qty ? `${qty.toFixed(6)} ${base}` : "—"}</PopupRow>
+          <PopupRow label="You receive approx.">
+            {shownGot.value !== "0" ? `${shownGot.value} ${shownGetToken}` : "—"}
+          </PopupRow>
+          <PopupRow label="Order routing">—</PopupRow>
           <PopupRow label="Estimated fee">—</PopupRow>
+          <PopupRow label="Slippage">—</PopupRow>
         </div>
       </div>
       <button type="button" className="fig-btn" disabled>

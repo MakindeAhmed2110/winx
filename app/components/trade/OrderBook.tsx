@@ -31,9 +31,15 @@ const TAB_FILL =
 
 /** Figma "Order book panel": 342px wide. */
 export const ORDER_BOOK_WIDTH = 342;
-const COLLAPSED_WIDTH = 40;
+/** Hidden from the account panel's Traders panel button: folds away fully. */
+const COLLAPSED_WIDTH = 0;
 const EASE = "duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]";
 const DEPTH = 6;
+/** Figma book row (33px), the header (28px + 10.94px) and the spread row (36px). */
+const ROW_H = 33;
+const BOOK_CHROME = 28 + 10.94 + 36;
+/** Most levels shown per side, however tall the frame gets. */
+const MAX_DEPTH = 40;
 /** Figma Trades tab: 14 rows under the header. */
 const TRADE_ROWS = 14;
 
@@ -60,15 +66,13 @@ export function OrderBook({
   marketKey,
   collapsed = false,
   collapsible = false,
-  onToggle,
   forcedTab,
   hideTabs = false,
 }: {
   marketKey: MarketKey;
   collapsed?: boolean;
-  /** Beside the chart: fixed width with the collapse toggle. Otherwise it fills its row. */
+  /** Beside the chart: fixed width, and can fold away. Otherwise it fills its row. */
   collapsible?: boolean;
-  onToggle?: () => void;
   forcedTab?: BookTab;
   hideTabs?: boolean;
 }) {
@@ -97,10 +101,9 @@ export function OrderBook({
         style={{ width: collapsible ? ORDER_BOOK_WIDTH : "100%" }}
       >
         {hideTabs ? null : (
-          // The 20px caret toggle sits 10px in from the panel's right edge, at
-          // the end of this row, 4px after the Trades tab. From xl the panel
-          // drops its right padding, so the row reserves 10px more there.
-          <div className={`flex h-5 w-full shrink-0 ${collapsible ? "pr-6 xl:pr-[34px]" : ""}`}>
+          // Shown and hidden from the account panel's Traders panel button,
+          // so the tabs run the full width (no caret toggle at the end).
+          <div className="flex h-5 w-full shrink-0">
             {TABS.map(([k, label]) => (
               <BookTabButton
                 key={k}
@@ -121,27 +124,6 @@ export function OrderBook({
         </div>
       </div>
 
-      <button
-        type="button"
-        hidden={!collapsible}
-        aria-label={collapsed ? "Show order book" : "Hide order book"}
-        aria-expanded={!collapsed}
-        onClick={onToggle}
-        className="group absolute top-2.5 right-2.5 z-10 size-5 outline-none focus-visible:outline focus-visible:outline-1 focus-visible:outline-white/35"
-      >
-        {/* No fill; on hover the book tabs' 2px white stroke grows in from the centre. */}
-        <span
-          aria-hidden
-          className="pointer-events-none absolute inset-x-0 -bottom-0.5 hidden h-0.5 origin-center animate-[trade-tab-in_0.3s_ease] bg-white group-hover:block group-focus-visible:block motion-reduce:animate-none"
-        />
-        <img
-          src="/logo/icon-caret-right.svg"
-          alt=""
-          className={`relative block size-full transition-transform ${EASE} ${
-            collapsed ? "rotate-180" : ""
-          }`}
-        />
-      </button>
     </section>
   );
 }
@@ -220,8 +202,54 @@ function BookBody({ marketKey, live }: { marketKey: MarketKey; live: boolean }) 
 
   useEffect(() => setTickIndex(0), [marketKey]);
 
-  const book = useOrderBook(live ? market.extendedMarket : "", tick, DEPTH);
-  useReportReady("order-book", !live || !market.extendedMarket || book.connected);
+  // Rows follow the frame's height: dragging the chart taller or shorter adds
+  // or removes buy and sell rows (6 each at Figma's size). As many 33px rows
+  // fit as the height allows (the extra one goes to the sells when the count
+  // is odd), and the last few pixels are shared between them, so the book
+  // always reaches the bottom of its frame with no gap.
+  const listRef = useRef<HTMLDivElement>(null);
+  const [fitRows, setFitRows] = useState({ asks: DEPTH, bids: DEPTH, rowH: ROW_H });
+  useEffect(() => {
+    const el = listRef.current;
+    if (!el) return;
+    const fit = () => {
+      const room = el.clientHeight - BOOK_CHROME;
+      const total = Math.max(2, Math.min(MAX_DEPTH * 2, Math.floor(room / ROW_H)));
+      const asks = Math.ceil(total / 2);
+      const next = { asks, bids: total - asks, rowH: Math.max(ROW_H, room / total) };
+      setFitRows((prev) =>
+        prev.asks === next.asks && prev.bids === next.bids && Math.abs(prev.rowH - next.rowH) < 0.1
+          ? prev
+          : next,
+      );
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const askRows = fitRows.asks;
+  const bidRows = fitRows.bids;
+  const rowH = fitRows.rowH;
+  const depth = Math.max(askRows, bidRows);
+  const book = useOrderBook(live ? market.extendedMarket : "", tick, depth);
+
+  // Rows added because the frame grew come in one after another, outward
+  // from the spread, 45ms apart like the market picker's list.
+  const grown = useRef({ asks: askRows, bids: bidRows, at: 0 });
+  const last = useRef({ asks: askRows, bids: bidRows });
+  if (askRows !== last.current.asks || bidRows !== last.current.bids) {
+    grown.current = { ...last.current, at: Date.now() };
+    last.current = { asks: askRows, bids: bidRows };
+  }
+  const delayFor = (side: "asks" | "bids", distance: number) => {
+    const from = grown.current[side];
+    return distance >= from && Date.now() - grown.current.at < 1000
+      ? Math.min(distance - from, 8) * 45
+      : 0;
+  };
+  useReportReady("order-book", !live || !market.extendedMarket || book.ready);
   const asks = [...book.asks].reverse();
   const maxTotal = Math.max(
     book.asks.at(-1)?.total ?? 0,
@@ -264,7 +292,7 @@ function BookBody({ marketKey, live }: { marketKey: MarketKey; live: boolean }) 
         />
       </div>
 
-      <div className="flex min-h-0 w-full flex-1 flex-col items-center">
+      <div ref={listRef} className="flex min-h-0 w-full flex-1 flex-col items-center">
         <HeaderRow cols={["Price", `Size (${unitLabel})`, `Total (${unitLabel})`]} />
 
         {!book.connected && book.asks.length === 0 ? (
@@ -275,11 +303,13 @@ function BookBody({ marketKey, live }: { marketKey: MarketKey; live: boolean }) 
           </div>
         ) : (
           <>
-            {Array.from({ length: DEPTH }, (_, i) => {
-              const level = asks[i - (DEPTH - asks.length)];
+            {Array.from({ length: askRows }, (_, i) => {
+              const level = asks[i - (askRows - Math.min(askRows, asks.length))];
               return level ? (
                 <BookRow
                   key={`a${level.price}`}
+                  height={rowH}
+                  delay={delayFor("asks", askRows - 1 - i)}
                   level={level}
                   side="ask"
                   maxTotal={maxTotal}
@@ -288,7 +318,7 @@ function BookBody({ marketKey, live }: { marketKey: MarketKey; live: boolean }) 
                   total={fmtSize(level, true)}
                 />
               ) : (
-                <EmptyRow key={`ae${i}`} />
+                <EmptyRow key={`ae${i}`} height={rowH} />
               );
             })}
             {/* Figma spread row: 36px, centred, 50%. */}
@@ -300,11 +330,13 @@ function BookBody({ marketKey, live }: { marketKey: MarketKey; live: boolean }) 
                   : `${formatNumber(spread, Math.max(priceDecimals, market.priceDecimals))} (${((spread / mid) * 100).toFixed(4)}%)`}
               </span>
             </div>
-            {Array.from({ length: DEPTH }, (_, i) => {
+            {Array.from({ length: bidRows }, (_, i) => {
               const level = book.bids[i];
               return level ? (
                 <BookRow
                   key={`b${level.price}`}
+                  height={rowH}
+                  delay={delayFor("bids", i)}
                   level={level}
                   side="bid"
                   maxTotal={maxTotal}
@@ -313,7 +345,7 @@ function BookBody({ marketKey, live }: { marketKey: MarketKey; live: boolean }) 
                   total={fmtSize(level, true)}
                 />
               ) : (
-                <EmptyRow key={`be${i}`} />
+                <EmptyRow key={`be${i}`} height={rowH} />
               );
             })}
           </>
@@ -426,11 +458,13 @@ function Dropdown<T extends string | number>({
   );
 }
 
-function EmptyRow() {
-  return <div className="h-[33px] w-full shrink-0" />;
+function EmptyRow({ height = ROW_H }: { height?: number }) {
+  return <div className="h-[33px] w-full shrink-0" style={{ height }} />;
 }
 
 function BookRow({
+  height = ROW_H,
+  delay = 0,
   level,
   side,
   maxTotal,
@@ -438,6 +472,10 @@ function BookRow({
   size,
   total,
 }: {
+  /** Row height: 33px, plus its share of the frame's leftover pixels. */
+  height?: number;
+  /** Appear delay (ms) when it comes in with a batch of new rows. */
+  delay?: number;
   level: BookLevel;
   side: "ask" | "bid";
   maxTotal: number;
@@ -447,16 +485,19 @@ function BookRow({
 }) {
   const ask = side === "ask";
   const prevSize = useRef(level.size);
-  const [flash, setFlash] = useState<{ id: number; grew: boolean } | null>(null);
+  const [flash, setFlash] = useState<{ id: number } | null>(null);
 
   useEffect(() => {
     if (level.size === prevSize.current) return;
-    setFlash((f) => ({ id: (f?.id ?? 0) + 1, grew: level.size > prevSize.current }));
+    setFlash((f) => ({ id: (f?.id ?? 0) + 1 }));
     prevSize.current = level.size;
   }, [level.size]);
 
   return (
-    <div className="book-in relative flex h-[33px] w-full shrink-0 items-center gap-2.5 overflow-clip px-5">
+    <div
+      className="book-row-in relative flex h-[33px] w-full shrink-0 items-center gap-2.5 overflow-clip px-5"
+      style={{ height, ...(delay ? { animationDelay: `${delay}ms` } : null) }}
+    >
       <span
         aria-hidden
         className={`absolute top-1/2 left-0 h-[38px] -translate-y-1/2 border-l-[3px] transition-[width] duration-300 ease-out ${
@@ -472,7 +513,7 @@ function BookRow({
           key={flash.id}
           aria-hidden
           className={`book-flash pointer-events-none absolute inset-0 ${
-            flash.grew === ask ? "bg-[#f63d6d]/15" : "bg-[#10edbf]/15"
+            ask ? "bg-[#f63d6d]/15" : "bg-[#10edbf]/15"
           }`}
         />
       )}
@@ -511,7 +552,7 @@ function TradesBody({ marketKey, live }: { marketKey: MarketKey; live: boolean }
           {trades.map((t) => (
             <div
               key={t.id}
-              className="book-in relative flex h-[33px] w-full shrink-0 items-center gap-2.5 overflow-clip px-5"
+              className="book-row-in relative flex h-[33px] w-full shrink-0 items-center gap-2.5 overflow-clip px-5"
             >
               {t.fresh && (
                 <span

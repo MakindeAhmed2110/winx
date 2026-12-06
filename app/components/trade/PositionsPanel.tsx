@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { formatUnits } from "viem";
 import { formatUsdw } from "../../lib/format";
-import { SellAllPopup } from "../Popup";
+import { markets } from "../../lib/config";
+import { CloseAllPopup } from "../Popup";
 import { useSettlementMarks } from "../../hooks/useSettlementMarks";
 import type { LocalNote } from "../../lib/privacy/notes";
 import type { TradeDeskState } from "../../hooks/useTradeDesk";
@@ -21,32 +22,59 @@ const DOWN = "text-[#f63c6b]";
  * Figma account table header: 35px row, 20px side padding, 10px between the
  * equal-width columns and a 120px action column; labels at 50% with a 1px
  * white 20% line under the row. The first row starts 10.94px below it.
- * Below 1536px wide the action column narrows to 80px (Close + More need 71)
+ * Below 1536px wide the action column narrows to 84px (Close + More need 81)
  * so the column labels still fit.
  */
-function TableHead({ cols }: { cols: readonly string[] }) {
+/** The action column: 120px, 84px below 1536px wide (Close + More need 81). */
+const ACTION_W = "w-[120px] max-2xl:w-[84px]";
+
+function TableHead({
+  cols,
+  sortable,
+  action,
+  actionW = ACTION_W,
+}: {
+  cols: readonly string[];
+  /** A column drawn with the sort caret at its right edge (Figma Mark price). */
+  sortable?: string;
+  /** Header content for the action column (Figma "Close all"). */
+  action?: ReactNode;
+  /** Action column width, when a table needs it wider than the default. */
+  actionW?: string;
+}) {
   return (
-    <div className="mb-[10.94px] flex h-[35px] items-center gap-2.5 px-5 shadow-[0_1px_0_rgba(255,255,255,0.2)]">
+    <div className="mb-[10.94px] flex h-[35px] items-center gap-2.5 px-2.5 shadow-[0_1px_0_rgba(255,255,255,0.2)]">
       {cols.map((c) => (
-        <span key={c} className="flex min-w-px flex-1 items-center">
+        <span key={c} className="flex min-w-px flex-1 items-center justify-between gap-1">
           <span className={`truncate text-white opacity-50 ${TEXT}`}>{c}</span>
+          {c === sortable ? (
+            <img src="/icons/caret-up-down-18.svg" alt="" width={18} height={18} className="size-[18px] shrink-0" />
+          ) : null}
         </span>
       ))}
-      <span className="w-[120px] shrink-0 max-2xl:w-20" />
+      <span className={`flex shrink-0 items-center justify-end ${actionW}`}>{action}</span>
     </div>
   );
 }
 
 /** Figma account table row: 38.41px tall, rows 2px apart. */
-function TableRow({ cells, action }: { cells: ReactNode[]; action: ReactNode }) {
+function TableRow({
+  cells,
+  action,
+  actionW = ACTION_W,
+}: {
+  cells: ReactNode[];
+  action: ReactNode;
+  actionW?: string;
+}) {
   return (
-    <div className="flex h-[38.41px] items-center gap-2.5 px-5">
+    <div className="flex h-[38.41px] items-center gap-2.5 px-2.5">
       {cells.map((c, i) => (
         <span key={i} className="flex min-w-px flex-1 items-center">
           <span className={`truncate text-white ${TEXT}`}>{c}</span>
         </span>
       ))}
-      <span className="flex w-[120px] shrink-0 items-center justify-end gap-0.5 max-2xl:w-20">
+      <span className={`flex shrink-0 items-center justify-end gap-0.5 ${actionW}`}>
         {action}
       </span>
     </div>
@@ -66,19 +94,26 @@ function GlassButton({
   children,
   disabled,
   onClick,
+  solid,
 }: {
   children: string;
   disabled?: boolean;
   onClick: () => void;
+  /** Figma "Close all": a solid white button with black text. */
+  solid?: boolean;
 }) {
   return (
     <button
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className="flex h-[19px] items-center justify-center bg-white/10 px-3 transition-colors duration-200 hover:bg-white/15 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-white/10"
+      className={`flex h-[19px] shrink-0 items-center justify-center whitespace-nowrap px-3 transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-40 ${
+        solid
+          ? "bg-white hover:bg-white/85 disabled:hover:bg-white"
+          : "bg-white/10 hover:bg-white/15 disabled:hover:bg-white/10"
+      }`}
     >
-      <span className={`text-white ${CELL}`}>{children}</span>
+      <span className={`${solid ? "text-black" : "text-white"} ${CELL}`}>{children}</span>
     </button>
   );
 }
@@ -86,10 +121,16 @@ function GlassButton({
 export function PositionsPanel({
   desk,
   variant = "trade",
+  tradersPanelOpen,
+  onToggleTradersPanel,
 }: {
   desk: TradeDeskState;
   /** "portfolio": Figma's Portfolio Positions pane (Balances tab, close-all row). */
   variant?: "trade" | "portfolio";
+  /** Whether the order panel beside the page is showing (Traders panel button). */
+  tradersPanelOpen?: boolean;
+  /** Shows or hides that order panel. Without it the button isn't drawn. */
+  onToggleTradersPanel?: () => void;
 }) {
   const {
     bottomTab,
@@ -115,12 +156,21 @@ export function PositionsPanel({
   const [closingAll, setClosingAll] = useState(false);
   const [confirmAll, setConfirmAll] = useState(false);
   const ordersRef = useRef<HTMLDivElement>(null);
+  const [filter, setFilter] = useState<PositionFilter>(NO_FILTER);
+  const filtered = filter.market !== "all" || filter.side !== "all";
+  // The positions the filter lets through; Close all lists just these.
+  const shown = positions.filter(
+    (p) =>
+      (filter.market === "all" || p.marketId === filter.market) &&
+      (filter.side === "all" || (filter.side === "long") === p.isLong),
+  );
 
-  const closeAll = async () => {
-    if (busy || closingAll || !address || positions.length === 0) return;
+  const closeAll = async (ids: string[]) => {
+    const picked = shown.filter((p) => ids.includes(p.commitment));
+    if (busy || closingAll || !address || picked.length === 0) return;
     setClosingAll(true);
     try {
-      for (const position of positions) {
+      for (const position of picked) {
         await onClosePosition(position);
       }
     } finally {
@@ -152,6 +202,7 @@ export function PositionsPanel({
     ["notes", "Notes"],
     ["orders", "Open orders"],
     ["history", "Trade history"],
+    ["orderHistory", "Order history"],
   ] as const;
 
   return (
@@ -171,7 +222,9 @@ export function PositionsPanel({
           <button
             type="button"
             className={`pos-tab pos-tab-orders ${
-              bottomTab === "orders" || bottomTab === "history" ? "is-active" : ""
+              bottomTab === "orders" || bottomTab === "history" || bottomTab === "orderHistory"
+                ? "is-active"
+                : ""
             }`}
             aria-expanded={ordersOpen}
             onClick={() => setOrdersOpen((open) => !open)}
@@ -205,7 +258,7 @@ export function PositionsPanel({
                 type="button"
                 role="menuitem"
                 onClick={() => {
-                  setBottomTab("history");
+                  setBottomTab("orderHistory");
                   setOrdersOpen(false);
                 }}
               >
@@ -229,11 +282,8 @@ export function PositionsPanel({
       </div>
       {/* Figma "Account panel" tabs row: 20px tall, tabs on the left (bottom
           aligned), Filter on the right 20px in from the edge. */}
-      <div className="hidden h-5 shrink-0 items-end justify-between pr-5 lg:flex">
-        {/* Scrolls sideways on narrow screens, which also clips vertically, so
-            3px of bottom padding (offset by the margin) leaves room for the
-            selected tab's 3px stroke below it. */}
-        <div className="no-scrollbar -mb-[3px] flex min-w-0 items-center overflow-x-auto pb-[3px]">
+      <div className="hidden h-[19px] shrink-0 items-end justify-between gap-2.5 lg:flex">
+        <OverflowTabs>
           {tabs.map(([k, label]) => (
             <button
               key={k}
@@ -245,17 +295,23 @@ export function PositionsPanel({
               <span>{label}</span>
             </button>
           ))}
+        </OverflowTabs>
+        {/* Figma: Filter, then the Traders panel toggle (underlined while the
+            order book shows), both in the tab font. */}
+        <div className="flex shrink-0 items-center">
+          <FilterMenu value={filter} onChange={(patch) => setFilter((f) => ({ ...f, ...patch }))} />
+          {onToggleTradersPanel ? (
+            <button
+              type="button"
+              aria-pressed={tradersPanelOpen}
+              className={`pos-head-btn ${tradersPanelOpen ? "is-active" : ""}`}
+              onClick={onToggleTradersPanel}
+            >
+              <span>Traders panel</span>
+              <img src="/icons/sidebar-simple-16.svg" alt="" width={16} height={16} className="size-4" />
+            </button>
+          ) : null}
         </div>
-        {/* Figma Filter trigger (50%). Filtering isn't built yet. */}
-        <button
-          type="button"
-          disabled
-          title="Filters are coming soon"
-          className="flex h-5 shrink-0 items-center gap-1.5 opacity-50"
-        >
-          <span className={`text-white ${CELL}`}>Filter</span>
-          <img src="/icons/funnel-20.svg" alt="" width={20} height={20} className="size-5" />
-        </button>
       </div>
 
       <div key={bottomTab} className="trade-swap min-h-0 flex-1 overflow-auto">
@@ -273,16 +329,18 @@ export function PositionsPanel({
                   disabled={busy || closingAll || !address || positions.length === 0}
                   onClick={() => setConfirmAll(true)}
                 >
-                  <span>{closingAll ? "Closing…" : "Sell all"}</span>
+                  <span>{closingAll ? "Closing…" : "Close all"}</span>
                 </button>
               </div>
             ) : null}
-            {positions.length === 0 && (
+            {shown.length === 0 && (
               <p className="px-3 py-8 text-center text-sm text-fog">
-                No private positions yet. Place an order to open one.
+                {positions.length > 0 && filtered
+                  ? "No positions match this filter."
+                  : "No private positions yet. Place an order to open one."}
               </p>
             )}
-            {positions.map((p) => {
+            {shown.map((p) => {
               const entry = Number(p.entryPrice) / 1e8;
               const live = liveMarkByMarket[p.marketId];
               const mark = live != null ? live : entry;
@@ -324,8 +382,8 @@ export function PositionsPanel({
                         disabled={busy || !address}
                         onClick={() => void onClosePosition(p)}
                       >
-                        {/* Closing a long sells it; closing a short buys it back. */}
-                        {p.isLong ? "Sell" : "Buy"}
+                        {/* Close the position (a long is sold, a short bought back). */}
+                        Close
                       </button>
                       <button
                         type="button"
@@ -343,13 +401,29 @@ export function PositionsPanel({
           </div>
           <div className="hidden lg:block">
             <TableHead
-              cols={["Asset", "Side", "Leverage", "Margin", "Notional", "Entry", "Mark", "Unrealized PnL"]}
+              cols={["Asset", "Quantity", "Cost basis", "Entry price", "Mark price", "Unrealized P&L"]}
+              sortable="Mark price"
+              action={
+                shown.length > 0 ? (
+                  <GlassButton
+                    solid
+                    disabled={busy || closingAll || !address}
+                    onClick={() => setConfirmAll(true)}
+                  >
+                    {closingAll ? "Closing…" : "Close all"}
+                  </GlassButton>
+                ) : null
+              }
             />
             <div className="flex flex-col gap-0.5">
-              {positions.length === 0 && (
-                <EmptyRow>No private positions yet. Place an order to open one.</EmptyRow>
+              {shown.length === 0 && (
+                <EmptyRow>
+                  {positions.length > 0 && filtered
+                    ? "No positions match this filter."
+                    : "No private positions yet. Place an order to open one."}
+                </EmptyRow>
               )}
-              {positions.map((p) => {
+              {shown.map((p) => {
                 const entry = Number(p.entryPrice) / 1e8;
                 const live = liveMarkByMarket[p.marketId];
                 const mark = live != null ? live : entry;
@@ -360,22 +434,19 @@ export function PositionsPanel({
                 const pct = margin > 0 ? (pnl / margin) * 100 : 0;
                 const up = pnl >= 0;
                 const pair = p.marketId === 1 ? "BTC-PERP" : "ETH-PERP";
+                // Figma has no Side column: a short's quantity is negative.
+                const qty = entry > 0 ? notional / entry : 0;
                 return (
                   <TableRow
                     key={p.commitment}
                     cells={[
                       pair,
-                      <span key="side" className={p.isLong ? UP : DOWN}>
-                        {p.isLong ? "Long" : "Short"}
-                      </span>,
-                      `${p.leverage}x`,
-                      `$${margin.toFixed(2)}`,
-                      `$${formatUsdw(notional, 0)}`,
+                      `${p.isLong ? "" : "-"}${qty.toLocaleString(undefined, { maximumFractionDigits: 4 })}`,
+                      `$${margin.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
                       `$${entry.toLocaleString(undefined, { maximumFractionDigits: 2 })}`,
                       `$${mark.toLocaleString(undefined, { maximumFractionDigits: 2 })}`,
                       <span key="pnl" className={up ? UP : DOWN}>
-                        {up ? "+" : ""}${pnl.toFixed(2)} ({up ? "+" : ""}
-                        {pct.toFixed(1)}%)
+                        {up ? "" : "-"}${Math.abs(pnl).toFixed(2)} ({pct.toFixed(1)}%)
                       </span>,
                     ]}
                     action={
@@ -384,6 +455,7 @@ export function PositionsPanel({
                           disabled={busy || !address}
                           onClick={() => void onClosePosition(p)}
                         >
+                          {/* Close the position (a long is sold, a short bought back). */}
                           Close
                         </GlassButton>
                         <button
@@ -468,7 +540,7 @@ export function PositionsPanel({
         )}
 
         {(bottomTab === "notes" || bottomTab === "balances") && (
-          <div className={`flex flex-col gap-2 p-3 ${bottomTab === "balances" ? "lg:hidden" : ""}`}>
+          <div className="flex flex-col gap-2 p-3 lg:hidden">
             <div className="flex items-center justify-between gap-3">
               <p className="text-[11px] text-fog">
                 Close payouts appear as <span className="text-paper">Live</span> notes.
@@ -552,11 +624,25 @@ export function PositionsPanel({
           </div>
         )}
 
-        {(bottomTab === "orders" || bottomTab === "history") && (
+        {bottomTab === "notes" && (
+          <div className="hidden lg:block">
+            <NotesTable
+              notes={notes}
+              canWithdraw={Boolean(address) && !busy}
+              onWithdraw={onWithdrawNote}
+              onDownload={onDownloadNote}
+              onDownloadAll={() => onDownloadNotes()}
+            />
+          </div>
+        )}
+
+        {(bottomTab === "orders" || bottomTab === "history" || bottomTab === "orderHistory") && (
           <div className="flex h-full items-center justify-center p-6 text-sm text-fog lg:text-[12px] lg:tracking-[-0.24px] lg:text-white/50">
             {bottomTab === "orders"
               ? "No resting private orders. Market opens settle as commitments."
-              : "Fill history stays local until you export notes."}
+              : bottomTab === "orderHistory"
+                ? "No past orders yet. Placed orders will be listed here."
+                : "Fill history stays local until you export notes."}
           </div>
         )}
       </div>
@@ -592,23 +678,317 @@ export function PositionsPanel({
           )
         : null}
       {confirmAll ? (
-        <SellAllPopup
-          count={positions.length}
-          pnl={positions.reduce((sum, p) => {
+        <CloseAllPopup
+          items={shown.map((p) => {
             const entry = Number(p.entryPrice) / 1e8;
             const mark = liveMarkByMarket[p.marketId] ?? entry;
             const notional = Number(formatUnits(BigInt(p.size), 6));
-            return entry > 0 ? sum + (p.isLong ? 1 : -1) * ((mark - entry) / entry) * notional : sum;
-          }, 0)}
+            const margin = Number(formatUnits(BigInt(p.margin), 6));
+            const pnl = entry > 0 ? (p.isLong ? 1 : -1) * ((mark - entry) / entry) * notional : 0;
+            return {
+              id: p.commitment,
+              asset: `${closeAllLabel(p.marketId)} ${p.isLong ? "Long" : "Short"}`,
+              pnl,
+              pct: margin > 0 ? (pnl / margin) * 100 : 0,
+            };
+          })}
           busy={closingAll}
           onCancel={() => setConfirmAll(false)}
-          onConfirm={() => {
-            void closeAll().finally(() => setConfirmAll(false));
+          onConfirm={(ids) => {
+            void closeAll(ids).finally(() => setConfirmAll(false));
           }}
         />
       ) : null}
     </div>
   );
+}
+
+function closeAllLabel(marketId: number): string {
+  if (marketId === markets.btc.id) return markets.btc.label;
+  if (marketId === markets.eth.id) return markets.eth.label;
+  return `Market ${marketId}`;
+}
+
+type PositionFilter = { market: "all" | 1 | 2; side: "all" | "long" | "short" };
+const NO_FILTER: PositionFilter = { market: "all", side: "all" };
+const FILTER_GROUPS = [
+  {
+    key: "market",
+    label: "Market",
+    options: [
+      { value: "all", label: "All markets" },
+      { value: 1, label: "BTC-PERP" },
+      { value: 2, label: "ETH-PERP" },
+    ],
+  },
+  {
+    key: "side",
+    label: "Side",
+    options: [
+      { value: "all", label: "All sides" },
+      { value: "long", label: "Long" },
+      { value: "short", label: "Short" },
+    ],
+  },
+] as const;
+
+/**
+ * Filter trigger and its menu: the order book selectors' glass menu (black
+ * 82%, 1px white 7% stroke, blur) with a Market and a Side group. The chosen
+ * option is full white, the rest 50%, 80% on hover. Picking keeps the menu
+ * open so both can be set; a click outside or Escape closes it. The trigger
+ * stays full white while a filter is on.
+ */
+function FilterMenu({
+  value,
+  onChange,
+}: {
+  value: PositionFilter;
+  /** Merges the picked option into the current filter. */
+  onChange: (patch: Partial<PositionFilter>) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const on = value.market !== "all" || value.side !== "all";
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => {
+      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  return (
+    <div ref={rootRef} className="relative">
+      <button
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        className={`pos-head-btn ${open || on ? "is-on" : ""}`}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <span>{on ? "Filter (on)" : "Filter"}</span>
+        <img src="/icons/funnel-20.svg" alt="" width={16} height={16} className="size-4" />
+      </button>
+      <div
+        role="menu"
+        aria-label="Filter positions"
+        className={`absolute top-[calc(100%+8px)] right-0 z-30 flex w-[168px] flex-col gap-1 bg-black/[0.82] p-1 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.07)] backdrop-blur-[20px] transition-[opacity,translate] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+          open ? "translate-y-0 opacity-100" : "pointer-events-none -translate-y-1 opacity-0"
+        }`}
+      >
+        {FILTER_GROUPS.map((group) => (
+          <div key={group.key} role="group" aria-label={group.label} className="flex flex-col">
+            <span className={`px-2.5 pt-2 pb-1.5 text-white/40 ${CELL}`}>{group.label}</span>
+            {group.options.map((option) => {
+              const selected = value[group.key] === option.value;
+              return (
+                <button
+                  key={String(option.value)}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={selected}
+                  tabIndex={open ? 0 : -1}
+                  onClick={() => onChange({ [group.key]: option.value })}
+                  className={`flex h-7 w-full items-center px-2.5 transition-[opacity,background-color] duration-150 hover:bg-white/5 ${
+                    selected ? "bg-white/10 opacity-100" : "opacity-50 hover:opacity-80"
+                  }`}
+                >
+                  <span className={`text-white ${CELL}`}>{option.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        ))}
+        <button
+          type="button"
+          tabIndex={open ? 0 : -1}
+          disabled={!on}
+          onClick={() => onChange(NO_FILTER)}
+          className="mt-1 flex h-7 w-full items-center justify-center bg-white/10 transition-colors duration-150 hover:bg-white/15 disabled:cursor-default disabled:opacity-40 disabled:hover:bg-white/10"
+        >
+          <span className={`text-white ${CELL}`}>Clear filter</span>
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The account panel's tab strip. When the panel is too narrow for every tab it
+ * scrolls sideways, and the cut-off side fades out under a caret that scrolls
+ * the hidden tabs into view, so Filter and Traders panel always keep their room.
+ */
+function OverflowTabs({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [edges, setEdges] = useState({ left: false, right: false });
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => {
+      const max = el.scrollWidth - el.clientWidth;
+      const left = el.scrollLeft > 1;
+      const right = el.scrollLeft < max - 1;
+      setEdges((prev) => (prev.left === left && prev.right === right ? prev : { left, right }));
+    };
+    measure();
+    el.addEventListener("scroll", measure, { passive: true });
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    for (const child of Array.from(el.children)) observer.observe(child);
+    return () => {
+      el.removeEventListener("scroll", measure);
+      observer.disconnect();
+    };
+  }, []);
+
+  const nudge = (dir: 1 | -1) => {
+    const el = ref.current;
+    if (!el) return;
+    el.scrollBy({ left: dir * el.clientWidth * 0.6, behavior: "smooth" });
+  };
+
+  // 56px fade on each cut-off side; the caret sits over the faded part.
+  const fade = 56;
+  const mask = `linear-gradient(to right, ${edges.left ? `transparent, #000 ${fade}px` : "#000"}, ${
+    edges.right ? `#000 calc(100% - ${fade}px), transparent` : "#000"
+  })`;
+
+  return (
+    <div className="relative flex min-w-0 flex-1">
+      {/* Scrolls sideways on narrow screens, which also clips vertically, so
+          3px of bottom padding (offset by the margin) leaves room for the
+          selected tab's 3px stroke below it. */}
+      <div
+        ref={ref}
+        className="no-scrollbar -mb-[3px] flex min-w-0 items-center overflow-x-auto pb-[3px]"
+        style={{ maskImage: mask, WebkitMaskImage: mask }}
+      >
+        {children}
+      </div>
+      {edges.left ? (
+        <button
+          type="button"
+          aria-label="Show earlier tabs"
+          onClick={() => nudge(-1)}
+          className="absolute top-0 left-0 flex h-[19px] w-5 items-center justify-start opacity-70 transition-opacity duration-200 hover:opacity-100"
+        >
+          <img src="/logo/icon-caret-right.svg" alt="" width={16} height={16} className="size-4 rotate-180" />
+        </button>
+      ) : null}
+      {edges.right ? (
+        <button
+          type="button"
+          aria-label="Show more tabs"
+          onClick={() => nudge(1)}
+          className="absolute top-0 right-0 flex h-[19px] w-5 items-center justify-end opacity-70 transition-opacity duration-200 hover:opacity-100"
+        >
+          <img src="/logo/icon-caret-right.svg" alt="" width={16} height={16} className="size-4" />
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * Notes tab on desktop, in the account table's style: Amount, Note and Status
+ * columns, Unshield and Download in the action column, Download all in the
+ * header. Live notes first, then pending, then spent ones.
+ */
+function NotesTable({
+  notes,
+  canWithdraw,
+  onWithdraw,
+  onDownload,
+  onDownloadAll,
+}: {
+  notes: LocalNote[];
+  canWithdraw: boolean;
+  onWithdraw: (n: LocalNote) => void;
+  onDownload: (n: LocalNote) => void;
+  onDownloadAll: () => void;
+}) {
+  const rank = (n: LocalNote) => (n.spent ? 2 : n.pending ? 1 : 0);
+  const sorted = [...notes].sort((a, b) => rank(a) - rank(b));
+  // Unshield + the download icon need ~97px, so this table keeps 120px.
+  const actionW = "w-[120px]";
+  return (
+    <>
+      <TableHead
+        cols={["Amount", "Note", "Status"]}
+        actionW={actionW}
+        action={
+          notes.length > 0 ? (
+            <GlassButton solid onClick={onDownloadAll}>
+              Download all
+            </GlassButton>
+          ) : null
+        }
+      />
+      <div className="flex flex-col gap-0.5">
+        {notes.length === 0 && <EmptyRow>No shielded notes in this browser.</EmptyRow>}
+        {sorted.map((n) => {
+          const live = !n.spent && !n.pending;
+          const short = `${n.commitment.slice(0, 6)}…${n.commitment.slice(-4)}`;
+          return (
+            <TableRow
+              key={n.commitment}
+              actionW={actionW}
+              cells={[
+                `${formatUsdw(formatUnits(BigInt(n.amount), 6))} USDW`,
+                <span key="note" className="normal-case" title={n.commitment}>
+                  {short}
+                </span>,
+                <NoteStatus key="status" note={n} />,
+              ]}
+              action={
+                <>
+                  {live ? (
+                    <GlassButton disabled={!canWithdraw} onClick={() => onWithdraw(n)}>
+                      Unshield
+                    </GlassButton>
+                  ) : null}
+                  <button
+                    type="button"
+                    aria-label={`Download note ${short}`}
+                    title="Download a backup of this note"
+                    onClick={() => onDownload(n)}
+                    className="flex size-[19px] items-center justify-center bg-white/10 transition-colors duration-200 hover:bg-white/15"
+                  >
+                    <img src="/icons/download-simple-16.svg" alt="" width={16} height={16} />
+                  </button>
+                </>
+              }
+            />
+          );
+        })}
+      </div>
+      <p className="mt-[10.94px] px-2.5 text-[12px] leading-normal tracking-[-0.24px] text-white/50">
+        Closing a position pays out to a Live note; Unshield moves it to your wallet. Trade and
+        Withdraw notes are already spent. Download a backup before clearing this browser&apos;s
+        storage.
+      </p>
+    </>
+  );
+}
+
+/** A note's status as table text: Live in the gain colour, Trade in the loss colour. */
+function NoteStatus({ note }: { note: LocalNote }) {
+  if (note.pending && !note.spent) return <span className="opacity-50">Pending</span>;
+  if (!note.spent) return <span className={UP}>Live</span>;
+  if (note.spentBy === "trade") return <span className={DOWN}>Spent · Trade</span>;
+  if (note.spentBy === "withdraw") return <span className="opacity-50">Spent · Withdraw</span>;
+  return <span className="opacity-50">Spent</span>;
 }
 
 function NoteRow({

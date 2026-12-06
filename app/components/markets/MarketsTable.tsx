@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import type { LocalPosition } from "../../lib/privacy/notes";
 import type { MarketStats } from "../../lib/market-stats";
@@ -8,6 +8,7 @@ import {
   formatUsd,
 } from "../../lib/format";
 import { rangeSpec, type ListedMarket, type RangeId } from "../../lib/markets-board";
+import { BlurMorph } from "../BlurMorph";
 import { Sparkline } from "./Sparkline";
 
 export type SortKey =
@@ -116,6 +117,14 @@ export function MarketsTable({
     dir: "desc",
   });
   const changeLabel = rangeSpec(range).changeLabel;
+  // Range-dependent cells blur-morph when the range changes, and again when
+  // that range's history arrives; live ticks within a range just update. The
+  // page's first range never morphs, so entering Markets just shows the data.
+  const firstRange = useRef(range);
+  const rangeTouched = useRef(false);
+  if (range !== firstRange.current) rangeTouched.current = true;
+  const morph = (row: { closes: number[] }) =>
+    rangeTouched.current ? `${range}:${row.closes.length > 0}` : range;
 
   const rows = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -239,12 +248,14 @@ export function MarketsTable({
                 </span>
                 {/* Figma: a 66px cell with the 45x15.6 sparkline at its left. */}
                 <span className="markets-mobile-spark">
-                  <Sparkline closes={row.closes} up={up} width={44.872} height={15.6} strokeWidth={0.6} />
+                  <BlurMorph morphKey={morph(row)}>
+                    <Sparkline closes={row.closes} up={up} width={44.872} height={15.6} strokeWidth={0.6} />
+                  </BlurMorph>
                 </span>
                 <span className="markets-mobile-px">
                   <span>{formatUsd(row.stats?.markPrice, row.priceDecimals)}</span>
                   <span className={row.changePct == null ? "" : up ? "is-up" : "is-down"}>
-                    {formatPct(row.changePct, 2)}
+                    <BlurMorph morphKey={morph(row)}>{formatPct(row.changePct, 2)}</BlurMorph>
                   </span>
                 </span>
               </RowLink>
@@ -326,12 +337,16 @@ export function MarketsTable({
                       : `${row.premium >= 0 ? "+" : ""}${row.premium.toFixed(3)}%`}
                   </span>
                   <span className={row.changePct == null ? "" : up ? "is-up" : "is-down"}>
-                    {row.change == null || row.changePct == null
-                      ? "—"
-                      : `${up ? "" : "-"}${moneyChange(row.change)}/${Math.abs(row.changePct).toFixed(2)}%`}
+                    <BlurMorph morphKey={morph(row)}>
+                      {row.change == null || row.changePct == null
+                        ? "—"
+                        : `${up ? "" : "-"}${moneyChange(row.change)}/${Math.abs(row.changePct).toFixed(2)}%`}
+                    </BlurMorph>
                   </span>
                   <span>
-                    <Sparkline closes={row.closes} up={up} />
+                    <BlurMorph morphKey={morph(row)}>
+                      <Sparkline closes={row.closes} up={up} />
+                    </BlurMorph>
                   </span>
                   <span className={funding == null ? "" : fundingUp ? "is-up" : "is-down"}>
                     {funding == null
@@ -377,7 +392,7 @@ function HeadCell({
   if (!sortKey || !sort || !onSort) {
     return (
       <span className="markets-head-cell">
-        <span>{label}</span>
+        <BlurMorph morphKey={label}>{label}</BlurMorph>
       </span>
     );
   }
@@ -393,7 +408,7 @@ function HeadCell({
       }
       onClick={() => onSort(sortKey)}
     >
-      <span>{label}</span>
+      <BlurMorph morphKey={label}>{label}</BlurMorph>
       <img src="/icons/caret-up-down-18.svg" alt="" aria-hidden width={18.72} height={18.72} />
     </button>
   );

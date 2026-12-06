@@ -11,6 +11,7 @@ import { useOrderBook } from "../../hooks/use-order-book";
 import { formatUsd, formatUsdw } from "../../lib/format";
 import type { TradeDeskState } from "../../hooks/useTradeDesk";
 import { TICKS } from "./OrderBook";
+import { LeverageSlider } from "./LeverageSlider";
 
 type Step = "ticket" | "review" | "filled";
 type OrderType = TradeDeskState["orderType"];
@@ -216,14 +217,19 @@ export function MobileOrderSheet({
             </button>
           </div>
 
-          <FlowSlider
-            value={pct}
-            min={0}
-            max={100}
-            unit="%"
-            label="Share of available margin"
-            onChange={setPct}
-          />
+          <div className="flow-lev-slider is-inset">
+            <LeverageSlider
+              value={pct}
+              min={0}
+              max={100}
+              unit="%"
+              label="Share of available margin"
+              head={false}
+              knob={19}
+              glow="clipped"
+              onChange={setPct}
+            />
+          </div>
 
           {/* One field for Limit and Trigger, so switching between them keeps
               the frame and only morphs its contents. */}
@@ -252,15 +258,17 @@ export function MobileOrderSheet({
               </button>
             </div>
             {levOpen ? (
-              <FlowSlider
-                value={leverage}
-                min={1}
-                max={market.maxLeverage}
-                unit="x"
-                label="Leverage"
-                onChange={setLeverage}
-                inset={false}
-              />
+              <div className="flow-lev-slider">
+                <LeverageSlider
+                  value={leverage}
+                  min={1}
+                  max={market.maxLeverage}
+                  head={false}
+                  knob={19}
+                  glow="clipped"
+                  onChange={setLeverage}
+                />
+              </div>
             ) : null}
             <Row label="Est. margin required" help>
               {margin ? `${formatUsdw(margin)} USDW` : "—"}
@@ -549,117 +557,6 @@ function Field({
         </span>
       ) : null}
     </label>
-  );
-}
-
-/**
- * Figma "Slider" (499:30696), Type = Percent or Leverage: a 4px track with six
- * ticks, the #ee63fc fill, a 19px knob and the value ("20 %", "20 x") on the
- * right. Tap the track to jump to the nearest tick; drag the knob to step.
- * A hidden native range input keeps keyboard and screen readers.
- */
-function FlowSlider({
-  value,
-  min,
-  max,
-  unit,
-  label,
-  onChange,
-  inset = true,
-}: {
-  value: number;
-  min: number;
-  max: number;
-  unit: string;
-  label: string;
-  onChange: (v: number) => void;
-  /** The percent slider sits 10px in from the card, like the rows. */
-  inset?: boolean;
-}) {
-  const areaRef = useRef<HTMLDivElement>(null);
-  const dragging = useRef(false);
-  const span = max - min || 1;
-  const clamp = (v: number) => Math.min(max, Math.max(min, v));
-  const p = (clamp(value) - min) / span;
-  const ticks = [0, 0.2, 0.4, 0.6, 0.8, 1];
-  /** Centre of a 1px tick at position q. */
-  const at = (q: number) => `calc((100% - 1px) * ${q} + 0.5px)`;
-
-  const posAt = (clientX: number) => {
-    const r = areaRef.current?.getBoundingClientRect();
-    if (!r || r.width <= 1) return 0;
-    return Math.min(1, Math.max(0, (clientX - r.left - 0.5) / (r.width - 1)));
-  };
-  const valueAt = (q: number) => clamp(Math.round(min + q * span));
-
-  const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return;
-    const r = areaRef.current?.getBoundingClientRect();
-    if (!r) return;
-    e.preventDefault();
-    const knobX = r.left + (r.width - 1) * p + 0.5;
-    if (Math.abs(e.clientX - knobX) <= 14) {
-      dragging.current = true;
-      e.currentTarget.setPointerCapture(e.pointerId);
-    } else {
-      // Figma tap zones: jump to the nearest tick.
-      onChange(valueAt(Math.round(posAt(e.clientX) * 5) / 5));
-    }
-  };
-  const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (dragging.current) onChange(valueAt(posAt(e.clientX)));
-  };
-  const endDrag = () => {
-    dragging.current = false;
-  };
-
-  return (
-    <div className={`flow-slider ${inset ? "is-inset" : ""}`}>
-      <div
-        ref={areaRef}
-        className="flow-slider-area"
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={endDrag}
-        onPointerCancel={endDrag}
-      >
-        <div className="flow-slider-track">
-          <div className="flow-slider-fill" style={{ width: at(p) }} />
-          {ticks.map((q) => (
-            <span
-              key={q}
-              aria-hidden
-              className={q <= p ? "is-under" : ""}
-              style={{ left: `calc((100% - 1px) * ${q})` }}
-            />
-          ))}
-        </div>
-        <img
-          src="/icons/slider-knob-19.svg"
-          alt=""
-          aria-hidden
-          width={19}
-          height={19}
-          className="flow-slider-knob"
-          style={{ left: at(p) }}
-        />
-        <input
-          type="range"
-          className="sr-only"
-          min={min}
-          max={max}
-          step={1}
-          value={clamp(value)}
-          aria-label={label}
-          aria-valuetext={`${value}${unit}`}
-          onChange={(e) => onChange(Number(e.target.value))}
-        />
-      </div>
-      <span className="flow-slider-value">
-        <span>{Math.round(clamp(value))}</span>
-        <span>{unit}</span>
-      </span>
-    </div>
   );
 }
 

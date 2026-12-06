@@ -38,7 +38,14 @@ function loadTradingView(): Promise<void> {
   return tvScriptPromise;
 }
 
-export function TradingChart({ marketKey }: { marketKey: MarketKey }) {
+export function TradingChart({
+  marketKey,
+  divider = true,
+}: {
+  marketKey: MarketKey;
+  /** The 1px line between the chart and the order book; off when the book is folded away. */
+  divider?: boolean;
+}) {
   const containerRef = useRef<HTMLDivElement>(null);
   const idRef = useRef(`tv_${marketKey}_${Math.random().toString(36).slice(2, 9)}`);
   const [ready, setReady] = useState(false);
@@ -177,7 +184,9 @@ export function TradingChart({ marketKey }: { marketKey: MarketKey }) {
       </div>
       <span
         aria-hidden
-        className="pointer-events-none absolute inset-y-0 right-0 hidden w-px bg-[linear-gradient(rgba(255,255,255,0.08),rgba(255,255,255,0.2))] xl:block"
+        className={`pointer-events-none absolute inset-y-0 right-0 hidden w-px bg-[linear-gradient(rgba(255,255,255,0.08),rgba(255,255,255,0.2))] transition-opacity duration-300 ease-out xl:block ${
+          divider ? "opacity-100" : "opacity-0"
+        }`}
       />
     </div>
   );

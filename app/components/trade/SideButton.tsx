@@ -98,13 +98,6 @@ export function SideButton({
       {/* Resting states. Pressed is a separate variant in Figma, so this whole
           stack hides instantly while pressing instead of sitting under it. */}
       <span aria-hidden className="pointer-events-none absolute inset-0 group-active:opacity-0">
-        {/* Inactive: 1% tint + background blur; fades in with the 300ms settle. */}
-        <span
-          className={`${layer} backdrop-blur-[5.4px] transition-opacity ${
-            active ? "opacity-0 duration-0" : "opacity-100 duration-300"
-          }`}
-          style={{ backgroundColor: `rgba(${rgb},0.01)` }}
-        />
         <span
           className={`${layer} transition-opacity ${
             active ? "opacity-0 duration-0" : "opacity-0 duration-100 group-hover:opacity-100"
@@ -130,9 +123,15 @@ export function SideButton({
       {/* Glow blob (36x38, 27px down, layer blur 77.5). Default and Inactive keep
           the text on top ("first on top"); Hover, Inactive hover and Pressed
           draw the blob over the text, which dims it slightly. */}
+      {/* Inactive, the side has no fill at all: the blob is off (fading out with
+          the 300ms settle) and only comes back on hover or while pressed. */}
       <span
         aria-hidden
-        className="pointer-events-none absolute top-[27px] left-1/2 z-[1] h-[38px] w-9 -translate-x-1/2 rounded-[300px] blur-[38.75px] group-hover:z-[3] group-active:z-[3]"
+        className={`pointer-events-none absolute top-[27px] left-1/2 z-[1] h-[38px] w-9 -translate-x-1/2 rounded-[300px] blur-[38.75px] transition-opacity ease-[cubic-bezier(0,0,0.58,1)] group-hover:z-[3] group-active:z-[3] motion-reduce:transition-none ${
+          active
+            ? "opacity-100 duration-0"
+            : "opacity-0 duration-300 group-hover:opacity-100 group-hover:duration-100 group-active:opacity-100 group-active:duration-0"
+        }`}
         style={{ backgroundColor: glow }}
       />
       <span

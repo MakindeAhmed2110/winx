@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, NavLink } from "react-router";
 import { ConnectButton } from "../ConnectButton";
 import { FaucetModal } from "./FaucetModal";
+import { SettingsMenu } from "./SettingsMenu";
 
 export function TradeHeader({ onFaucetClaimed }: { onFaucetClaimed?: () => void }) {
   const [faucetOpen, setFaucetOpen] = useState(false);
@@ -77,13 +78,7 @@ export function TradeHeader({ onFaucetClaimed }: { onFaucetClaimed?: () => void 
           </svg>
         </button>
         <ConnectButton />
-        <button
-          type="button"
-          className="trade-settings-btn"
-          aria-label="Settings"
-        >
-          <img src="/logo/gear.svg" alt="" width={16} height={16} />
-        </button>
+        <SettingsMenu />
       </div>
       <FaucetModal
         open={faucetOpen}

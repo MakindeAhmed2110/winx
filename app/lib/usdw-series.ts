@@ -15,6 +15,14 @@ const RANGE_DAYS: Record<string, number> = {
   All: 14,
 };
 
+/** How many days of transfer history a range reads (the widest covers them all). */
+export function historyDays(range: string): number {
+  return RANGE_DAYS[range] ?? 1;
+}
+
+/** The range whose history covers every other range's. */
+export const WIDEST_HISTORY = Object.entries(RANGE_DAYS).reduce((a, b) => (b[1] > a[1] ? b : a))[0];
+
 const CHUNK = 80_000n;
 const MAX_BLOCKS = 700_000n;
 

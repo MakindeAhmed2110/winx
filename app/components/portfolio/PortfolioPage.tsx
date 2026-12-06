@@ -17,7 +17,9 @@ import { TradeHeader } from "../trade/TradeHeader";
 import { TradeFooter } from "../trade/TradeFooter";
 import { CardGlow, type GlowLayer } from "../CardGlow";
 import { PageBackdrop } from "../PageBackdrop";
-import { SellAllPopup } from "../Popup";
+import { CloseAllPopup } from "../Popup";
+import { BlurMorph } from "../BlurMorph";
+import { MorphStage } from "../MorphStage";
 import { PortfolioOverviewSkeleton } from "../PageSkeletons";
 import { PositionsSkeleton, SkeletonCover, skelHost } from "../trade/TradeSkeletons";
 import { usePageReadyGate } from "../../lib/page-ready";
@@ -34,7 +36,7 @@ import { PortfolioChart } from "./PortfolioChart";
 
 type WorthView = "all" | "shielded" | "unshielded";
 type MobilePane = "worth" | "positions";
-type AccountTab = "positions" | "balances" | "tools" | "orders" | "trades" | "ordersHistory";
+type AccountTab = "positions" | "balances" | "tools" | "orders" | "trades";
 
 const WORTH_TABS: { id: WorthView; label: string }[] = [
   { id: "all", label: "All" },
@@ -47,10 +49,9 @@ const RANGES = ["1D", "2D", "7D", "2W", "1M", "All"];
 const ACCOUNT_TABS: { id: AccountTab; label: string }[] = [
   { id: "positions", label: "Positions" },
   { id: "balances", label: "Balances" },
-  { id: "tools", label: "Tools" },
+  { id: "tools", label: "Notes" },
   { id: "orders", label: "Open orders" },
   { id: "trades", label: "Trade history" },
-  { id: "ordersHistory", label: "Order history" },
 ];
 
 function marketLabel(marketId: number): string {
@@ -96,11 +97,16 @@ export function PortfolioPage() {
 
   const wallet = desk.usdwBal !== undefined ? Number(desk.usdwBal) / 1e6 : 0;
   const shielded = Number(desk.shieldedBal) / 1e6;
-  const perpsEquity = rows.reduce((sum, row) => sum + row.margin + row.pnl, 0);
+  // Each open position is worth its margin plus its P&L, and never less than
+  // nothing (a position can't lose more than its margin), so one deep loser
+  // doesn't cancel out the others' value.
+  const perpsEquity = rows.reduce((sum, row) => sum + Math.max(0, row.margin + row.pnl), 0);
   const pnl = rows.reduce((sum, row) => sum + row.pnl, 0);
-  const totalEquity = wallet + shielded + Math.max(perpsEquity, 0);
+  const totalEquity = wallet + shielded + perpsEquity;
+  // Private positions are shielded, so the Shielded tab counts them (and moves
+  // with their P&L); Unshielded is the wallet's USDW. Together they make All.
   const headline =
-    view === "shielded" ? shielded : view === "unshielded" ? wallet : totalEquity;
+    view === "shielded" ? shielded + perpsEquity : view === "unshielded" ? wallet : totalEquity;
   const connected = Boolean(desk.address);
   // The chips under the headline follow the balance tab: Shielded is the
   // shielded USDW and the private positions (no ETH: it only sits in the
@@ -127,7 +133,7 @@ export function PortfolioPage() {
   const usdw = useUsdwSeries(
     desk.address,
     connected
-      ? { total: principal, shielded, wallet }
+      ? { total: principal, shielded: principal - wallet, wallet }
       : { total: 0, shielded: 0, wallet: 0 },
     curvePositions,
     range,
@@ -226,27 +232,38 @@ export function PortfolioPage() {
             </div>
             <p className="portfolio-kicker">Total portfolio</p>
             <div className="portfolio-total">
-              <strong>${money(connected ? headline : 0)}</strong>
+              <strong>
+                <BlurMorph morphKey={view} variant="stage">${money(connected ? headline : 0)}</BlurMorph>
+              </strong>
               <span className={usdwChange >= 0 ? "is-up" : "is-down"}>
-                {usdwChange >= 0 ? "+" : "-"}
-                {Math.abs(usdwChangePct).toFixed(2)}%
+                <BlurMorph morphKey={view} variant="stage">
+                  {usdwChange >= 0 ? "+" : "-"}
+                  {Math.abs(usdwChangePct).toFixed(2)}%
+                </BlurMorph>
               </span>
             </div>
             <div className="portfolio-chips">
               <span>
                 {/* USDW balance: the minimal Winx logo (21 x 16). */}
-                <img className="portfolio-chip-winx" src="/logo/winx-minimal.svg" alt="" width={21} height={16} />
-                {money(connected ? chipUsdw : 0, 4)}
+                {/* The icon morphs with its value, so the whole chip blurs across. */}
+                <BlurMorph morphKey={view} variant="stage">
+                  <img className="portfolio-chip-winx" src="/logo/winx-minimal.svg" alt="" width={21} height={16} />
+                  {money(connected ? chipUsdw : 0, 4)}
+                </BlurMorph>
               </span>
               <i />
               <span>
-                <img src="/assets/eth.svg" alt="" width={16} height={16} />
-                {view === "shielded" ? (0).toFixed(6) : desk.ethDisplay}
+                <BlurMorph morphKey={view} variant="stage">
+                  <img src="/assets/eth.svg" alt="" width={16} height={16} />
+                  {view === "shielded" ? (0).toFixed(6) : desk.ethDisplay}
+                </BlurMorph>
               </span>
               <i />
               <span>
-                <img src="/assets/btc.svg" alt="" width={16} height={16} />
-                {(connected && view !== "unshielded" ? btcQty : 0).toFixed(4)}
+                <BlurMorph morphKey={view} variant="stage">
+                  <img src="/assets/btc.svg" alt="" width={16} height={16} />
+                  {(connected && view !== "unshielded" ? btcQty : 0).toFixed(4)}
+                </BlurMorph>
               </span>
             </div>
           </div>
@@ -264,11 +281,20 @@ export function PortfolioPage() {
                 </button>
               ))}
             </div>
-            <PortfolioChart points={usdw.points} start={usdw.start} end={usdw.end} />
+            <PortfolioChart
+              points={usdw.points}
+              start={usdw.start}
+              end={usdw.end}
+              sample={usdw.sample}
+              breakdown={usdw.breakdown}
+            />
           </div>
           <div className="portfolio-stats">
             {/* The Shielded and Unshielded rows are the split shown under All;
                 on those tabs the headline already is that balance. */}
+            {/* Switching All / Shielded / Unshielded morphs the list as the Markets
+                tabs do: the old rows blur out, the new ones blur in, the height eases. */}
+            <MorphStage id={view} animate={phase === "done"}>
             {stats
               .filter(([key]) => view === "all" || (key !== "shielded" && key !== "unshielded"))
               .map(([key, label, value, up]) => (
@@ -279,6 +305,7 @@ export function PortfolioPage() {
                 </b>
               </div>
             ))}
+            </MorphStage>
           </div>
         </section>
 
@@ -384,17 +411,23 @@ export function PortfolioPage() {
       ) : null}
 
       {sellAll ? (
-        <SellAllPopup
-          count={rows.length}
-          pnl={pnl}
+        <CloseAllPopup
+          items={rows.map((row) => ({
+            id: row.position.commitment,
+            asset: `${marketLabel(row.position.marketId)} ${row.position.isLong ? "Long" : "Short"}`,
+            pnl: row.pnl,
+            pct: row.pct,
+          }))}
           busy={closingAll}
           onCancel={() => setSellAll(false)}
-          onConfirm={() => {
+          onConfirm={(ids) => {
             void (async () => {
               setClosingAll(true);
               try {
                 // Closes go one after another; each proves and settles on its own.
-                for (const row of rows) await desk.onClosePosition(row.position);
+                for (const row of rows) {
+                  if (ids.includes(row.position.commitment)) await desk.onClosePosition(row.position);
+                }
               } finally {
                 setClosingAll(false);
                 setSellAll(false);
@@ -518,7 +551,7 @@ function PositionsTable({
   busy: boolean;
   canClose: boolean;
   onClose: (position: LocalPosition) => void;
-  /** Opens Figma's Sell all popup. */
+  /** Opens Figma's Close all popup. */
   onSellAll: () => void;
 }) {
   return (
@@ -540,7 +573,7 @@ function PositionsTable({
             disabled={busy || !canClose || rows.length === 0}
             onClick={onSellAll}
           >
-            Sell all
+            Close all
           </button>
         </span>
       </div>
@@ -560,7 +593,7 @@ function PositionsTable({
                 {up ? "" : "-"}${Math.abs(row.pnl).toLocaleString("en-US", { maximumFractionDigits: 0 })} (
                 {Math.abs(row.pct).toFixed(1)}%)
               </span>
-              {/* Figma row actions: the glass Sell button and a More button. */}
+              {/* Figma row actions: the glass Close button and a More button. */}
               <span className="portfolio-row-action">
                 <button
                   type="button"
@@ -568,7 +601,7 @@ function PositionsTable({
                   disabled={busy || !canClose}
                   onClick={() => onClose(row.position)}
                 >
-                  Sell
+                  Close
                 </button>
                 <button
                   type="button"

@@ -83,6 +83,8 @@ export default defineConfig(({ mode }) => {
       global: "globalThis",
     },
     server: {
+      // Allow Cloudflare quick-tunnel hostnames so the dev server can be shared.
+      allowedHosts: [".trycloudflare.com"],
       fs: {
         allow: [".."],
       },

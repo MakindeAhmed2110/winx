@@ -21,6 +21,14 @@ export function TabFrame({
     const list = ref.current?.parentElement;
     if (!list) return;
     const measure = () => {
+      // A hidden page (kept mounted while another route shows) measures 0.
+      // Forget the box then, so showing the page places the frame without a
+      // slide from the list's left edge.
+      if (!list.getClientRects().length) {
+        setBox(null);
+        setReady(false);
+        return;
+      }
       const tab = list.querySelector<HTMLElement>('[aria-selected="true"]');
       if (tab) setBox({ x: tab.offsetLeft, w: tab.offsetWidth });
     };

@@ -360,6 +360,9 @@ function MarketRow({
       style={{ animationDelay: `${index * 45}ms`, order }}
       role="option"
       aria-selected={active}
+      // The whole row picks the market, gaps and padding included. The cells
+      // stay buttons for the keyboard; their clicks bubble up to here.
+      onClick={() => onPick(marketKey)}
     >
       <div className="market-picker-market">
         {/* Figma: solid star when watched, outline star when not. */}
@@ -368,7 +371,11 @@ function MarketRow({
           className="market-picker-star"
           aria-label={watched ? `Remove ${m.label} from watchlist` : `Add ${m.label} to watchlist`}
           aria-pressed={watched}
-          onClick={() => onToggleWatch(marketKey)}
+          onClick={(event) => {
+            // Starring doesn't also pick the market.
+            event.stopPropagation();
+            onToggleWatch(marketKey);
+          }}
         >
           <img
             src={watched ? "/icons/star-filled-16.svg" : "/icons/star-16.svg"}
@@ -377,7 +384,7 @@ function MarketRow({
             height={16}
           />
         </button>
-        <button type="button" className="market-picker-select" onClick={() => onPick(marketKey)}>
+        <button type="button" className="market-picker-select">
           <img src={m.icon} alt="" width={19} height={19} />
           <span className="market-picker-pair">{m.label}</span>
           <span className="market-picker-lev">
@@ -385,14 +392,13 @@ function MarketRow({
           </span>
         </button>
       </div>
-      <button type="button" className="market-picker-cell tabular-nums" onClick={() => onPick(marketKey)}>
+      <button type="button" className="market-picker-cell tabular-nums">
         {price == null ? "—" : formatUsd(price, m.priceDecimals === 0 ? 0 : m.priceDecimals)}
       </button>
       {/* Figma: "$1,842/1.93%" in green; losses in red with a minus sign. */}
       <button
         type="button"
         className={`market-picker-cell tabular-nums ${up === true ? "is-up" : up === false ? "is-down" : ""}`}
-        onClick={() => onPick(marketKey)}
       >
         {change == null || changePct == null
           ? "—"
@@ -400,7 +406,7 @@ function MarketRow({
               maximumFractionDigits: Math.abs(change) >= 100 ? 0 : 2,
             })}/${Math.abs(changePct).toFixed(2)}%`}
       </button>
-      <button type="button" className="market-picker-cell tabular-nums" onClick={() => onPick(marketKey)}>
+      <button type="button" className="market-picker-cell tabular-nums">
         {volumeLabel(stats?.dailyVolume)}
       </button>
     </div>

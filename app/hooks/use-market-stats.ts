@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { readLiveCache, writeLiveCache } from "../lib/live-cache";
 import { extendedMarketStatsUrl, liveMarketFetch, parseMarketStats, type MarketStats } from "../lib/market-stats";
 
 /** A request that hangs past this is dropped so the poll can carry on. */
@@ -26,7 +27,9 @@ const entries = new Map<string, Entry>();
 function entryFor(market: string): Entry {
   let entry = entries.get(market);
   if (!entry) {
-    entry = { error: false, listeners: new Map(), inflight: false };
+    // Start from the last visit's stats (if recent) while the first poll runs.
+    const cached = readLiveCache<MarketStats>(`stats:${market}`) ?? undefined;
+    entry = { data: cached, error: false, listeners: new Map(), inflight: false };
     entries.set(market, entry);
   }
   return entry;
@@ -55,6 +58,7 @@ function poll(market: string, entry: Entry) {
     .then(
       (data) => {
         entry.data = data;
+        writeLiveCache(`stats:${market}`, () => data);
         entry.error = false;
       },
       () => {

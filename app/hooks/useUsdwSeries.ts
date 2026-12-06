@@ -8,7 +8,7 @@ import {
   type CurvePosition,
 } from "../lib/portfolio-curve";
 import { demoActive, useDemoState } from "../lib/demo-account";
-import { loadPrincipalSteps, type PrincipalSteps } from "../lib/usdw-series";
+import { historyDays, loadPrincipalSteps, WIDEST_HISTORY, type PrincipalSteps } from "../lib/usdw-series";
 
 const FALLBACKS = ["PT5M", "PT15M", "PT30M", "PT1H", "PT4H", "P1D"];
 
@@ -43,10 +43,16 @@ export type BalanceView = "all" | "shielded" | "unshielded";
 
 const NO_STEPS: PrincipalSteps = { total: [], wallet: [], shielded: [] };
 
+/** The Portfolio chart's ranges (PortfolioPage's range buttons). */
+const RANGES = ["1D", "2D", "7D", "2W", "1M", "All"];
+
+const DAY = 86_400_000;
+
 /**
  * The Portfolio chart's series for the selected balance tab. "all" is cash plus
- * open positions; "shielded" and "unshielded" are just that balance, each with
- * its own transfer history, so the chart and its % follow the tab.
+ * open positions; "shielded" is the shielded notes plus the private positions
+ * and "unshielded" the wallet, each with its own transfer history, so the
+ * chart and its % follow the tab.
  */
 export function useUsdwSeries(
   address: `0x${string}` | undefined,
@@ -55,7 +61,10 @@ export function useUsdwSeries(
   range: string,
   view: BalanceView = "all",
 ) {
-  const [candles, setCandles] = useState<Record<number, Candle[]>>({});
+  // Candles and transfer history for every range are loaded up front, so
+  // switching range draws the right line at once and the chart can morph
+  // straight to it, with no second jump when data for the new window lands.
+  const [candles, setCandles] = useState<Record<string, Record<number, Candle[]>>>({});
   const [history, setHistory] = useState<PrincipalSteps>(NO_STEPS);
   const principal = balances.total;
   const demo = useDemoState();
@@ -65,31 +74,44 @@ export function useUsdwSeries(
   const cashKey = Math.round(principal * 100);
   const opened = positions.map((position) => position.createdAt).filter((time) => time > 0);
   const earliest = opened.length > 0 ? Math.min(...opened) : 0;
-  const windowKey = `${range}:${earliest}`;
 
   useEffect(() => {
     let cancel = false;
     const now = Date.now();
-    const window = curveWindow(range, positions, [], now);
-    const historyStart = earliest > 0 ? Math.min(earliest, window.start) : window.start;
-    const spec = candleSpec(historyStart, now);
-    void Promise.all(
-      marketCandleTargets().map(async (target) => {
-        const rows = await fetchCandles(target.extendedMarket, spec.interval, spec.limit);
-        return [target.marketId, rows] as const;
-      }),
-    ).then((rows) => {
-      if (cancel) return;
-      const next: Record<number, Candle[]> = {};
-      for (const [marketId, series] of rows) next[marketId] = series;
-      setCandles(next);
-    });
+    // Ranges that need the same candles share one fetch.
+    const specs = new Map<string, { interval: string; limit: number; ranges: string[] }>();
+    for (const item of RANGES) {
+      const window = curveWindow(item, positions, [], now);
+      const historyStart = earliest > 0 ? Math.min(earliest, window.start) : window.start;
+      const spec = candleSpec(historyStart, now);
+      const id = `${spec.interval}:${spec.limit}`;
+      const entry = specs.get(id) ?? { ...spec, ranges: [] };
+      entry.ranges.push(item);
+      specs.set(id, entry);
+    }
+    for (const spec of specs.values()) {
+      void Promise.all(
+        marketCandleTargets().map(async (target) => {
+          const rows = await fetchCandles(target.extendedMarket, spec.interval, spec.limit);
+          return [target.marketId, rows] as const;
+        }),
+      ).then((rows) => {
+        if (cancel) return;
+        const next: Record<number, Candle[]> = {};
+        for (const [marketId, series] of rows) next[marketId] = series;
+        setCandles((prev) => {
+          const merged = { ...prev };
+          for (const item of spec.ranges) merged[item] = next;
+          return merged;
+        });
+      });
+    }
     return () => {
       cancel = true;
     };
     // positions are read for the window only; mark ticks must not refetch candles
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [windowKey]);
+  }, [earliest]);
 
   useEffect(() => {
     if (demoOn) {
@@ -104,8 +126,9 @@ export function useUsdwSeries(
     }
     let cancel = false;
     // Wallet and shielded balances refresh separately, so wait for both to settle.
+    // The widest range's history covers every narrower range, so it's loaded once.
     const timer = window.setTimeout(() => {
-      void loadPrincipalSteps(address, range)
+      void loadPrincipalSteps(address, WIDEST_HISTORY)
         .then((next) => {
           if (!cancel) setHistory(next);
         })
@@ -117,15 +140,32 @@ export function useUsdwSeries(
       cancel = true;
       window.clearTimeout(timer);
     };
-  }, [address, range, cashKey, demoOn, demo.steps]);
+  }, [address, cashKey, demoOn, demo.steps]);
+
+  // Each range reads only its own days of history, as when it loaded its own.
+  const steps = useMemo(() => {
+    if (demoOn) return history;
+    const since = Date.now() - historyDays(range) * DAY;
+    const keep = (list: PrincipalSteps["total"]) => list.filter((step) => step.t >= since);
+    return { total: keep(history.total), wallet: keep(history.wallet), shielded: keep(history.shielded) };
+  }, [history, range, demoOn]);
+
+  // Until this range's candles are in, use any range's so the curve isn't flat.
+  const rangeCandles = candles[range] ?? Object.values(candles)[0] ?? {};
 
   return useMemo(() => {
-    if (view === "shielded") {
-      return buildEquityCurve({ principal: balances.shielded, positions: [], candles, steps: history.shielded, range });
-    }
-    if (view === "unshielded") {
-      return buildEquityCurve({ principal: balances.wallet, positions: [], candles, steps: history.wallet, range });
-    }
-    return buildEquityCurve({ principal, positions, candles, steps: history.total, range });
-  }, [view, principal, balances.shielded, balances.wallet, positions, candles, history, range]);
+    // All three are built so the chart tooltip can show the split at any time.
+    const total = buildEquityCurve({ principal, positions, candles: rangeCandles, steps: steps.total, range });
+    // Shielded holds the private positions (balances.shielded includes their margin).
+    const shielded = buildEquityCurve({ principal: balances.shielded, positions, candles: rangeCandles, steps: steps.shielded, range });
+    const unshielded = buildEquityCurve({ principal: balances.wallet, positions: [], candles: rangeCandles, steps: steps.wallet, range });
+    const shown = view === "shielded" ? shielded : view === "unshielded" ? unshielded : total;
+    /** Total, shielded and unshielded USDW at time t (the chart tooltip). */
+    const breakdown = (t: number) => ({
+      total: total.sample(t, 0),
+      shielded: shielded.sample(t, 0),
+      unshielded: unshielded.sample(t, 0),
+    });
+    return { ...shown, breakdown };
+  }, [view, principal, balances.shielded, balances.wallet, positions, rangeCandles, steps, range]);
 }

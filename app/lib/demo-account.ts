@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { marketStatsSnapshot } from "../hooks/use-market-stats";
 import { markets } from "./config";
 import { extendedMarketStatsUrl, liveMarketFetch, parseMarketStats } from "./market-stats";
 import type { CashStep } from "./portfolio-curve";
@@ -120,10 +121,18 @@ function marketById(marketId: number) {
   return marketId === markets.eth.id ? markets.eth : markets.btc;
 }
 
-/** Current Extended mark, the same feed the positions panel prices with. */
+/**
+ * Current Extended mark, the same feed the positions panel prices with. Uses
+ * the shared stats poll's latest answer (a few seconds old at most while the
+ * ticker is up) and only asks Extended itself when there is none: that request
+ * goes through the dev proxy and took over a second.
+ */
 export async function demoMark(marketId: number): Promise<number | null> {
+  const extendedMarket = marketById(marketId).extendedMarket;
+  const cached = marketStatsSnapshot(extendedMarket).data;
+  if (cached && (cached.markPrice || cached.lastPrice)) return cached.markPrice || cached.lastPrice;
   try {
-    const res = await fetch(extendedMarketStatsUrl(marketById(marketId).extendedMarket), liveMarketFetch);
+    const res = await fetch(extendedMarketStatsUrl(extendedMarket), liveMarketFetch);
     if (!res.ok) return null;
     const body = (await res.json()) as { data?: { marketStats?: Record<string, string | number> }[] };
     const raw = body.data?.[0]?.marketStats;

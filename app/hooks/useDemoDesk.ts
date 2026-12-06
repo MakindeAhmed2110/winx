@@ -21,7 +21,7 @@ type DeskInput = {
   leverage: number;
   sizeUsd: string;
   markUsd: number | null;
-  setBottomTab: (tab: "positions" | "balances" | "notes" | "orders" | "history") => void;
+  setBottomTab: (tab: "positions" | "balances" | "notes" | "orders" | "history" | "orderHistory") => void;
 };
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -56,7 +56,6 @@ export function useDemoDesk<T extends DeskInput>(real: T): T {
     }
     setStatus({ kind: "work", text: "Opening the demo position…" });
     try {
-      await sleep(1_400);
       const entry = (await demoMark(market.id)) ?? markUsd;
       if (!entry) throw new Error("No price for this market yet. Try again in a moment.");
       const pos = demoAccount.open({ marketId: market.id, isLong, leverage, margin, entry });
@@ -83,7 +82,6 @@ export function useDemoDesk<T extends DeskInput>(real: T): T {
   const onClosePosition = useCallback(async (pos: LocalPosition) => {
     setStatus({ kind: "work", text: "Closing the demo position…" });
     try {
-      await sleep(1_100);
       const exit = (await demoMark(pos.marketId)) ?? Number(pos.entryPrice) / 1e8;
       const { payout } = demoAccount.close(pos.commitment, exit);
       setSuccess({

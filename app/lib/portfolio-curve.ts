@@ -99,6 +99,24 @@ function principalAt(principalNow: number, steps: CashStep[], time: number): num
   return value;
 }
 
+const smoothstep = (u: number) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));
+
+/**
+ * Cash principal at `time` with each step eased in over the `round` ms just
+ * before it lands (an S, like the chart's rounded corners), instead of a jump.
+ */
+function principalRounded(principalNow: number, steps: CashStep[], time: number, round: number): number {
+  let value = principalNow;
+  for (const step of steps) {
+    const ahead = round > 0 ? 1 - smoothstep((time - step.t) / round + 1) : step.t > time ? 1 : 0;
+    value -= step.delta * ahead;
+  }
+  return value;
+}
+
+/** A curve's value at any time, with its cash steps rounded over `round` ms. */
+export type CurveSampler = (time: number, round: number) => number;
+
 /** Portfolio USDW across the range: cash principal plus each position's dollar move. */
 export function buildEquityCurve(args: {
   principal: number;
@@ -107,7 +125,7 @@ export function buildEquityCurve(args: {
   steps: CashStep[];
   range: string;
   now?: number;
-}): { points: EquitySample[]; start: number; end: number } {
+}): { points: EquitySample[]; start: number; end: number; sample: CurveSampler } {
   const now = args.now ?? Date.now();
   const { start, end } = curveWindow(args.range, args.positions, args.steps, now);
   const span = Math.max(1, end - start);
@@ -133,7 +151,17 @@ export function buildEquityCurve(args: {
   }, 0);
   const endValue = Math.max(0, args.principal + live);
   points[points.length - 1] = { t: end, v: endValue };
-  return { points, start, end };
+  // The same curve at any moment, so the chart can draw it at any zoom with
+  // corners that keep their size on screen.
+  const sample: CurveSampler = (time, round) => {
+    const t = Math.min(end, time);
+    const pnl = args.positions.reduce(
+      (sum, position) => sum + legPnl(position, args.candles[position.marketId] ?? [], t, now),
+      0,
+    );
+    return Math.max(0, principalRounded(args.principal, steps, t, round) + pnl);
+  };
+  return { points, start, end, sample };
 }
 
 export function marketCandleTargets(): { marketId: number; extendedMarket: string }[] {

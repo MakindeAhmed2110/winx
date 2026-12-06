@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { MarketStats } from "../lib/market-stats";
 import { marketStatsSnapshot, subscribeMarketStats } from "./use-market-stats";
-import { rangeSpec, type ListedMarket, type RangeId } from "../lib/markets-board";
+import { MARKET_RANGES, rangeSpec, type ListedMarket, type RangeId } from "../lib/markets-board";
 
 export type BoardQuote = {
   stats?: MarketStats;
@@ -26,9 +26,14 @@ async function fetchCloses(extendedMarket: string, range: RangeId): Promise<numb
     .filter((close) => Number.isFinite(close));
 }
 
-/** Live Extended marks, funding, and range candles for the listed markets. */
+/**
+ * Live Extended marks, funding, and range candles for the listed markets.
+ * Candles for every range are loaded up front (and refreshed together), so
+ * switching 1D / 2D / 7D / 2W / 1M on the heatmap is instant.
+ */
 export function useMarketsBoard(listed: ListedMarket[] | null, range: RangeId) {
-  const [quotes, setQuotes] = useState<Record<string, BoardQuote>>({});
+  const [stats, setStats] = useState<Record<string, MarketStats>>({});
+  const [closes, setCloses] = useState<Partial<Record<RangeId, Record<string, number[]>>>>({});
   const key = listed?.map((market) => market.extendedMarket).join("|") ?? "";
 
   useEffect(() => {
@@ -36,11 +41,11 @@ export function useMarketsBoard(listed: ListedMarket[] | null, range: RangeId) {
     // Stats come from the shared per-market poll (use-market-stats), the same
     // one the Perps ticker and picker use, so this page adds no requests of its own.
     const sync = () => {
-      setQuotes((prev) => {
+      setStats((prev) => {
         const merged = { ...prev };
         for (const market of listed) {
-          const stats = marketStatsSnapshot(market.extendedMarket).data;
-          if (stats) merged[market.key] = { closes: prev[market.key]?.closes ?? [], stats };
+          const data = marketStatsSnapshot(market.extendedMarket).data;
+          if (data) merged[market.key] = data;
         }
         return merged;
       });
@@ -54,34 +59,39 @@ export function useMarketsBoard(listed: ListedMarket[] | null, range: RangeId) {
     if (!listed?.length) return;
     let cancelled = false;
 
-    const loadCandles = async () => {
+    // Each range lands on its own as soon as its candles are in.
+    const loadRange = async (id: RangeId) => {
       const next: Record<string, number[]> = {};
       await Promise.all(
         listed.map(async (market) => {
           try {
-            next[market.key] = await fetchCloses(market.extendedMarket, range);
+            next[market.key] = await fetchCloses(market.extendedMarket, id);
           } catch {
             next[market.key] = [];
           }
         }),
       );
       if (cancelled) return;
-      setQuotes((prev) => {
-        const merged = { ...prev };
-        for (const [id, closes] of Object.entries(next)) {
-          merged[id] = { stats: prev[id]?.stats, closes };
-        }
-        return merged;
-      });
+      setCloses((prev) => ({ ...prev, [id]: next }));
+    };
+    const loadAll = () => {
+      for (const item of MARKET_RANGES) void loadRange(item.id);
     };
 
-    void loadCandles();
-    const id = window.setInterval(() => void loadCandles(), 20_000);
+    loadAll();
+    const id = window.setInterval(loadAll, 20_000);
     return () => {
       cancelled = true;
       window.clearInterval(id);
     };
-  }, [key, range, listed]);
+  }, [key, listed]);
 
-  return quotes;
+  return useMemo(() => {
+    const out: Record<string, BoardQuote> = {};
+    const current = closes[range] ?? {};
+    for (const market of listed ?? []) {
+      out[market.key] = { stats: stats[market.key], closes: current[market.key] ?? [] };
+    }
+    return out;
+  }, [listed, stats, closes, range]);
 }

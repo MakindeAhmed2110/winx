@@ -10,14 +10,18 @@ type Layer = { id: string; node: ReactNode; leaving: boolean };
  * out while the new ones come into focus, and the frame's height eases from
  * the old size to the new one (the order flow's cubic-bezier(0.22, 1, 0.36, 1)).
  * Size changes within the same view (rows loading, a search) ease the same way.
+ * With `animate` off (while the page is still loading in) views swap and the
+ * frame resizes at once, so entering a page never plays the tab-switch morph.
  */
 export function MorphStage({
   id,
   className = "",
+  animate = true,
   children,
 }: {
   id: string;
   className?: string;
+  animate?: boolean;
   children: ReactNode;
 }) {
   const [layers, setLayers] = useState<Layer[]>([{ id, node: null, leaving: false }]);
@@ -33,13 +37,17 @@ export function MorphStage({
   const switching = live?.id !== id;
   useLayoutEffect(() => {
     if (!switching) return;
+    if (!animate) {
+      setLayers([{ id, node: null, leaving: false }]);
+      return;
+    }
     setLayers((prev) => [
       ...prev
         .filter((layer) => !layer.leaving)
         .map((layer) => ({ ...layer, node: shown.current, leaving: true })),
       { id, node: null, leaving: false },
     ]);
-  }, [id, switching]);
+  }, [id, switching, animate]);
 
   useEffect(() => {
     if (!switching) shown.current = children;
@@ -58,7 +66,9 @@ export function MorphStage({
   useLayoutEffect(() => {
     const el = currentRef.current;
     if (!el) return;
-    const measure = () => setHeight(el.offsetHeight);
+    // A hidden page (kept mounted while another route shows) measures 0. Drop
+    // the fixed height then, so showing the page again doesn't ease from 0.
+    const measure = () => setHeight(el.getClientRects().length ? el.offsetHeight : null);
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(el);
@@ -68,21 +78,25 @@ export function MorphStage({
   // Clip while the height eases, so the old view can't spill out of the frame.
   const lastHeight = useRef<number | null>(null);
   useEffect(() => {
-    if (height == null) return;
+    if (height == null) {
+      lastHeight.current = null;
+      setMoving(false);
+      return;
+    }
     const previous = lastHeight.current;
     lastHeight.current = height;
-    if (previous == null || previous === height) return;
+    if (!animate || previous == null || previous === height) return;
     setMoving(true);
     const timer = window.setTimeout(() => setMoving(false), MORPH_MS);
     return () => window.clearTimeout(timer);
-  }, [height]);
+  }, [height, animate]);
 
   const morphing = layers.some((layer) => layer.leaving);
 
   return (
     <div
       className={`morph-stage ${moving || morphing ? "is-moving" : ""} ${className}`}
-      style={height == null ? undefined : { height }}
+      style={height == null || !animate ? undefined : { height }}
     >
       {layers.map((layer) =>
         layer.leaving ? (

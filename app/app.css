@@ -1810,13 +1810,14 @@ html:not(.winx-privy-open) [data-privy-dialog] {
   height: 32px;
   padding: 0 10px;
   background: rgba(255, 255, 255, 0.05);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.15);
+  /* Same stroke as the order form's fields (OrderForm FIELD_STROKE). */
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.075);
   transition: box-shadow 200ms cubic-bezier(0, 0, 0.58, 1);
 }
 
 .market-picker-search:focus-within,
 .market-picker-search:has(input:not(:placeholder-shown)) {
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.6);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.175);
 }
 
 .market-picker-search input {
@@ -1984,6 +1985,7 @@ html:not(.winx-privy-open) [data-privy-dialog] {
   align-items: center;
   height: 35px;
   padding: 0 10px;
+  cursor: pointer;
   opacity: 0;
   transform: translateY(6px);
   animation: market-row-in 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards;
@@ -2351,6 +2353,78 @@ html:not(.winx-privy-open) [data-privy-dialog] {
   animation: trade-tab-in 0.3s ease;
 }
 
+/* Figma account panel, right of the tabs: Filter and the Traders panel
+   toggle in the tab font. The toggle carries the selected tab's 3px white
+   stroke while the order panel shows. */
+.pos-head-btn {
+  position: relative;
+  display: flex;
+  height: 19px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  border: 0;
+  background: transparent;
+  color: #fff;
+  font-family: var(--font-display);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.8px;
+  line-height: normal;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+  opacity: 1;
+  transition: opacity 200ms cubic-bezier(0, 0, 0.58, 1);
+}
+
+.pos-head-btn > span,
+.pos-head-btn > img {
+  position: relative;
+}
+
+.pos-head-btn > span {
+  text-box: trim-both cap alphabetic;
+}
+
+/* The tabs' hover fill (.trade-tab::before): 10% grey, half strength on hover. */
+.pos-head-btn::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgba(217, 217, 217, 0.1);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 200ms cubic-bezier(0, 0, 0.58, 1);
+}
+
+.pos-head-btn:hover:not(:disabled)::before {
+  opacity: 0.5;
+}
+
+.pos-head-btn:hover:not(:disabled),
+.pos-head-btn.is-on,
+.pos-head-btn.is-active {
+  opacity: 1;
+}
+
+.pos-head-btn:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.pos-head-btn.is-active::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -3px;
+  height: 3px;
+  background: #fff;
+  transform-origin: center;
+  animation: trade-tab-in 0.3s ease;
+}
+
 .trade-swap {
   animation: trade-swap 0.3s ease;
 }
@@ -2444,9 +2518,16 @@ html:not(.winx-privy-open) [data-privy-dialog] {
   animation: book-in 260ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+/* Order book and trades rows appear like the market picker's rows: up 8px
+   and in over 320ms (market-row-in); hidden until their stagger delay. */
+.book-row-in {
+  animation: market-row-in 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .book-flash,
-  .book-in {
+  .book-in,
+  .book-row-in {
     animation: none;
   }
 }
@@ -4765,7 +4846,22 @@ button.markets-head-cell:hover span {
   background:
     radial-gradient(ellipse at 8% 0%, rgba(184, 188, 249, 0.08), transparent 42%),
     rgba(0, 0, 0, 0.5);
+  position: relative;
+  isolation: isolate;
+}
+
+/* The card's 25px blur sits on a layer behind its content rather than on
+   the card itself: an element with backdrop-filter becomes the backdrop root
+   for everything inside it, which left the chart tooltip's own blur with
+   nothing to blur (the line showed straight through it). */
+.portfolio-overview::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  -webkit-backdrop-filter: blur(25px);
   backdrop-filter: blur(25px);
+  pointer-events: none;
 }
 
 .portfolio-overview-chart {
@@ -5013,6 +5109,37 @@ button.markets-head-cell:hover span {
 
 .portfolio-chart-x .is-aug {
   display: none;
+}
+
+/* The dates move with the chart's zoom: each is placed at its time. */
+.portfolio-chart-x-track {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow-x: clip;
+}
+
+/* Mid-zoom (PortfolioChart sets --x-mask, 0 to 1): dates leaving or entering
+   at the left fade out over 48px instead of being cut off at the edge. */
+.portfolio-chart-x-track[style*="--x-mask"] {
+  -webkit-mask-image: linear-gradient(
+    to right,
+    rgb(0 0 0 / calc(1 - var(--x-mask))) 0,
+    #000 48px
+  );
+  mask-image: linear-gradient(to right, rgb(0 0 0 / calc(1 - var(--x-mask))) 0, #000 48px);
+}
+
+.portfolio-chart-x-track > span {
+  position: absolute;
+  top: 0;
+  white-space: nowrap;
+}
+
+.portfolio-chart-x-track > .portfolio-chart-x-sizer {
+  position: static;
+  display: block;
+  visibility: hidden;
 }
 
 .portfolio-account {
@@ -7175,6 +7302,10 @@ button.markets-head-cell:hover span {
       url("data:image/svg+xml;utf8,<svg viewBox='0 0 372 739' xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='none'><rect x='0' y='0' height='100%' width='100%' fill='url(%23grad)' opacity='0.15000000596046448'/><defs><radialGradient id='grad' gradientUnits='userSpaceOnUse' cx='0' cy='0' r='10' gradientTransform='matrix(21.629 48.38 -4.2949 28.525 276.02 27.626)'><stop stop-color='rgba(184,188,249,1)' offset='0'/><stop stop-color='rgba(181,142,249,0.65)' offset='0.23077'/><stop stop-color='rgba(177,95,248,0.3)' offset='0.46154'/><stop stop-color='rgba(89,48,124,0.15)' offset='0.73077'/><stop stop-color='rgba(0,0,0,0)' offset='1'/></radialGradient></defs></svg>"),
       url("data:image/svg+xml;utf8,<svg viewBox='0 0 372 739' xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='none'><rect x='0' y='0' height='100%' width='100%' fill='url(%23grad)' opacity='0.20000000298023224'/><defs><radialGradient id='grad' gradientUnits='userSpaceOnUse' cx='0' cy='0' r='10' gradientTransform='matrix(43.122 109.44 -20.774 12.573 69.41 79.171)'><stop stop-color='rgba(184,188,249,1)' offset='0'/><stop stop-color='rgba(181,142,249,0.65)' offset='0.23077'/><stop stop-color='rgba(177,95,248,0.3)' offset='0.46154'/><stop stop-color='rgba(89,48,124,0.15)' offset='0.73077'/><stop stop-color='rgba(0,0,0,0)' offset='1'/></radialGradient></defs></svg>");
     background-size: 100% 100%;
+  }
+
+  .portfolio-overview::before {
+    -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
 
@@ -7614,6 +7745,16 @@ button.markets-head-cell:hover span {
   cursor: pointer;
 }
 
+/* The phone sheet uses the desktop leverage slider (LeverageSlider.tsx) with
+   a 19px knob; the share slider sits 10px in from the card, like the rows. */
+.flow-lev-slider {
+  width: 100%;
+}
+
+.flow-lev-slider.is-inset {
+  padding: 0 10px;
+}
+
 /* Figma "Slider": 25px area, 4px track 9px down, six ticks, 19px knob. */
 .flow-slider {
   display: flex;
@@ -7654,7 +7795,7 @@ button.markets-head-cell:hover span {
   pointer-events: none;
 }
 
-/* Figma fills with #ee63fc in Overlay. Blend modes can't reach through the
+/* Figma fills with #e390ff in Overlay. Blend modes can't reach through the
    card's backdrop blur, so the overlay is baked over the track's look on the
    card (#2c2c2c), as the desktop leverage slider does. */
 .flow-slider-fill {
@@ -7663,7 +7804,7 @@ button.markets-head-cell:hover span {
   bottom: 0;
   left: 0;
   background-color: #2c2c2c;
-  background-image: linear-gradient(#ee63fc, #ee63fc);
+  background-image: linear-gradient(#e390ff, #e390ff);
   background-blend-mode: overlay;
 }
 
@@ -7676,7 +7817,7 @@ button.markets-head-cell:hover span {
 }
 
 .flow-slider-track > span.is-under {
-  background: #fad1fe;
+  background: #f7deff;
 }
 
 .flow-slider-knob {
@@ -8398,9 +8539,10 @@ button.markets-mobile-link {
   animation: fig-pop 0.24s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-/* Swap's haze is at 10%. */
+/* Deposit, Withdraw and Swap: solid #010204 under a 10% haze. */
 .fig-popup-card.is-soft {
-  background-image: url("data:image/svg+xml;utf8,<svg viewBox='0 0 350 376' xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='none'><rect x='0' y='0' height='100%' width='100%' fill='url(%23grad)' opacity='0.10000000149011612'/><defs><radialGradient id='grad' gradientUnits='userSpaceOnUse' cx='0' cy='0' r='10' gradientTransform='matrix(53.807 102.54 -0.63201 26.58 27.734 -0.0000091125)'><stop stop-color='rgba(184,188,249,1)' offset='0'/><stop stop-color='rgba(181,142,249,0.65)' offset='0.23077'/><stop stop-color='rgba(177,95,248,0.3)' offset='0.46154'/><stop stop-color='rgba(89,48,124,0.15)' offset='0.73077'/><stop stop-color='rgba(0,0,0,0)' offset='1'/></radialGradient></defs></svg>");
+  background-color: #010204;
+  background-image: url("data:image/svg+xml;utf8,<svg viewBox='0 0 403 316' xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='none'><rect x='0' y='0' height='100%' width='100%' fill='url(%23grad)' opacity='0.10000000149011612'/><defs><radialGradient id='grad' gradientUnits='userSpaceOnUse' cx='0' cy='0' r='10' gradientTransform='matrix(61.955 86.175 -0.72772 22.339 31.934 -0.0000076584)'><stop stop-color='rgba(184,188,249,1)' offset='0'/><stop stop-color='rgba(181,142,249,0.65)' offset='0.23077'/><stop stop-color='rgba(177,95,248,0.3)' offset='0.46154'/><stop stop-color='rgba(89,48,124,0.15)' offset='0.73077'/><stop stop-color='rgba(0,0,0,0)' offset='1'/></radialGradient></defs></svg>");
 }
 
 @keyframes fig-pop {
@@ -8529,15 +8671,23 @@ button.markets-mobile-link {
   text-transform: none;
 }
 
-/* Figma "Amount input": 84px, label / value with token / hint. */
+/* Figma amount box (Deposit / Withdraw / Swap, 896:60757): white 5%,
+   20px padding, the label and balance, then 16px down the token chip and
+   the amount. */
 .fig-amount {
+  position: relative;
   display: flex;
-  height: 84px;
   flex-direction: column;
-  justify-content: space-between;
-  padding: 7px 9px;
-  border: 1px solid rgba(255, 255, 255, 0.15);
+  gap: 16px;
+  padding: 20px;
   background: rgba(255, 255, 255, 0.05);
+}
+
+.fig-amount-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
 }
 
 .fig-amount-label,
@@ -8550,19 +8700,25 @@ button.markets-mobile-link {
 }
 
 button.fig-amount-hint {
-  align-self: flex-start;
   padding: 0;
   border: 0;
   background: transparent;
   color: #fff;
   font-family: var(--font-sans);
-  text-align: left;
+  line-height: normal;
   cursor: pointer;
+  transition: opacity 0.2s cubic-bezier(0, 0, 0.58, 1);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  button.fig-amount-hint:hover {
+    opacity: 0.8;
+  }
 }
 
 .fig-amount-row {
   display: flex;
-  height: 32px;
+  height: 40px;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
@@ -8583,6 +8739,7 @@ button.fig-amount-hint {
 .fig-amount-row input {
   font-size: 16px;
   letter-spacing: -0.32px;
+  text-align: right;
 }
 
 .fig-amount-row input::placeholder,
@@ -8590,15 +8747,93 @@ button.fig-amount-hint {
   color: rgba(255, 255, 255, 0.5);
 }
 
-/* Token selector: 119 x 32, the caret 6px from the right. */
+/* Figma "Token" chip: white 10%, 40px, 10px / 6px sides, logo 24 + 5 + symbol,
+   then 6px to the caret. */
 .fig-token {
   display: flex;
-  width: 119px;
-  height: 32px;
+  height: 40px;
   flex-shrink: 0;
   align-items: center;
+  gap: 6px;
+  padding: 8px 6px 8px 10px;
+  border: 0;
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  letter-spacing: -0.24px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.fig-token-name {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.fig-token-name > img {
+  border-radius: 50%;
+}
+
+.fig-token-name > span {
+  text-box: trim-both cap alphabetic;
+}
+
+button.fig-token {
+  cursor: pointer;
+  transition: background-color 0.2s cubic-bezier(0, 0, 0.58, 1);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  button.fig-token:hover {
+    background: rgba(255, 255, 255, 0.14);
+  }
+}
+
+button.fig-token.is-open {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.fig-token-caret {
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.fig-token.is-open .fig-token-caret {
+  transform: rotate(180deg);
+}
+
+/* Token list under a chip: the same glass as the header settings menu,
+   easing in from 4px above. Fixed and portalled, above the popup (z 80). */
+.fig-token-menu {
+  position: fixed;
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  background: rgba(0, 0, 0, 0.82);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07), 0 16px 40px rgba(0, 0, 0, 0.45);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+  color: #fff;
+  font-family: var(--font-sans);
+  animation: fig-token-menu-in 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes fig-token-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+.fig-token-option {
+  display: flex;
+  height: 40px;
+  align-items: center;
   justify-content: space-between;
-  padding: 0 6px 0 10px;
+  gap: 12px;
+  padding: 0 8px 0 6px;
   border: 0;
   background: transparent;
   color: #fff;
@@ -8606,10 +8841,49 @@ button.fig-amount-hint {
   font-size: 12px;
   letter-spacing: -0.24px;
   text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s cubic-bezier(0, 0, 0.58, 1);
 }
 
-button.fig-token {
-  cursor: pointer;
+.fig-token-option.is-selected {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.fig-token-option:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.fig-token-option:focus-visible {
+  outline: 1px solid rgba(255, 255, 255, 0.5);
+  outline-offset: -1px;
+}
+
+.fig-token-soon {
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 10px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .fig-token-option:not(:disabled):hover {
+    background: rgba(255, 255, 255, 0.1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fig-token-menu {
+    animation-name: fig-fade-in;
+  }
+  .fig-token-caret {
+    transition: none;
+  }
+}
+
+@keyframes fig-fade-in {
+  from {
+    opacity: 0;
+  }
 }
 
 /* Withdraw to another wallet: the address box (not in Figma, same style). */
@@ -8638,16 +8912,106 @@ button.fig-token {
   text-align: right;
 }
 
-/* Swap: Sell and Buy boxes 4px either side of the 16px arrows. */
+/* Figma "Swap" (894:62136): one white 5% box. You pay, two 1px dividers
+   (white 10%, 20px in, 50px apart), then You receive at white 1% with a
+   blurred lavender glow; the 36px round flip button sits on the seam. */
 .fig-swap {
+  position: relative;
+  isolation: isolate;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 4px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.05);
 }
 
 .fig-swap .fig-amount {
-  align-self: stretch;
+  background: transparent;
+}
+
+.fig-swap-divider {
+  display: flex;
+  gap: 50px;
+  padding: 0 20px;
+}
+
+.fig-swap-divider > span {
+  height: 1px;
+  flex: 1 1 0;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+/* Holds You pay, the divider and You receive. While they trade places
+   (SwapBody) it is masked as Figma's "Gradient Mask" (911:161070), top to
+   bottom: solid to 20.19%, 20% at 40%, clear at 50% (the seam), 20% at 60%,
+   solid from 79.81%. --swap-mask (0 -> 1 -> 0) fades the mask in and out. */
+@property --swap-mask {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
+.fig-swap-track {
+  display: flex;
+  flex-direction: column;
+}
+
+.fig-swap-track.is-swapping {
+  --swap-mask-image: linear-gradient(
+    to bottom,
+    #000 20.1923%,
+    rgba(0, 0, 0, calc(1 - 0.8 * var(--swap-mask))) 40%,
+    rgba(0, 0, 0, calc(1 - var(--swap-mask))) 50%,
+    rgba(0, 0, 0, calc(1 - 0.8 * var(--swap-mask))) 60%,
+    #000 79.8077%
+  );
+  -webkit-mask-image: var(--swap-mask-image);
+  mask-image: var(--swap-mask-image);
+}
+
+/* Figma puts it 73.55px into You receive (52.45px tall), i.e. 22.1px past
+   the bottom of the swap box; it sits on .fig-swap so it doesn't move with
+   the boxes when they trade places. */
+.fig-swap-glow {
+  position: absolute;
+  bottom: -22.1px;
+  left: 50%;
+  z-index: -1;
+  width: 52.45px;
+  height: 52.45px;
+  border-radius: 50%;
+  background: #b8bcf9;
+  filter: blur(38.4px);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.fig-swap-flip {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  padding: 10px;
+  border: 0;
+  border-radius: 124px;
+  background: rgba(255, 255, 255, 0.1);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  cursor: pointer;
+  transform: translate(-50%, -50%);
+  transition: background-color 0.2s cubic-bezier(0, 0, 0.58, 1);
+}
+
+/* The icon turns a full 360 degrees on each flip (SwapBody, WAAPI). */
+.fig-swap-flip > img {
+  display: block;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .fig-swap-flip:hover {
+    background: rgba(255, 255, 255, 0.16);
+  }
 }
 
 .fig-error {
@@ -8716,6 +9080,403 @@ button.fig-token {
 @media (prefers-reduced-motion: reduce) {
   .fig-popup-card {
     animation: none;
+  }
+}
+
+/* Figma "Cancel" in the Close all popups: white 10% glass, white text. */
+.fig-btn.is-glass {
+  border-color: rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .fig-btn.is-glass:not(:disabled):hover {
+    background: rgba(255, 255, 255, 0.16);
+  }
+}
+
+/* Figma "Box": 16px white 10% square; ticked, a 6px white square fills in. */
+.fig-check {
+  position: relative;
+  display: grid;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  margin: 0;
+  place-items: center;
+  appearance: none;
+  background: rgba(255, 255, 255, 0.1);
+  cursor: pointer;
+  transition: background-color 0.15s ease-out;
+}
+
+.fig-check::after {
+  content: "";
+  width: 1px;
+  height: 1px;
+  background: #fff;
+  opacity: 0;
+  transition:
+    width 0.15s cubic-bezier(0.22, 1, 0.36, 1),
+    height 0.15s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.15s ease-out;
+}
+
+.fig-check:checked::after {
+  width: 6px;
+  height: 6px;
+  opacity: 1;
+}
+
+/* Some ticked: a short bar instead of the square. */
+.fig-check:indeterminate::after {
+  width: 6px;
+  height: 2px;
+  opacity: 1;
+}
+
+.fig-check:focus-visible {
+  outline: 1px solid rgba(255, 255, 255, 0.5);
+  outline-offset: 1px;
+}
+
+.fig-check:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .fig-check:not(:disabled):hover {
+    background: rgba(255, 255, 255, 0.16);
+  }
+}
+
+/* Figma "Close all" (929:202484): 719 x 311, black 80% under the haze;
+   the totals and buttons on the left, a 1px divider, the tickable list on
+   the right and its 2px scroll rail at the far right. */
+.fig-popup-card.is-close-all,
+.fig-popup-card.is-close-warn {
+  background-color: rgba(0, 0, 0, 0.8);
+}
+
+.fig-popup-card.is-close-all {
+  width: min(719px, calc(100vw - 32px));
+  height: 311px;
+  flex-direction: row;
+  gap: 20px;
+  padding: 19px 23px 19px 19px;
+  overflow: hidden;
+}
+
+.close-all-main {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 0;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.close-all-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.close-all-sum {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.close-all-sum .fig-rows {
+  gap: 4px;
+}
+
+.close-all-divider {
+  display: block;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.close-all-split {
+  width: 1px;
+  flex-shrink: 0;
+  align-self: stretch;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.close-all-table {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 5px;
+}
+
+/* The list's box: rows hidden past an edge fade out under a 40px gradient
+   mask on that edge, with a progressive blur strip there too. The card's blur sits on a layer behind its content (below), so
+   the strip has the rows to blur. */
+@property --fade-top {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --fade-bottom {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+.close-all-scroll {
+  position: relative;
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+}
+
+.close-all-scroll.has-above .close-all-list {
+  --fade-top: 40px;
+}
+
+.close-all-scroll.has-below .close-all-list {
+  --fade-bottom: 40px;
+}
+
+.close-all-blur {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 40px;
+  pointer-events: none;
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  opacity: 0;
+  transition: opacity 0.25s ease-out;
+}
+
+.close-all-blur.is-top {
+  top: 0;
+  -webkit-mask-image: linear-gradient(#000, transparent);
+  mask-image: linear-gradient(#000, transparent);
+}
+
+.close-all-blur.is-bottom {
+  bottom: 0;
+  -webkit-mask-image: linear-gradient(transparent, #000);
+  mask-image: linear-gradient(transparent, #000);
+}
+
+.close-all-scroll.has-above .close-all-blur.is-top,
+.close-all-scroll.has-below .close-all-blur.is-bottom {
+  opacity: 1;
+}
+
+.fig-popup-card.is-close-all {
+  isolation: isolate;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.fig-popup-card.is-close-all::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  pointer-events: none;
+}
+
+.close-all-list {
+  -webkit-mask-image: linear-gradient(
+    #0000,
+    #000 var(--fade-top),
+    #000 calc(100% - var(--fade-bottom)),
+    #0000
+  );
+  mask-image: linear-gradient(#0000, #000 var(--fade-top), #000 calc(100% - var(--fade-bottom)), #0000);
+  transition:
+    --fade-top 0.2s ease-out,
+    --fade-bottom 0.2s ease-out;
+}
+
+.close-all-list {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.close-all-list::-webkit-scrollbar {
+  display: none;
+}
+
+.close-all-row {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  font-size: 12px;
+  letter-spacing: -0.24px;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.close-all-row.is-head {
+  padding: 8px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.close-all-row.is-head > span {
+  opacity: 0.5;
+}
+
+.close-all-row > span {
+  min-width: 0;
+  flex: 1 1 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-box: trim-both cap alphabetic;
+}
+
+.close-all-row > span:last-child {
+  text-align: right;
+}
+
+.close-all-row > .is-up {
+  color: #0fedbe;
+}
+
+.close-all-row > .is-down {
+  color: #f63c6b;
+}
+
+.close-all-empty {
+  margin: 0;
+  padding: 10px 0;
+  font-size: 12px;
+  opacity: 0.5;
+  text-transform: uppercase;
+}
+
+.close-all-rail {
+  position: relative;
+  width: 2px;
+  flex-shrink: 0;
+  align-self: stretch;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.close-all-rail > span {
+  position: absolute;
+  left: 0;
+  width: 2px;
+  background: #fff;
+}
+
+/* Figma "Warning_Close all" (929:202681): 452 x 284, the 106px warning
+   circle beside the copy, then a divider, "Don't show this message again"
+   and Cancel / Confirm. */
+.fig-popup-card.is-close-warn {
+  width: min(452px, calc(100vw - 32px));
+  min-height: 284px;
+  justify-content: space-between;
+  gap: 0;
+}
+
+.close-warn-body {
+  display: flex;
+  min-height: 177px;
+  align-items: center;
+  gap: 14px;
+  padding-left: 4px;
+}
+
+.close-warn-body > img {
+  flex-shrink: 0;
+}
+
+.close-warn-copy {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 20px;
+  font-size: 16px;
+  letter-spacing: -0.32px;
+  line-height: 1.4;
+}
+
+.close-warn-copy p {
+  margin: 0;
+  text-box: trim-both cap alphabetic;
+}
+
+.close-warn-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.close-warn-foot .fig-actions {
+  margin-top: 2px;
+}
+
+.close-warn-skip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  letter-spacing: -0.24px;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.close-warn-skip > span {
+  opacity: 0.5;
+  text-box: trim-both cap alphabetic;
+}
+
+/* Phones: the list goes under the totals, and the warning icon shrinks. */
+@media (max-width: 639px) {
+  .fig-popup-card.is-close-all {
+    height: auto;
+    max-height: calc(100dvh - 40px);
+    flex-direction: column;
+    padding: 19px;
+  }
+
+  /* Title, then the list, then the totals and buttons. */
+  .close-all-main {
+    display: contents;
+  }
+
+  .close-all-table {
+    order: 1;
+    max-height: 220px;
+  }
+
+  .close-all-foot {
+    order: 2;
+  }
+
+  .close-all-split,
+  .close-all-rail {
+    display: none;
+  }
+
+  .close-warn-body > img {
+    width: 64px;
+    height: 64px;
   }
 }
 
@@ -9261,5 +10022,518 @@ button.fig-token {
 
   .markets-stage .morph-layer.is-entering {
     animation: none;
+  }
+}
+
+/* In-place blur morph (components/BlurMorph), the order ticket price field's
+   motion: the old content blurs out where it was as the new one blurs in. Both
+   share one grid cell, so nothing shifts. */
+.blur-morph {
+  display: inline-grid;
+  max-width: 100%;
+}
+
+.blur-morph > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+
+.blur-morph-in {
+  animation: flow-morph-in 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.blur-morph-ghost {
+  pointer-events: none;
+  animation: flow-morph-out 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .blur-morph-in {
+    animation: none;
+  }
+
+  .blur-morph-ghost {
+    display: none;
+  }
+}
+
+/* BlurMorph "stage": the Markets tab switch's blur (12px, 420ms). */
+.blur-morph-in.is-stage {
+  animation: morph-in 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.blur-morph-ghost.is-stage {
+  animation: morph-out 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Portfolio stat rows inside their MorphStage keep the list's spacing. */
+.portfolio-stats .morph-layer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+@media (max-width: 1023px) {
+  .portfolio-stats .morph-layer {
+    gap: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .blur-morph-in.is-stage {
+    animation: none;
+  }
+
+  .blur-morph-ghost.is-stage {
+    display: none;
+  }
+}
+
+/* Keep the morph's old and new content stacked in one cell even where a
+   page styles every span (.portfolio-chips span is a flex row, which put the
+   outgoing value beside the new one and left a gap). */
+.blur-morph.blur-morph {
+  display: inline-grid;
+  gap: 0;
+}
+
+/* Portfolio chips: icon and value travel together inside the morph. */
+.portfolio-chips .blur-morph > * {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Header settings dropdown (SettingsMenu.tsx): the gear opens a glass menu
+   (black 82%, 1px white 7% stroke, blur) under it, right-aligned, easing in
+   from 4px above over 150ms like the other dropdowns. */
+.settings {
+  position: relative;
+}
+
+.trade-settings-btn.is-open {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.trade-settings-btn img {
+  transition: transform 300ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.trade-settings-btn.is-open img {
+  transform: rotate(60deg);
+}
+
+.settings-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  width: 248px;
+  padding: 6px;
+  background: rgba(0, 0, 0, 0.82);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07), 0 16px 40px rgba(0, 0, 0, 0.45);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-4px);
+  transition:
+    opacity 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.settings-menu.is-open {
+  opacity: 1;
+  pointer-events: auto;
+  transform: none;
+}
+
+.settings-heading {
+  margin: 0;
+  padding: 8px 10px 6px;
+  color: rgba(255, 255, 255, 0.5);
+  font-family: var(--font-display);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.settings-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 32px;
+  padding: 6px 10px;
+  border: 0;
+  background: transparent;
+  color: #fff;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  letter-spacing: -0.24px;
+  text-align: left;
+  text-decoration: none;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background-color 150ms ease;
+}
+
+.settings-item:hover,
+.settings-item:focus-visible {
+  background: rgba(255, 255, 255, 0.05);
+  outline: none;
+}
+
+.settings-item-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.settings-item-text small {
+  color: rgba(255, 255, 255, 0.45);
+  font-size: 10px;
+  letter-spacing: -0.1px;
+  text-transform: none;
+}
+
+/* Switch: 28 x 16 track, 10px knob; on is the trade green. */
+.settings-switch {
+  position: relative;
+  flex-shrink: 0;
+  width: 28px;
+  height: 16px;
+  background: rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  transition: background-color 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.settings-switch i {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 10px;
+  height: 10px;
+  background: rgba(255, 255, 255, 0.6);
+  transition:
+    transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 200ms ease;
+}
+
+.settings-switch.is-on {
+  background: rgba(16, 237, 191, 0.35);
+}
+
+.settings-switch.is-on i {
+  background: #fff;
+  transform: translateX(12px);
+}
+
+.settings-divider {
+  height: 1px;
+  margin: 6px 4px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+/* Settings > Reduce motion: stop the app's animations and transitions. */
+html.winx-reduce-motion *,
+html.winx-reduce-motion *::before,
+html.winx-reduce-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-delay: 0ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  transition-delay: 0ms !important;
+  scroll-behavior: auto !important;
+}
+
+/* Portfolio chart hover (PortfolioChart.tsx): a dot on the line under the
+   pointer and Figma's "Chart tooltip" (872:60698) beside it. Tooltip: 200px,
+   white 10% with a 5.4px backdrop blur, 6px / 10px padding, 20px rows 2px
+   apart, a 1px white 10% divider under the date; Satoshi 12px, -2%,
+   uppercase, labels and date at 50%. */
+.portfolio-chart-line {
+  overflow: visible;
+  touch-action: pan-y;
+  cursor: crosshair;
+}
+
+.portfolio-chart-hover-dot {
+  position: absolute;
+  z-index: 2;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 10px var(--now, #0fedbf);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.portfolio-chart-tip {
+  position: absolute;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 200px;
+  padding: 6px 10px;
+  background: rgba(255, 255, 255, 0.1);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+  pointer-events: none;
+}
+
+.portfolio-chart-tip-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  height: 20px;
+  color: #fff;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  letter-spacing: -0.24px;
+  line-height: normal;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.portfolio-chart-tip-row > span {
+  text-box: trim-both cap alphabetic;
+}
+
+.portfolio-chart-tip-row > span:first-child {
+  opacity: 0.5;
+}
+
+.portfolio-chart-tip-divider {
+  display: block;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+/* The chart tooltip eases to its new spot as the pointer moves (and when it
+   flips sides near an edge), with the order flow's ease-out; the dot stays
+   on the line under the pointer. */
+.portfolio-chart-tip {
+  transition:
+    left 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    top 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .portfolio-chart-tip {
+    transition: none;
+  }
+}
+
+/* Figma "Drag" handles (ResizeHandle.tsx): the 10px gaps between the market
+   card, the positions panel and the order panel. The dots sit in the middle
+   at 50% and brighten on hover or while dragging. */
+.resize-handle {
+  position: relative;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+  user-select: none;
+  outline: none;
+}
+
+.resize-handle.is-y {
+  height: 10px;
+  cursor: row-resize;
+}
+
+.resize-handle.is-x {
+  align-self: stretch;
+  width: 10px;
+  cursor: col-resize;
+}
+
+.resize-handle img {
+  width: 16px;
+  height: 16px;
+  opacity: 0.5;
+  pointer-events: none;
+  transition: opacity 150ms ease;
+}
+
+.resize-handle:hover img,
+.resize-handle:focus-visible img,
+.resize-handle.is-dragging img {
+  opacity: 1;
+}
+
+.resize-handle:focus-visible {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+/* While dragging, keep the resize cursor and stop text selection everywhere. */
+html.is-resizing-y,
+html.is-resizing-y * {
+  cursor: row-resize !important;
+  user-select: none !important;
+}
+
+html.is-resizing-x,
+html.is-resizing-x * {
+  cursor: col-resize !important;
+  user-select: none !important;
+}
+
+/* Account menu (signed-in and demo), restyled like the other dropdowns (the
+   settings menu, unit pickers): black 82% glass, 1px white 7% stroke, 20px
+   blur, a small 50% heading, plain uppercase rows that light white 5% on
+   hover, easing in from 4px above over 150ms. */
+.winx-account-menu {
+  top: calc(100% + 8px);
+  z-index: 60;
+  min-width: 248px;
+  padding: 6px;
+  border: 0;
+  background: rgba(0, 0, 0, 0.82);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07), 0 16px 40px rgba(0, 0, 0, 0.45);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+  animation: winx-menu-in 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes winx-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+.winx-account-menu-addr {
+  margin: 0 0 6px;
+  padding: 8px 10px 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  color: #fff;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  letter-spacing: -0.24px;
+}
+
+.winx-account-menu-addr span {
+  margin-bottom: 6px;
+  color: rgba(255, 255, 255, 0.5);
+  font-family: var(--font-display);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+}
+
+.winx-account-disconnect {
+  justify-content: flex-start;
+  min-height: 32px;
+  padding: 6px 10px;
+  border: 0;
+  background: transparent;
+  color: #fff;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: -0.24px;
+  transition: background-color 150ms ease;
+}
+
+.winx-account-disconnect:hover,
+.winx-account-disconnect:focus-visible {
+  border-color: transparent;
+  background: rgba(255, 255, 255, 0.05);
+  outline: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .winx-account-menu {
+    animation: none;
+  }
+}
+
+/* Faucet popup: the success line in the gain colour, and the USDW / ETH
+   transaction links 12px apart. */
+.fig-note p.is-up {
+  color: #10edbf;
+}
+
+.fig-row-links {
+  display: flex;
+  gap: 12px;
+}
+/* Order panel Place order (LensOrderButton.tsx). The glow, the click split,
+   the pull and the ring are drawn by the .order-light WebGL canvas; the CSS
+   glow below is only the fallback without WebGL2 or with reduced motion. */
+.lens-btn {
+  transform-origin: 50% 50%;
+}
+.lens-btn-glow,
+.lens-btn-fill,
+.lens-btn-inner {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.lens-btn-fill {
+  background: #fff;
+}
+.lens-btn-glow {
+  box-shadow: 0 0 7px 1px rgb(16 237 191 / 0.95);
+  opacity: 0;
+  transition: opacity 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.lens-btn-inner {
+  box-shadow: inset 0 0 2.5px 0.5px rgb(16 237 191 / 0.9);
+  opacity: 0;
+  transition: opacity 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.lens-btn.is-lit .lens-btn-glow,
+.lens-btn.is-lit .lens-btn-inner,
+.lens-btn:enabled:focus-visible .lens-btn-glow,
+.lens-btn:enabled:focus-visible .lens-btn-inner {
+  opacity: 1;
+  transition-duration: 260ms;
+}
+@media (hover: hover) {
+  .lens-btn:enabled:hover .lens-btn-glow,
+  .lens-btn:enabled:hover .lens-btn-inner {
+    opacity: 1;
+    transition-duration: 260ms;
+  }
+}
+.lens-btn:focus-visible {
+  outline: none;
+}
+/* With the WebGL light the canvas draws the glow. */
+.lens-btn[data-gl] .lens-btn-glow,
+.lens-btn[data-gl] .lens-btn-inner {
+  display: none;
+}
+/* While the light draws the button (and, on success, the panel's contents)
+   as pictures, the page's own copies step aside. Opacity, not visibility,
+   so keyboard focus stays on the button. */
+.lens-btn[data-lens] > * {
+  opacity: 0;
+}
+[data-lens-hide] > * {
+  opacity: 0 !important;
+  transition: none !important;
+}
+.order-light {
+  position: fixed;
+  z-index: 70;
+  display: none;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lens-btn-glow,
+  .lens-btn-inner {
+    transition-duration: 120ms;
   }
 }
