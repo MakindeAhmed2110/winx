@@ -5,10 +5,10 @@ import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
  * Hyperliquid as the trading venue: orders, positions and balances live in
  * the user's own Hyperliquid account; Winx is the front-end.
  *
- * Trading runs on Hyperliquid TESTNET unless VITE_HL_TRADE_MAINNET=1. Keep it
- * on testnet until mainnet (builder fee, legal) is decided.
+ * Trading runs on Hyperliquid MAINNET: orders use real money from the user's
+ * own Hyperliquid account. VITE_HL_TRADE_TESTNET=1 sends them to testnet.
  */
-export const HL_TRADE_TESTNET = import.meta.env.VITE_HL_TRADE_MAINNET !== "1";
+export const HL_TRADE_TESTNET = import.meta.env.VITE_HL_TRADE_TESTNET === "1";
 
 /** Which venue the desk trades on. "private" is the ZK engine on Robinhood Chain. */
 export const VENUE: "hyperliquid" | "private" =

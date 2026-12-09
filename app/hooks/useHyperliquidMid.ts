@@ -9,7 +9,7 @@ import { HL_TRADE_TESTNET } from "../lib/hyperliquid/client";
  * Two feeds:
  * - "display": real market prices for the ticker. Hyperliquid MAINNET by
  *   default, since testnet prices are not real (VITE_HL_TESTNET=1 switches).
- * - "trade": the network orders go to (testnet unless VITE_HL_TRADE_MAINNET=1),
+ * - "trade": the network orders go to (mainnet unless VITE_HL_TRADE_TESTNET=1),
  *   so position P&L moves with the prices those positions actually trade at.
  */
 type Network = "display" | "trade";

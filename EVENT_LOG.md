@@ -2,6 +2,22 @@
 
 Backend and integration changes, newest first.
 
+## 2026-12-09 — Hyperliquid trading switched to MAINNET
+
+At the user's request, orders now go to Hyperliquid mainnet with real
+money from each user's own Hyperliquid account.
+- `app/lib/hyperliquid/client.ts`: mainnet is the default;
+  `VITE_HL_TRADE_TESTNET=1` sends orders to testnet. (Replaces
+  `VITE_HL_TRADE_MAINNET`.)
+- Trading keys are stored per network, so a testnet approval doesn't carry
+  over; the first mainnet order asks the wallet to approve once.
+- Markets follow Hyperliquid mainnet: XRP, TRX and ZEC become tradable;
+  stocks stay price-only.
+
+Checked: the page only calls api.hyperliquid.xyz, XRP is tradable at 20x,
+no console errors. Not yet checked: a real filled order (no order has been
+placed on any network so far). No builder fee yet, so Winx earns nothing.
+
 ## 2026-12-09 — Trade on Hyperliquid (testnet)
 
 Team decision: no liquidity of our own yet, so Hyperliquid is the venue and
