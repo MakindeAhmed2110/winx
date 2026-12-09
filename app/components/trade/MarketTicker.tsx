@@ -12,6 +12,7 @@ import { useCmcQuote } from "../../hooks/useCmcQuote";
 import { useLiveMark } from "../../hooks/use-live-mark";
 import { useMarketStats } from "../../hooks/use-market-stats";
 import { useNow } from "../../hooks/use-poll";
+import { useHyperliquidMid } from "../../hooks/useHyperliquidMid";
 import { useReportReady } from "../../lib/page-ready";
 import { useRhQuote } from "../../hooks/useRhQuote";
 import { MarketPicker } from "./MarketPicker";
@@ -39,6 +40,9 @@ export function MarketTicker({ marketKey, onSelect, markUsd, leverage }: Props) 
   const live = useLiveMark(market.extendedMarket);
   const cmc = useCmcQuote(market.cmcId || undefined);
   const rh = useRhQuote(market.extendedMarket ? "" : market.rh);
+  // Crypto only: Hyperliquid's coin is the pair's base ("BTC-USD" -> "BTC").
+  // Its stock perps live on separate builder markets under other names.
+  const hlMid = useHyperliquidMid(market.category === "crypto" ? market.pair.split("-")[0] : "");
   const now = useNow();
 
   // Figma's layout is one row: the pair and price on the left, the stats on
@@ -167,6 +171,14 @@ export function MarketTicker({ marketKey, onSelect, markUsd, leverage }: Props) 
             drop={2}
             hidden={dropped >= 2}
           />
+          {market.category === "crypto" ? (
+            <TickerStat
+              label="Hyperliquid"
+              value={formatUsd(hlMid, decimals === 0 ? 2 : decimals)}
+              drop={2}
+              hidden={dropped >= 2}
+            />
+          ) : null}
           <TickerStat label="FDV" value={formatBillionsUsd(fdv)} drop={1} hidden={dropped >= 1} />
           <TickerStat
             label="24h change"

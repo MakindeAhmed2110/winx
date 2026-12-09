@@ -40,6 +40,8 @@ interface ImportMetaEnv {
   readonly VITE_CHAINLINK_NVDA_USD?: string;
   readonly VITE_KEEPER_URL?: string;
   readonly VITE_KEEPER_TOKEN?: string;
+  /** "1" reads Hyperliquid testnet prices instead of mainnet (read-only). */
+  readonly VITE_HL_TESTNET?: string;
 }
 
 interface ImportMeta {
