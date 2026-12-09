@@ -72,6 +72,7 @@ import { appendLeafAfterInsert, resyncVaultLeaves } from "../lib/privacy/vaultSy
 import { requestKeeperMarkSync, requestServerMarkSync, settlementUpdatedAt, syncAggregatorMarks } from "../lib/syncMarks";
 import { sendRelayedOpen, sendTimedClose } from "../lib/timed-tx";
 import { useDemoDesk } from "./useDemoDesk";
+import { useHyperliquidDesk } from "./useHyperliquidDesk";
 import type { TradeSuccess } from "../components/trade/TradeSuccessModal";
 
 function sleep(ms: number) {
@@ -2290,9 +2291,13 @@ export function useTradeDesk() {
     /** First balance or oracle read still in flight. */
     loading: usdwLoading || markLoading,
     busy: status.kind === "work",
+    /** Collateral shown in the order form ("USDC" on Hyperliquid). */
+    collateralSymbol: "USDW" as string,
+    venue: "private" as "private" | "hyperliquid",
   };
-  // `?demo=1` on the dev server swaps in the pretend account (lib/demo-account).
-  return useDemoDesk(desk);
+  // `?demo=1` on the dev server swaps in the pretend account (lib/demo-account);
+  // otherwise trading goes to Hyperliquid unless VITE_VENUE=private.
+  return useHyperliquidDesk(useDemoDesk(desk));
 }
 
 export type TradeDeskState = ReturnType<typeof useTradeDesk>;

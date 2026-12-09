@@ -2,6 +2,39 @@
 
 Backend and integration changes, newest first.
 
+## 2026-12-09 — Trade on Hyperliquid (testnet)
+
+Team decision: no liquidity of our own yet, so Hyperliquid is the venue and
+Winx is the front-end. Users trade from their own Hyperliquid account; Winx
+holds no funds.
+
+- `app/lib/hyperliquid/client.ts`: venue switch (`VITE_VENUE`, default
+  `hyperliquid`; `private` brings back the ZK engine), trading network
+  (testnet unless `VITE_HL_TRADE_MAINNET=1`), market list loaded from
+  Hyperliquid at runtime, price/size rounding to Hyperliquid's rules, and the
+  one-time trading key: the user's wallet approves a key kept in the browser
+  (`approveAgent`) that signs orders without pop-ups and cannot withdraw.
+- `app/lib/hyperliquid/account.ts`: one shared 3s poll per user of
+  positions, margin, open orders and prices.
+- `app/hooks/useHyperliquidDesk.ts`: wraps the desk like demo mode does.
+  Market orders (IOC, 3% slippage cap), limit orders (GTC), isolated
+  leverage, TP/SL at open and per position, close, cancel. Positions and
+  resting orders are mapped into the existing shapes, so the order form,
+  positions panel and portfolio need no changes.
+- Order form and phone sheet say USDC instead of USDW in this mode.
+- Position P&L uses Hyperliquid's trading-network prices.
+- Markets not on Hyperliquid testnet (XRP, TRX, ZEC, all stocks) show
+  "Price only".
+
+Checked: page loads with no errors, USDC labels, BTC capped at 40x, XRP is
+price-only. Signed approve / leverage / order+TP requests reach Hyperliquid
+testnet and are rejected only because the test account had no deposit.
+Not yet checked: a real fill (needs a wallet with testnet USDC).
+
+Not done yet: deposit/withdraw (users use Hyperliquid's site for now),
+order and trade history, builder fee, hiding private-only UI (Notes tab,
+shield/unshield, USDW faucet and swap).
+
 ## 2026-12-09 — Read Hyperliquid prices (read-only)
 
 First Hyperliquid integration, display only:

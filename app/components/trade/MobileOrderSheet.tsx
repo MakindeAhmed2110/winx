@@ -64,6 +64,7 @@ export function MobileOrderSheet({
     stopLossPrice,
     setStopLossPrice,
     usdwDisplay,
+    collateralSymbol: coll,
     markUsd,
     onOpen,
     busy,
@@ -316,10 +317,10 @@ export function MobileOrderSheet({
               </div>
             ) : null}
             <Row label="Est. margin required" help>
-              {margin ? `${formatUsdw(margin)} USDW` : "—"}
+              {margin ? `${formatUsdw(margin)} ${coll}` : "—"}
             </Row>
             <Row label="Isolated margin available" help dim>
-              {address ? `${usdwDisplay} USDW` : "—"}
+              {address ? `${usdwDisplay} ${coll}` : "—"}
             </Row>
           </div>
 
@@ -459,7 +460,7 @@ export function MobileOrderSheet({
               </>
             ) : null}
             <Row label="Est. margin required" help>
-              {margin ? `${formatUsdw(margin)} USDW` : "—"}
+              {margin ? `${formatUsdw(margin)} ${coll}` : "—"}
             </Row>
             <div className="flow-divider" />
             <Row label="Est. open fee">$0.00</Row>

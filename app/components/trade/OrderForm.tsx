@@ -79,6 +79,7 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
     onOpen,
     busy,
     status,
+    collateralSymbol: coll,
   } = desk;
 
   const live = useLiveMark(market.extendedMarket);
@@ -195,10 +196,10 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
   const balanceText = !address
     ? "—"
     : balance === "Shielded"
-      ? `${shieldedDisplay} USDW`
+      ? `${shieldedDisplay} ${coll}`
       : balance === "Total"
-        ? `${formatUsdw((usdwBal ?? 0n) + shieldedBal)} USDW`
-        : `${usdwDisplay} USDW`;
+        ? `${formatUsdw((usdwBal ?? 0n) + shieldedBal)} ${coll}`
+        : `${usdwDisplay} ${coll}`;
 
   // Price fields: USD <-> % from the mark, converting what was typed.
   const swapPriceUnit = () => {
@@ -394,6 +395,7 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
                 onBaseBlur={() => setSizeBase(null)}
                 available={availableUsd}
                 onShare={setSizeShare}
+                unit={coll}
               />
               {/* Figma (919:198141): 24px between the rows, the amount box and
                   the leverage slider. */}
@@ -495,8 +497,8 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
               v={liqApprox ? `$${liqApprox.toLocaleString(undefined, { maximumFractionDigits: 2 })}` : "N/A"}
               num
             />
-            <Row k="Order value" v={notional ? `${formatUsdw(notional, 0)} USDW` : "N/A"} num />
-            <Row k="Margin required" v={marginUsd ? `${formatUsdw(marginUsd)} USDW` : "N/A"} num />
+            <Row k="Order value" v={notional ? `${formatUsdw(notional, 0)} ${coll}` : "N/A"} num />
+            <Row k="Margin required" v={marginUsd ? `${formatUsdw(marginUsd)} ${coll}` : "N/A"} num />
             <Row k="Private" v="On" />
             <Row k="Leverage" v={`${leverage}x`} num />
             <Row k="Market" v={market.label} />
@@ -662,6 +664,7 @@ function SizeBox({
   onBaseBlur,
   available,
   onShare,
+  unit = "USDW",
 }: {
   title: string;
   base: string;
@@ -673,6 +676,8 @@ function SizeBox({
   onBaseBlur: () => void;
   available: number;
   onShare: (share: number) => void;
+  /** Collateral symbol shown in the box. */
+  unit?: string;
 }) {
   const usdRef = useRef<HTMLInputElement>(null);
   const usdNum = Number(usd) || 0;
@@ -713,9 +718,9 @@ function SizeBox({
               onChange={(e) => onUsd(decimal(e.target.value))}
               inputMode="decimal"
               placeholder="0.00"
-              aria-label="Size in USDW"
+              aria-label={`Size in ${unit}`}
             />
-            <span className={`${amountText} shrink-0 text-white`}>USDW</span>
+            <span className={`${amountText} shrink-0 text-white`}>{unit}</span>
           </label>
           <label className="flex min-w-0 cursor-text items-center gap-[5px]">
             <input
