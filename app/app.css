@@ -11205,3 +11205,49 @@ html.is-resizing-x * {
     font-size: 12px;
   }
 }
+
+/* Header Deposit: opens the Portfolio Deposit popup. White, like Portfolio's
+   Deposit / Withdraw / Swap buttons, at the Faucet button's size. */
+.trade-deposit-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid #fff;
+  border-radius: 0;
+  background: #fff;
+  color: #000;
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: opacity 0.15s ease;
+}
+
+.trade-deposit-btn:hover {
+  opacity: 0.8;
+}
+
+.trade-deposit-icon {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .trade-deposit-btn {
+    width: 28px;
+    height: 28px;
+    flex-shrink: 0;
+    padding: 0;
+  }
+
+  .trade-deposit-label {
+    display: none;
+  }
+
+  .trade-deposit-icon {
+    display: block;
+  }
+}

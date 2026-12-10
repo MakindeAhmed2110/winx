@@ -1,11 +1,22 @@
 import { useState } from "react";
 import { Link, NavLink } from "react-router";
+import { useAccount } from "wagmi";
 import { ConnectButton } from "../ConnectButton";
+import { PortfolioCashModal } from "../portfolio/PortfolioCashModal";
+import { DEMO_ADDRESS, demoActive } from "../../lib/demo-account";
+import { isDirectWallet, useOperatingAddress } from "../../lib/operating-wallet";
 import { FaucetModal } from "./FaucetModal";
 import { SettingsMenu } from "./SettingsMenu";
 
 export function TradeHeader({ onFaucetClaimed }: { onFaucetClaimed?: () => void }) {
   const [faucetOpen, setFaucetOpen] = useState(false);
+  const [depositOpen, setDepositOpen] = useState(false);
+  // The trading account deposits land in: the same one the desk trades from.
+  const operating = useOperatingAddress();
+  const { address: wagmiAddress } = useAccount();
+  const address = demoActive()
+    ? DEMO_ADDRESS
+    : (operating ?? (isDirectWallet(wagmiAddress) ? wagmiAddress : undefined));
 
   return (
     // Figma "Header" (Device=Desktop): 59px tall, 25px side padding, no fill
@@ -82,6 +93,26 @@ export function TradeHeader({ onFaucetClaimed }: { onFaucetClaimed?: () => void 
             <path d="M174,47.75a254.19,254.19,0,0,0-41.45-38.3,8,8,0,0,0-9.18,0A254.19,254.19,0,0,0,82,47.75C54.51,79.32,40,112.6,40,144a88,88,0,0,0,176,0C216,112.6,201.49,79.32,174,47.75ZM128,216a72.08,72.08,0,0,1-72-72c0-57.23,55.47-105,72-118,16.53,13,72,60.75,72,118A72.08,72.08,0,0,1,128,216Zm55.89-62.66a57.6,57.6,0,0,1-46.56,46.55A8.75,8.75,0,0,1,136,200a8,8,0,0,1-1.32-15.89c16.57-2.79,30.63-16.85,33.44-33.45a8,8,0,0,1,15.78,2.68Z" />
           </svg>
         </button>
+        <button
+          type="button"
+          className="trade-deposit-btn"
+          aria-label="Deposit"
+          title="Deposit"
+          onClick={() => setDepositOpen(true)}
+        >
+          <span className="trade-deposit-label">Deposit</span>
+          {/* Phones: an icon, as Faucet does (Phosphor DownloadSimple). */}
+          <svg
+            className="trade-deposit-icon"
+            width="16"
+            height="16"
+            viewBox="0 0 256 256"
+            fill="currentColor"
+            aria-hidden
+          >
+            <path d="M224,144v64a8,8,0,0,1-8,8H40a8,8,0,0,1-8-8V144a8,8,0,0,1,16,0v56H208V144a8,8,0,0,1,16,0Zm-101.66,5.66a8,8,0,0,0,11.32,0l40-40a8,8,0,0,0-11.32-11.32L136,124.69V32a8,8,0,0,0-16,0v92.69L93.66,98.34a8,8,0,0,0-11.32,11.32Z" />
+          </svg>
+        </button>
         <ConnectButton />
         <SettingsMenu />
       </div>
@@ -90,6 +121,15 @@ export function TradeHeader({ onFaucetClaimed }: { onFaucetClaimed?: () => void 
         onClose={() => setFaucetOpen(false)}
         onClaimed={onFaucetClaimed}
       />
+      {depositOpen ? (
+        <PortfolioCashModal
+          mode="deposit"
+          address={address}
+          unshielded={0}
+          onClose={() => setDepositOpen(false)}
+          onDone={() => onFaucetClaimed?.()}
+        />
+      ) : null}
     </header>
   );
 }
