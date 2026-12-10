@@ -86,6 +86,9 @@ export default defineConfig(({ mode }) => {
       global: "globalThis",
     },
     server: {
+      // Dev server always on 5174; fails loudly instead of drifting to 5175.
+      port: 5174,
+      strictPort: true,
       // Allow Cloudflare quick-tunnel hostnames so the dev server can be shared.
       allowedHosts: [".trycloudflare.com"],
       fs: {

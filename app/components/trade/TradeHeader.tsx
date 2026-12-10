@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, NavLink } from "react-router";
 import { useAccount } from "wagmi";
 import { ConnectButton } from "../ConnectButton";
@@ -7,12 +7,13 @@ import { DEMO_ADDRESS, demoActive } from "../../lib/demo-account";
 import { isDirectWallet, useOperatingAddress } from "../../lib/operating-wallet";
 import { HL_VENUE } from "../../lib/venue";
 import { FaucetModal } from "./FaucetModal";
-import { HlFundsModal, onOpenHlFunds } from "./HlFundsModal";
+import { HlFundsModal, onOpenHlFunds, type FundsTab } from "./HlFundsModal";
 import { SettingsMenu } from "./SettingsMenu";
 
 export function TradeHeader({ onFaucetClaimed }: { onFaucetClaimed?: () => void }) {
   const [faucetOpen, setFaucetOpen] = useState(false);
   const [depositOpen, setDepositOpen] = useState(false);
+  const [fundsTab, setFundsTab] = useState<FundsTab>("deposit");
   // The trading account deposits land in: the same one the desk trades from.
   const operating = useOperatingAddress();
   const { address: wagmiAddress } = useAccount();
@@ -20,12 +21,25 @@ export function TradeHeader({ onFaucetClaimed }: { onFaucetClaimed?: () => void 
     ? DEMO_ADDRESS
     : (operating ?? (isDirectWallet(wagmiAddress) ? wagmiAddress : undefined));
   // The order form's "Deposit" prompt opens the same window.
-  useEffect(() => (HL_VENUE ? onOpenHlFunds(() => setDepositOpen(true)) : undefined), []);
+  // So do Portfolio's Deposit, Withdraw and Swap buttons, each on its own tab.
+  // Pages stay mounted (hidden) after a visit, so only the header on screen answers.
+  const headerRef = useRef<HTMLElement>(null);
+  useEffect(
+    () =>
+      HL_VENUE
+        ? onOpenHlFunds((tab) => {
+            if (!headerRef.current?.getClientRects().length) return;
+            setFundsTab(tab);
+            setDepositOpen(true);
+          })
+        : undefined,
+    [],
+  );
 
   return (
     // Figma "Header" (Device=Desktop): 59px tall, 25px side padding, no fill
     // and no divider (the page background shows through).
-    <header className="trade-header relative z-20 flex h-[59px] shrink-0 items-center justify-between gap-3 border-b border-white/[0.06] px-4 md:gap-4 md:px-6 lg:border-b-0 lg:px-[25px]">
+    <header ref={headerRef} className="trade-header relative z-20 flex h-[59px] shrink-0 items-center justify-between gap-3 border-b border-white/[0.06] px-4 md:gap-4 md:px-6 lg:border-b-0 lg:px-[25px]">
       <div className="trade-header-start flex min-w-0 items-center">
         <Link to="/" className="trade-logo no-underline" aria-label="Winx Perp home">
           <img
@@ -102,7 +116,10 @@ export function TradeHeader({ onFaucetClaimed }: { onFaucetClaimed?: () => void 
           className="trade-deposit-btn"
           aria-label="Deposit"
           title="Deposit"
-          onClick={() => setDepositOpen(true)}
+          onClick={() => {
+            setFundsTab("deposit");
+            setDepositOpen(true);
+          }}
         >
           <span className="trade-deposit-label">Deposit</span>
           {/* Phones: an icon, as Faucet does (Phosphor DownloadSimple). */}
@@ -127,7 +144,7 @@ export function TradeHeader({ onFaucetClaimed }: { onFaucetClaimed?: () => void 
       />
       {/* On Hyperliquid, Deposit moves real USDC in from any network (and back out). */}
       {HL_VENUE ? (
-        <HlFundsModal open={depositOpen} onClose={() => setDepositOpen(false)} />
+        <HlFundsModal open={depositOpen} initialTab={fundsTab} onClose={() => setDepositOpen(false)} />
       ) : depositOpen ? (
         <PortfolioCashModal
           mode="deposit"

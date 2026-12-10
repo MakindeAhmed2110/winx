@@ -5,7 +5,7 @@ import { mainnet } from "viem/chains";
 import { useAccount, useSendTransaction, useSwitchChain, useWalletClient, useWriteContract } from "wagmi";
 import { allowPrivyModal, blockPrivyModal } from "../../lib/dismiss-privy";
 import { hlBalances, refreshHlAccount, useHlAccount } from "../../lib/hyperliquid/account";
-import { hlErrorText, hlTransport } from "../../lib/hyperliquid/client";
+import { agentExchange, approveTradingKey, hlErrorText, hlInfo, hlTransport } from "../../lib/hyperliquid/client";
 import {
   chainClient,
   depositStatus,
@@ -24,16 +24,23 @@ import { useOperatingAddress } from "../../lib/operating-wallet";
 import { AmountBox } from "../portfolio/PortfolioCashModal";
 import { Popup, PopupRow } from "../Popup";
 
-type Tab = "deposit" | "withdraw";
+export type FundsTab = "deposit" | "withdraw" | "swap";
+type Tab = FundsTab;
+const TABS: { id: Tab; label: string }[] = [
+  { id: "deposit", label: "Deposit" },
+  { id: "withdraw", label: "Withdraw" },
+  { id: "swap", label: "Swap" },
+];
 
-/** Opens the Deposit window from anywhere (the header owns it). */
+/** Opens the funds window from anywhere, on a tab (the header owns it). */
 const OPEN_EVENT = "winx:open-funds";
-export function openHlFunds() {
-  window.dispatchEvent(new Event(OPEN_EVENT));
+export function openHlFunds(tab: Tab = "deposit") {
+  window.dispatchEvent(new CustomEvent<Tab>(OPEN_EVENT, { detail: tab }));
 }
-export function onOpenHlFunds(open: () => void) {
-  window.addEventListener(OPEN_EVENT, open);
-  return () => window.removeEventListener(OPEN_EVENT, open);
+export function onOpenHlFunds(open: (tab: Tab) => void) {
+  const handler = (event: Event) => open((event as CustomEvent<Tab>).detail ?? "deposit");
+  window.addEventListener(OPEN_EVENT, handler);
+  return () => window.removeEventListener(OPEN_EVENT, handler);
 }
 
 const usd = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -64,34 +71,44 @@ function userText(err: unknown) {
  * connected wallet's Hyperliquid account. Withdraw sends USDC back to the
  * same wallet on Arbitrum.
  */
-export function HlFundsModal({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const [tab, setTab] = useState<Tab>("deposit");
+export function HlFundsModal({
+  open,
+  initialTab = "deposit",
+  onClose,
+}: {
+  open: boolean;
+  initialTab?: Tab;
+  onClose: () => void;
+}) {
+  const [tab, setTab] = useState<Tab>(initialTab);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    if (open) setTab("deposit");
-  }, [open]);
+    if (open) setTab(initialTab);
+  }, [open, initialTab]);
   if (!open) return null;
   return (
-    <Popup title={tab === "deposit" ? "Deposit" : "Withdraw"} busy={busy} soft onClose={onClose}>
+    <Popup title={TABS.find((t) => t.id === tab)!.label} busy={busy} soft onClose={onClose}>
       <div className="fig-tabs" role="tablist">
-        {(["deposit", "withdraw"] as const).map((t) => (
+        {TABS.map((t) => (
           <button
-            key={t}
+            key={t.id}
             type="button"
             role="tab"
-            aria-selected={tab === t}
-            className={tab === t ? "is-active" : ""}
+            aria-selected={tab === t.id}
+            className={tab === t.id ? "is-active" : ""}
             disabled={busy}
-            onClick={() => setTab(t)}
+            onClick={() => setTab(t.id)}
           >
-            {t === "deposit" ? "Deposit" : "Withdraw"}
+            {t.label}
           </button>
         ))}
       </div>
       {tab === "deposit" ? (
         <DepositBody onBusy={setBusy} onClose={onClose} />
-      ) : (
+      ) : tab === "withdraw" ? (
         <WithdrawBody onBusy={setBusy} onClose={onClose} />
+      ) : (
+        <SwapBody onBusy={setBusy} onClose={onClose} />
       )}
     </Popup>
   );
@@ -484,6 +501,270 @@ function WithdrawBody({ onBusy, onClose }: { onBusy: (busy: boolean) => void; on
         onClick={() => void run()}
       >
         <span>{working ? "Sign in your wallet…" : value > 0 ? `Withdraw ${usdc(value)}` : "Enter an amount"}</span>
+      </button>
+    </>
+  );
+}
+
+// ── Swap ─────────────────────────────────────────────────────────────────────
+// Swaps run on Hyperliquid's own spot markets, inside the same account, as a
+// market order (IOC with a small price limit). One side is always USDC.
+
+const SWAP_COINS = [
+  { symbol: "HYPE", hl: "HYPE", icon: "/assets/hype.png" },
+  { symbol: "BTC", hl: "UBTC", icon: "/assets/btc.svg" },
+  { symbol: "ETH", hl: "UETH", icon: "/assets/eth.svg" },
+  { symbol: "SOL", hl: "USOL", icon: "/assets/sol.png" },
+] as const;
+const USDC_ICON = "/assets/usdc.svg";
+const SWAP_SLIPPAGE = 0.01;
+const SWAP_MIN_USD = 10;
+/** Hyperliquid's base spot taker fee. */
+const SPOT_FEE = 0.0007;
+
+type SpotPair = { asset: number; szDecimals: number; mid: number };
+
+async function loadSpotPairs(): Promise<Map<string, SpotPair>> {
+  const [meta, ctxs] = await hlInfo.spotMetaAndAssetCtxs();
+  const tokens = new Map(meta.tokens.map((t) => [t.index, t]));
+  const map = new Map<string, SpotPair>();
+  for (const u of meta.universe) {
+    const base = tokens.get(u.tokens[0]);
+    const quote = tokens.get(u.tokens[1]);
+    if (!base || quote?.name !== "USDC") continue;
+    const coin = SWAP_COINS.find((c) => c.hl === base.name);
+    if (!coin || map.has(coin.symbol)) continue;
+    const ctx = ctxs[u.index];
+    const mid = Number(ctx?.midPx ?? ctx?.markPx ?? 0);
+    if (mid > 0) map.set(coin.symbol, { asset: 10_000 + u.index, szDecimals: base.szDecimals, mid });
+  }
+  return map;
+}
+
+/** Spot prices allow 5 significant figures and at most (8 - szDecimals) decimals. */
+function spotPrice(price: number, szDecimals: number) {
+  const sig = Number(price.toPrecision(5));
+  const decimals = Math.max(0, Math.min(8 - szDecimals, 5 - Math.floor(Math.log10(sig)) - 1));
+  const text = sig.toFixed(decimals);
+  return text.includes(".") ? text.replace(/0+$/, "").replace(/\.$/, "") : text;
+}
+
+function floorTo(value: number, decimals: number) {
+  const step = 10 ** decimals;
+  const text = (Math.floor(value * step + 1e-9) / step).toFixed(decimals);
+  return text.includes(".") ? text.replace(/0+$/, "").replace(/\.$/, "") : text;
+}
+
+function SwapBody({ onBusy, onClose }: { onBusy: (busy: boolean) => void; onClose: () => void }) {
+  const user = useOperatingAddress();
+  const account = useHlAccount(user);
+  const { data: walletClient } = useWalletClient();
+  const [pairs, setPairs] = useState<Map<string, SpotPair> | null>(null);
+  const [held, setHeld] = useState<Map<string, number>>(new Map());
+  const [side, setSide] = useState<{ pay: string; get: string }>({ pay: "USDC", get: "HYPE" });
+  const [amount, setAmount] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [working, setWorking] = useState<string | null>(null);
+  const [done, setDone] = useState<string | null>(null);
+
+  // Prices every few seconds while open.
+  useEffect(() => {
+    let cancelled = false;
+    const load = () =>
+      loadSpotPairs()
+        .then((map) => !cancelled && setPairs(map))
+        .catch(() => !cancelled && setPairs((p) => p ?? new Map()));
+    void load();
+    const timer = setInterval(load, 5_000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, []);
+
+  // Spot coins held (USDC comes from the account poll, which knows margin).
+  const loadHeld = useMemo(
+    () => async () => {
+      if (!user) return;
+      const spot = await hlInfo.spotClearinghouseState({ user: user as `0x${string}` });
+      const map = new Map<string, number>();
+      for (const b of spot.balances) {
+        const coin = SWAP_COINS.find((c) => c.hl === b.coin);
+        if (coin) map.set(coin.symbol, Number(b.total) - Number(b.hold));
+      }
+      setHeld(map);
+    },
+    [user],
+  );
+  useEffect(() => {
+    void loadHeld().catch(() => undefined);
+  }, [loadHeld]);
+
+  const usdcFree = hlBalances(account).available;
+  const balanceOf = (symbol: string) => (symbol === "USDC" ? usdcFree : (held.get(symbol) ?? 0));
+  const coin = side.pay === "USDC" ? side.get : side.pay;
+  const isBuy = side.pay === "USDC";
+  const pair = pairs?.get(coin) ?? null;
+  const pay = Number(amount) || 0;
+  const usdValue = pair ? (isBuy ? pay : pay * pair.mid) : 0;
+  const receive = pair && pay > 0 ? (isBuy ? pay / pair.mid : pay * pair.mid) * (1 - SPOT_FEE) : 0;
+
+  const options = [{ token: "USDC", icon: USDC_ICON }, ...SWAP_COINS.map((c) => ({ token: c.symbol, icon: c.icon }))];
+  const iconOf = (symbol: string) => options.find((o) => o.token === symbol)?.icon ?? USDC_ICON;
+  const flip = () => {
+    setSide((s) => ({ pay: s.get, get: s.pay }));
+    setAmount("");
+  };
+  // One side is always USDC: picking a coin on one side puts USDC on the other.
+  const pick = (which: "pay" | "get") => (token: string) => {
+    const other = which === "pay" ? side.get : side.pay;
+    if (token === other) return flip();
+    if (token === "USDC") setSide(which === "pay" ? { pay: "USDC", get: other === "USDC" ? "HYPE" : other } : { pay: other === "USDC" ? "HYPE" : other, get: "USDC" });
+    else setSide(which === "pay" ? { pay: token, get: "USDC" } : { pay: "USDC", get: token });
+    setAmount("");
+  };
+
+  const problem = !user
+    ? "Connect your wallet first."
+    : pairs && !pair
+      ? `${coin} can't be swapped right now.`
+      : pay === 0
+        ? null
+        : pay > balanceOf(side.pay) + 1e-9
+          ? `Not enough ${side.pay} on Hyperliquid.`
+          : usdValue < SWAP_MIN_USD
+            ? `Hyperliquid's smallest swap is ${usd(SWAP_MIN_USD)}.`
+            : null;
+
+  async function run() {
+    if (!user || !pair || problem || pay <= 0) return;
+    onBusy(true);
+    setError(null);
+    try {
+      let exchange = agentExchange(user);
+      if (!exchange) {
+        if (!walletClient) throw new Error("Wallet not ready. Reconnect and try again.");
+        setWorking("Approve trading on Hyperliquid in your wallet (one time)…");
+        await withWallet(() => approveTradingKey(user, walletClient));
+        exchange = agentExchange(user);
+        if (!exchange) throw new Error("Could not store the trading key.");
+      }
+      setWorking("Swapping on Hyperliquid…");
+      const fresh = (await loadSpotPairs()).get(coin) ?? pair;
+      const limit = fresh.mid * (isBuy ? 1 + SWAP_SLIPPAGE : 1 - SWAP_SLIPPAGE);
+      // Buying: spend at most the USDC entered, even at the limit price.
+      const size = floorTo(isBuy ? pay / limit : pay, fresh.szDecimals);
+      if (Number(size) <= 0) throw new Error("Amount is too small.");
+      const result = await exchange.order({
+        orders: [
+          {
+            a: fresh.asset,
+            b: isBuy,
+            p: spotPrice(limit, fresh.szDecimals),
+            s: size,
+            r: false,
+            t: { limit: { tif: "Ioc" } },
+          },
+        ],
+        grouping: "na",
+      });
+      const status = result.response.data.statuses[0];
+      if (status && typeof status === "object" && "filled" in status) {
+        const got = Number(status.filled.totalSz);
+        const px = Number(status.filled.avgPx);
+        setDone(
+          isBuy
+            ? `Bought ${got} ${coin} for ≈ ${usdc(got * px)}.`
+            : `Sold ${got} ${coin} for ≈ ${usdc(got * px)}.`,
+        );
+      } else if (status && typeof status === "object" && "error" in status) {
+        throw new Error(String(status.error));
+      } else {
+        throw new Error("The swap didn't fill. Nothing changed; try again.");
+      }
+      refreshHlAccount(user);
+      void loadHeld().catch(() => undefined);
+    } catch (err) {
+      setError(userText(err));
+    } finally {
+      setWorking(null);
+      onBusy(false);
+    }
+  }
+
+  if (done) {
+    return (
+      <>
+        <div className="fig-body">
+          <div className="fig-note">
+            <p className="is-up">Swap complete</p>
+            <span>{done}</span>
+          </div>
+        </div>
+        <button type="button" className="fig-btn" onClick={onClose}>
+          <span>Done</span>
+        </button>
+      </>
+    );
+  }
+
+  const fmt = (symbol: string, n: number) => (symbol === "USDC" ? n.toFixed(2) : n.toFixed(6).replace(/\.?0+$/, "") || "0");
+  return (
+    <>
+      <div className="fig-body">
+        <div className="fig-swap">
+          <div className="fig-swap-track">
+            <AmountBox
+              label="You pay"
+              value={amount}
+              onChange={working ? undefined : setAmount}
+              token={side.pay}
+              icon={iconOf(side.pay)}
+              options={options}
+              onToken={pick("pay")}
+              hint={`Balance ${fmt(side.pay, balanceOf(side.pay))} ${side.pay}`}
+              onHint={
+                balanceOf(side.pay) > 0 && !working
+                  ? () => setAmount(side.pay === "USDC" ? floorTo(balanceOf("USDC"), 2) : floorTo(balanceOf(side.pay), pair?.szDecimals ?? 6))
+                  : undefined
+              }
+            />
+            <div className="fig-swap-divider" aria-hidden>
+              <span />
+              <span />
+            </div>
+            <AmountBox
+              className="is-receive"
+              label="You receive"
+              value={receive ? fmt(side.get, receive) : "0"}
+              token={side.get}
+              icon={iconOf(side.get)}
+              options={options}
+              onToken={pick("get")}
+              hint={`Balance ${fmt(side.get, balanceOf(side.get))} ${side.get}`}
+            />
+          </div>
+          <span className="fig-swap-glow" aria-hidden />
+          <button type="button" className="fig-swap-flip" aria-label="Swap pay and receive" onClick={flip} disabled={Boolean(working)}>
+            <img src="/icons/arrows-clockwise-16.svg" alt="" width={16} height={16} />
+          </button>
+        </div>
+        <div className="fig-rows">
+          <PopupRow label="Price">{pair ? `1 ${coin} ≈ ${usd(pair.mid)}` : pairs ? "—" : "…"}</PopupRow>
+          <PopupRow label="Order routing">Hyperliquid spot</PopupRow>
+          <PopupRow label="Estimated fee">{usdValue > 0 ? usd(usdValue * SPOT_FEE) : "—"}</PopupRow>
+          <PopupRow label="Max slippage">{`${SWAP_SLIPPAGE * 100}%`}</PopupRow>
+        </div>
+        {working ? <p className="fig-progress">{working}</p> : null}
+      </div>
+      {error || problem ? <p className="fig-error">{error ?? problem}</p> : null}
+      <button
+        type="button"
+        className="fig-btn"
+        disabled={!pair || pay <= 0 || Boolean(problem) || Boolean(working)}
+        onClick={() => void run()}
+      >
+        <span>{working ? "Swapping…" : pay > 0 ? `Swap ${amount} ${side.pay} for ${side.get}` : "Enter an amount"}</span>
       </button>
     </>
   );

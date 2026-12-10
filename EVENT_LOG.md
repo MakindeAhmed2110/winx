@@ -2,6 +2,29 @@
 
 Backend and integration changes, newest first.
 
+## 2026-12-10 — Portfolio Deposit / Withdraw / Swap work; dev port 5174
+
+Portfolio's buttons still opened the old testnet USDW cash window.
+- On Hyperliquid, Deposit, Withdraw and Swap now open the real funds window
+  (`HlFundsModal`) on the matching tab. `openHlFunds(tab)` takes the tab;
+  the order form's deposit prompt passes none (Deposit).
+- New **Swap** tab: swaps USDC ↔ HYPE, BTC (UBTC), ETH (UETH) or SOL (USOL)
+  on Hyperliquid's own spot markets, inside the user's account. Market order
+  (IOC, 1% price limit), signed with the existing trading key (one wallet
+  approval the first time if none). Buying never spends more than the USDC
+  entered. Live price every 5 s; $10 minimum; fee estimate 0.07%.
+- Fix: pages stay mounted (hidden) after a visit, so every visited page's
+  header opened its own copy of the window, stacked, and the token menus
+  didn't work. Only the header on screen answers now.
+- Portfolio's gear opens the same Settings menu as the header
+  (`SettingsMenu` takes a `className`).
+- `vite.config.ts`: dev server port 5174 with `strictPort` (fails instead of
+  moving to another port). `.claude/launch.json` "winx-dev" uses 5174.
+
+Checked in the browser (signed out): each button opens its tab, one window
+only, Swap shows a live quote (20 USDC ≈ 0.3187 HYPE), token menu opens,
+gear menu opens. Not checked: a real swap with funds.
+
 ## 2026-12-10 — Deposit networks trimmed to four
 
 At the user's request Deposit offers only Robinhood Chain, Ethereum,

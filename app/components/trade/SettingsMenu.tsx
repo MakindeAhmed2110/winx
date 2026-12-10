@@ -24,7 +24,7 @@ export function appReducesMotion(): boolean {
  * a link to the code. Same glass as the other menus; closes on a click
  * outside or Escape.
  */
-export function SettingsMenu() {
+export function SettingsMenu({ className = "" }: { className?: string } = {}) {
   const [open, setOpen] = useState(false);
   const [reduceMotion, setReduceMotion] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -76,7 +76,7 @@ export function SettingsMenu() {
   };
 
   return (
-    <div ref={rootRef} className="settings">
+    <div ref={rootRef} className={`settings ${className}`}>
       <button
         type="button"
         className={`trade-settings-btn ${open ? "is-open" : ""}`}

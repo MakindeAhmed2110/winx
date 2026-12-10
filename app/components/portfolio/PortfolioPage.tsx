@@ -15,6 +15,8 @@ import {
 import type { LocalPosition } from "../../lib/privacy/notes";
 import { PositionsPanel } from "../trade/PositionsPanel";
 import { TradeHeader } from "../trade/TradeHeader";
+import { openHlFunds } from "../trade/HlFundsModal";
+import { SettingsMenu } from "../trade/SettingsMenu";
 import { TradeFooter } from "../trade/TradeFooter";
 import { CardGlow, type GlowLayer } from "../CardGlow";
 import { PageBackdrop } from "../PageBackdrop";
@@ -175,18 +177,14 @@ export function PortfolioPage() {
             </div>
           </div>
           <div className="portfolio-actions">
-            <button type="button" onClick={() => setCash("deposit")}>
-              <span>Deposit</span>
-            </button>
-            <button type="button" onClick={() => setCash("withdraw")}>
-              <span>Withdraw</span>
-            </button>
-            <button type="button" onClick={() => setCash("swap")}>
-              <span>Swap</span>
-            </button>
-            <button type="button" className="portfolio-gear" aria-label="Settings">
-              <img src="/logo/gear.svg" alt="" width={16} height={16} />
-            </button>
+            {/* On Hyperliquid these open the real Deposit / Withdraw / Swap
+                window; the private venue keeps its USDW cash window. */}
+            {(["deposit", "withdraw", "swap"] as const).map((mode) => (
+              <button key={mode} type="button" onClick={() => (HL_VENUE ? openHlFunds(mode) : setCash(mode))}>
+                <span>{mode === "deposit" ? "Deposit" : mode === "withdraw" ? "Withdraw" : "Swap"}</span>
+              </button>
+            ))}
+            <SettingsMenu className="portfolio-gear" />
           </div>
         </header>
 
