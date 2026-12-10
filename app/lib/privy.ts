@@ -1,5 +1,6 @@
 import { createWalletCreationOnLoginPlugin, type PrivyClientConfig, type WalletListEntry } from "@privy-io/react-auth";
 import { robinhoodTestnet } from "./config";
+import { FUNDING_CHAINS, HL_VENUE } from "./venue";
 import { shouldCreateEmbedded } from "./operating-wallet";
 import { privyAppId } from "./privy-env";
 
@@ -37,8 +38,8 @@ const walletCreation = createWalletCreationOnLoginPlugin({
 });
 
 export const privyConfig: PrivyClientConfig = {
-  defaultChain: robinhoodTestnet,
-  supportedChains: [robinhoodTestnet],
+  defaultChain: HL_VENUE ? FUNDING_CHAINS[0] : robinhoodTestnet,
+  supportedChains: [robinhoodTestnet, ...FUNDING_CHAINS],
   loginMethods: ["email", "wallet"],
   appearance: {
     theme: "dark",

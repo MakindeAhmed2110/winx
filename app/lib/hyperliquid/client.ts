@@ -10,9 +10,7 @@ import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
  */
 export const HL_TRADE_TESTNET = import.meta.env.VITE_HL_TRADE_TESTNET === "1";
 
-/** Which venue the desk trades on. "private" is the ZK engine on Robinhood Chain. */
-export const VENUE: "hyperliquid" | "private" =
-  import.meta.env.VITE_VENUE === "private" ? "private" : "hyperliquid";
+export { VENUE } from "../venue";
 
 export const HL_APP_URL = HL_TRADE_TESTNET ? "https://app.hyperliquid-testnet.xyz" : "https://app.hyperliquid.xyz";
 
@@ -122,7 +120,7 @@ export function forgetTradingKey(user: string) {
 export function hlErrorText(err: unknown): string {
   const text = err instanceof Error ? err.message : String(err);
   if (/does not exist|must deposit/i.test(text)) {
-    return `No Hyperliquid account for this wallet yet. Deposit USDC at ${HL_APP_URL} first.`;
+    return "No Hyperliquid account for this wallet yet. Use Deposit (top right) to add USDC first.";
   }
   if (/insufficient margin|not enough/i.test(text)) return "Not enough USDC on Hyperliquid for this order.";
   if (/user rejected|denied/i.test(text)) return "Signature rejected in the wallet.";

@@ -240,7 +240,7 @@ export function PortfolioCashModal({
 
 const USDW_ICON = "/assets/usdw.svg";
 
-type TokenOption = { token: string; icon: string; soon?: boolean };
+export type TokenOption = { token: string; icon: string; soon?: boolean };
 
 const COIN_OPTIONS: TokenOption[] = (Object.keys(markets) as MarketKey[]).map((key) => ({
   token: markets[key].label.split("-")[0]!,
@@ -383,7 +383,7 @@ function TokenChip({
  * Figma amount box (Deposit 896:60757): 20px padding, the label and balance
  * on top, then the token chip and the amount 16px below.
  */
-function AmountBox({
+export function AmountBox({
   label,
   value,
   onChange,

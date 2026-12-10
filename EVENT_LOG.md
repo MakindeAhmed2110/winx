@@ -2,6 +2,38 @@
 
 Backend and integration changes, newest first.
 
+## 2026-12-10 — Deposit from any network, withdraw, and the user's own wallet
+
+**Deposit (any network, standard).** New `app/lib/hyperliquid/funding.ts` and
+`app/components/trade/HlFundsModal.tsx`. The header's Faucet slot becomes
+**Deposit** on the Hyperliquid venue.
+- Sources: USDC, USDT and the native coin on Arbitrum, Base, Ethereum,
+  Optimism, Polygon and BNB Chain (addresses checked against LI.FI's list).
+  Balances are read straight from each network.
+- Routing: LI.FI (`li.quest`, no API key), destination HyperCore perp USDC
+  (LI.FI chain 1337), recipient = the user's own address. Fastest route;
+  usually Relay, about 1 second and roughly 0.25-0.5% in fees.
+- Flow: switch network, fresh quote, ERC-20 approval for the exact amount
+  (Ethereum USDT reset to 0 first), send, wait for the receipt, then poll
+  LI.FI's status until it lands, then refresh the balance.
+- Guards: minimum ~$6 received (Hyperliquid loses deposits under 5 USDC);
+  blocks when there isn't enough native coin for gas.
+- Relay's own API was rejected: its current quote endpoint needs an API key.
+
+**Withdraw.** `withdraw3` signed by the user's wallet; USDC to the same
+address on Arbitrum, Hyperliquid's flat $1 fee.
+
+**Wallet.** On the Hyperliquid venue Winx now trades with the wallet the
+user connects (OKX, MetaMask…), not a Privy embedded wallet
+(`isDirectWallet` returns true there; `app/lib/venue.ts`). Email logins
+still use the embedded wallet. The Robinhood-chain guard, the "Switch to RH
+testnet" button and the forced network switch at sign-in are off on this
+venue. wagmi and Privy now know the six funding networks.
+
+Checked: balances for all 15 sources load in ~0.7 s, LI.FI quotes for Base
+and Arbitrum USDC, the Deposit window opens. Not checked: a real deposit or
+withdrawal (needs a signed-in wallet with funds).
+
 ## 2026-12-09 — Hyperliquid trading switched to MAINNET
 
 At the user's request, orders now go to Hyperliquid mainnet with real

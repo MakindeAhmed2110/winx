@@ -5,7 +5,9 @@ import { ConnectButton } from "../ConnectButton";
 import { PortfolioCashModal } from "../portfolio/PortfolioCashModal";
 import { DEMO_ADDRESS, demoActive } from "../../lib/demo-account";
 import { isDirectWallet, useOperatingAddress } from "../../lib/operating-wallet";
+import { HL_VENUE } from "../../lib/venue";
 import { FaucetModal } from "./FaucetModal";
+import { HlFundsModal } from "./HlFundsModal";
 import { SettingsMenu } from "./SettingsMenu";
 
 export function TradeHeader({ onFaucetClaimed }: { onFaucetClaimed?: () => void }) {
@@ -121,7 +123,10 @@ export function TradeHeader({ onFaucetClaimed }: { onFaucetClaimed?: () => void 
         onClose={() => setFaucetOpen(false)}
         onClaimed={onFaucetClaimed}
       />
-      {depositOpen ? (
+      {/* On Hyperliquid, Deposit moves real USDC in from any network (and back out). */}
+      {HL_VENUE ? (
+        <HlFundsModal open={depositOpen} onClose={() => setDepositOpen(false)} />
+      ) : depositOpen ? (
         <PortfolioCashModal
           mode="deposit"
           address={address}

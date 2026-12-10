@@ -1,0 +1,464 @@
+import { ExchangeClient } from "@nktkas/hyperliquid";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { erc20Abi, type Address } from "viem";
+import { mainnet } from "viem/chains";
+import { useAccount, useSendTransaction, useSwitchChain, useWalletClient, useWriteContract } from "wagmi";
+import { allowPrivyModal, blockPrivyModal } from "../../lib/dismiss-privy";
+import { refreshHlAccount, useHlAccount } from "../../lib/hyperliquid/account";
+import { hlErrorText, hlTransport } from "../../lib/hyperliquid/client";
+import {
+  chainClient,
+  depositStatus,
+  fromRaw,
+  isNative,
+  loadSourceBalances,
+  MIN_DEPOSIT_USD,
+  quoteDeposit,
+  toRaw,
+  WITHDRAW_FEE_USD,
+  type DepositQuote,
+  type SourceBalance,
+} from "../../lib/hyperliquid/funding";
+import { useOperatingAddress } from "../../lib/operating-wallet";
+import { AmountBox } from "../portfolio/PortfolioCashModal";
+import { Popup, PopupRow } from "../Popup";
+
+type Tab = "deposit" | "withdraw";
+
+const usd = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const usdc = (n: number) => `${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDC`;
+const label = (s: { symbol: string; chainName: string }) => `${s.symbol} · ${s.chainName}`;
+const duration = (seconds: number) => (seconds < 90 ? "Under a minute" : `About ${Math.round(seconds / 60)} min`);
+
+/** Wallet pop-ups from Privy's embedded wallet (email logins) are hidden by default. */
+async function withWallet<T>(run: () => Promise<T>): Promise<T> {
+  allowPrivyModal();
+  try {
+    return await run();
+  } finally {
+    blockPrivyModal();
+  }
+}
+
+function userText(err: unknown) {
+  const text = err instanceof Error ? err.message : String(err);
+  if (/user rejected|denied|rejected the request/i.test(text)) return "Cancelled in the wallet.";
+  if (/insufficient funds/i.test(text)) return "Not enough for the network fee.";
+  return hlErrorText(err).split("\n")[0].slice(0, 220);
+}
+
+/**
+ * Hyperliquid deposit and withdraw. Deposit takes USDC, USDT or the native
+ * coin from any supported network and lands it as trading USDC in the
+ * connected wallet's Hyperliquid account. Withdraw sends USDC back to the
+ * same wallet on Arbitrum.
+ */
+export function HlFundsModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const [tab, setTab] = useState<Tab>("deposit");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (open) setTab("deposit");
+  }, [open]);
+  if (!open) return null;
+  return (
+    <Popup title={tab === "deposit" ? "Deposit" : "Withdraw"} busy={busy} soft onClose={onClose}>
+      <div className="fig-tabs" role="tablist">
+        {(["deposit", "withdraw"] as const).map((t) => (
+          <button
+            key={t}
+            type="button"
+            role="tab"
+            aria-selected={tab === t}
+            className={tab === t ? "is-active" : ""}
+            disabled={busy}
+            onClick={() => setTab(t)}
+          >
+            {t === "deposit" ? "Deposit" : "Withdraw"}
+          </button>
+        ))}
+      </div>
+      {tab === "deposit" ? (
+        <DepositBody onBusy={setBusy} onClose={onClose} />
+      ) : (
+        <WithdrawBody onBusy={setBusy} onClose={onClose} />
+      )}
+    </Popup>
+  );
+}
+
+type Phase =
+  | { kind: "idle" }
+  | { kind: "work"; text: string }
+  | { kind: "bridging"; text: string }
+  | { kind: "done"; text: string };
+
+function DepositBody({ onBusy, onClose }: { onBusy: (busy: boolean) => void; onClose: () => void }) {
+  const user = useOperatingAddress();
+  const { chainId } = useAccount();
+  const { switchChainAsync } = useSwitchChain();
+  const { writeContractAsync } = useWriteContract();
+  const { sendTransactionAsync } = useSendTransaction();
+
+  const [balances, setBalances] = useState<SourceBalance[] | null>(null);
+  const [sourceId, setSourceId] = useState<string | null>(null);
+  const [amount, setAmount] = useState("");
+  const [quote, setQuote] = useState<DepositQuote | null>(null);
+  const [quoting, setQuoting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [phase, setPhase] = useState<Phase>({ kind: "idle" });
+  const stopped = useRef(false);
+
+  useEffect(() => {
+    stopped.current = false;
+    return () => {
+      stopped.current = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!user) return;
+    let cancelled = false;
+    loadSourceBalances(user).then((list) => {
+      if (cancelled) return;
+      setBalances(list);
+      // Start on whatever the wallet holds most of.
+      const best = [...list].sort((a, b) => b.usd - a.usd)[0];
+      setSourceId((id) => id ?? (best && best.usd > 0 ? best.id : list[0].id));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
+
+  const source = balances?.find((s) => s.id === sourceId) ?? null;
+  const native = source ? balances?.find((s) => s.chain.id === source.chain.id && isNative(s)) : undefined;
+  const raw = source ? toRaw(amount, source.decimals) : null;
+
+  // Quote after typing settles.
+  useEffect(() => {
+    setQuote(null);
+    setError(null);
+    if (!user || !source || raw == null || raw === 0n) return;
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      setQuoting(true);
+      quoteDeposit(source, raw, user, controller.signal)
+        .then(setQuote)
+        .catch((err) => {
+          if (!controller.signal.aborted) setError(userText(err));
+        })
+        .finally(() => !controller.signal.aborted && setQuoting(false));
+    }, 600);
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+      setQuoting(false);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user, sourceId, amount]);
+
+  const options = useMemo(
+    () =>
+      (balances ?? []).map((s) => ({
+        token: label(s),
+        icon: s.icon,
+      })),
+    [balances],
+  );
+
+  const problem = (() => {
+    if (!user) return "Connect your wallet first.";
+    if (!source || raw == null || raw === 0n) return null;
+    if (source.raw != null && raw > source.raw) return `Not enough ${source.symbol} on ${source.chainName}.`;
+    if (!quote) return null;
+    if (quote.receive < MIN_DEPOSIT_USD - 0.5) return `Deposit at least about ${usd(MIN_DEPOSIT_USD)}. Hyperliquid loses deposits under 5 USDC.`;
+    // Gas, plus the amount itself when sending the native coin.
+    if ((native?.raw ?? 0n) < quote.nativeNeeded) {
+      return `You need a little ${native?.symbol ?? "gas"} on ${source.chainName} to pay the network fee.`;
+    }
+    return null;
+  })();
+
+  async function run() {
+    if (!user || !source || raw == null || !quote || problem) return;
+    onBusy(true);
+    setError(null);
+    try {
+      if (chainId !== source.chain.id) {
+        setPhase({ kind: "work", text: `Switch your wallet to ${source.chainName}…` });
+        await withWallet(() => switchChainAsync({ chainId: source.chain.id }));
+      }
+      // Quotes go stale; get a fresh one for the transaction.
+      setPhase({ kind: "work", text: "Getting the latest price…" });
+      const fresh = await quoteDeposit(source, raw, user);
+      const client = chainClient(source.chain);
+
+      if (fresh.approvalAddress) {
+        const allowance = await client.readContract({
+          address: source.token,
+          abi: erc20Abi,
+          functionName: "allowance",
+          args: [user, fresh.approvalAddress],
+        });
+        if (allowance < raw) {
+          // Ethereum USDT refuses to change a non-zero allowance directly.
+          if (allowance > 0n && source.chain.id === mainnet.id && source.symbol === "USDT") {
+            setPhase({ kind: "work", text: "Reset the USDT allowance in your wallet…" });
+            const reset = await withWallet(() =>
+              writeContractAsync({
+                chainId: source.chain.id,
+                address: source.token,
+                abi: erc20Abi,
+                functionName: "approve",
+                args: [fresh.approvalAddress as Address, 0n],
+              }),
+            );
+            await client.waitForTransactionReceipt({ hash: reset });
+          }
+          setPhase({ kind: "work", text: `Allow ${source.symbol} to be sent, in your wallet…` });
+          const approval = await withWallet(() =>
+            writeContractAsync({
+              chainId: source.chain.id,
+              address: source.token,
+              abi: erc20Abi,
+              functionName: "approve",
+              args: [fresh.approvalAddress as Address, raw],
+            }),
+          );
+          setPhase({ kind: "work", text: "Waiting for the approval to confirm…" });
+          await client.waitForTransactionReceipt({ hash: approval });
+        }
+      }
+
+      setPhase({ kind: "work", text: "Confirm the deposit in your wallet…" });
+      const hash = await withWallet(() =>
+        sendTransactionAsync({
+          chainId: source.chain.id,
+          to: fresh.tx.to,
+          data: fresh.tx.data,
+          value: fresh.tx.value,
+          gas: fresh.tx.gas,
+        }),
+      );
+      setPhase({ kind: "work", text: `Waiting for ${source.chainName} to confirm…` });
+      const receipt = await client.waitForTransactionReceipt({ hash });
+      if (receipt.status !== "success") throw new Error("The deposit transaction failed. Nothing was sent.");
+
+      // The bridge picks it up from here; this can take seconds or minutes.
+      const started = Date.now();
+      for (;;) {
+        if (stopped.current) return;
+        setPhase({
+          kind: "bridging",
+          text: `On its way to Hyperliquid (${fresh.route}). ${duration(fresh.seconds)}; you can close this window.`,
+        });
+        const { status, message } = await depositStatus(source, hash).catch(() => ({
+          status: "PENDING" as const,
+          message: "",
+        }));
+        if (status === "DONE") break;
+        if (status === "FAILED") throw new Error(message || "The bridge couldn't complete it. Funds are refunded to your wallet.");
+        if (Date.now() - started > 45 * 60_000) {
+          setPhase({ kind: "done", text: "Still on its way. It will show up in your balance when it lands." });
+          return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 5_000));
+      }
+      refreshHlAccount(user);
+      setPhase({ kind: "done", text: `≈ ${usdc(fresh.receive)} added to your Hyperliquid account.` });
+    } catch (err) {
+      setError(userText(err));
+      setPhase({ kind: "idle" });
+    } finally {
+      onBusy(false);
+    }
+  }
+
+  if (phase.kind === "done") {
+    return (
+      <>
+        <div className="fig-body">
+          <div className="fig-note">
+            <p className="is-up">Deposit complete</p>
+            <span>{phase.text}</span>
+          </div>
+        </div>
+        <button type="button" className="fig-btn" onClick={onClose}>
+          <span>Done</span>
+        </button>
+      </>
+    );
+  }
+
+  const working = phase.kind !== "idle";
+  return (
+    <>
+      <div className="fig-body">
+        <div className="fig-note">
+          <p>Add funds from any network. They arrive as USDC in your Hyperliquid account.</p>
+          <span>Bridging by LI.FI. Funds go straight to your own Hyperliquid account; Winx never holds them.</span>
+        </div>
+        <AmountBox
+          label="You send"
+          value={amount}
+          onChange={working ? undefined : setAmount}
+          token={source ? label(source) : "Loading…"}
+          icon={source?.icon ?? ""}
+          options={options}
+          onToken={(name) => {
+            const next = balances?.find((s) => label(s) === name);
+            if (next) {
+              setSourceId(next.id);
+              setAmount("");
+            }
+          }}
+          hint={
+            source
+              ? source.raw == null
+                ? "Balance unavailable"
+                : `Balance: ${fromRaw(source.raw, source.decimals, isNative(source) ? 5 : 2)}`
+              : balances
+                ? ""
+                : "Checking balances…"
+          }
+          onHint={
+            source?.raw && !working
+              ? () => {
+                  // Leave some of the native coin for the network fee.
+                  const max = isNative(source) ? (source.raw! * 95n) / 100n : source.raw!;
+                  setAmount(fromRaw(max, source.decimals, isNative(source) ? 6 : 2));
+                }
+              : undefined
+          }
+        />
+        <div className="fig-rows">
+          <PopupRow label="You receive approx.">
+            {quote ? usdc(quote.receive) : quoting ? "…" : "—"}
+          </PopupRow>
+          <PopupRow label="Fees">{quote ? usd(quote.feesUsd) : "—"}</PopupRow>
+          <PopupRow label="Network fee">
+            {quote ? `${usd(quote.gasUsd)} in ${native?.symbol ?? "gas"}` : "—"}
+          </PopupRow>
+          <PopupRow label="Time">{quote ? duration(quote.seconds) : "—"}</PopupRow>
+          <PopupRow label="To">
+            {user ? <span className="fig-addr">{`${user.slice(0, 6)}…${user.slice(-4)}`}</span> : "Not connected"}
+            {" on Hyperliquid"}
+          </PopupRow>
+        </div>
+        {working ? <p className="fig-progress">{phase.text}</p> : null}
+      </div>
+      {error || problem ? <p className="fig-error">{error ?? problem}</p> : null}
+      <button
+        type="button"
+        className="fig-btn"
+        disabled={!quote || Boolean(problem) || working || quoting}
+        onClick={() => void run()}
+      >
+        <span>
+          {working
+            ? "Depositing…"
+            : quote
+              ? `Deposit ${amount} ${source?.symbol ?? ""}`
+              : "Enter an amount"}
+        </span>
+      </button>
+    </>
+  );
+}
+
+function WithdrawBody({ onBusy, onClose }: { onBusy: (busy: boolean) => void; onClose: () => void }) {
+  const user = useOperatingAddress();
+  const account = useHlAccount(user);
+  const { data: walletClient } = useWalletClient();
+  const [amount, setAmount] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [working, setWorking] = useState(false);
+  const [done, setDone] = useState<number | null>(null);
+
+  const available = Number(account?.state?.withdrawable ?? 0);
+  const value = Number(amount) || 0;
+  const problem = !user
+    ? "Connect your wallet first."
+    : value === 0
+      ? null
+      : value > available
+        ? "More than you can withdraw. Open positions keep some USDC as margin."
+        : value <= WITHDRAW_FEE_USD
+          ? `Withdraw more than the ${usd(WITHDRAW_FEE_USD)} fee.`
+          : null;
+
+  async function run() {
+    if (!user || !walletClient || problem || value <= 0) return;
+    onBusy(true);
+    setWorking(true);
+    setError(null);
+    try {
+      const exchange = new ExchangeClient({ transport: hlTransport, wallet: walletClient });
+      // Floor to cents: Hyperliquid rejects long decimals.
+      const send = (Math.floor(value * 100) / 100).toFixed(2);
+      await withWallet(() => exchange.withdraw3({ destination: user, amount: send }));
+      refreshHlAccount(user);
+      setDone(Number(send) - WITHDRAW_FEE_USD);
+    } catch (err) {
+      setError(userText(err));
+    } finally {
+      setWorking(false);
+      onBusy(false);
+    }
+  }
+
+  if (done != null) {
+    return (
+      <>
+        <div className="fig-body">
+          <div className="fig-note">
+            <p className="is-up">Withdrawal sent</p>
+            <span>{`${usdc(done)} arrives in your wallet on Arbitrum in about 5 minutes.`}</span>
+          </div>
+        </div>
+        <button type="button" className="fig-btn" onClick={onClose}>
+          <span>Done</span>
+        </button>
+      </>
+    );
+  }
+
+  return (
+    <>
+      <div className="fig-body">
+        <div className="fig-note">
+          <p>Send USDC from Hyperliquid back to your wallet.</p>
+          <span>It arrives as USDC on Arbitrum. Hyperliquid charges a flat {usd(WITHDRAW_FEE_USD)}.</span>
+        </div>
+        <AmountBox
+          label="You withdraw"
+          value={amount}
+          onChange={working ? undefined : setAmount}
+          token="USDC"
+          icon="https://raw.githubusercontent.com/lifinance/types/main/src/assets/icons/chains/arbitrum.svg"
+          options={[{ token: "USDC", icon: "https://raw.githubusercontent.com/lifinance/types/main/src/assets/icons/chains/arbitrum.svg" }]}
+          hint={`Available: ${available.toFixed(2)}`}
+          onHint={available > 0 && !working ? () => setAmount((Math.floor(available * 100) / 100).toFixed(2)) : undefined}
+        />
+        <div className="fig-rows">
+          <PopupRow label="You receive approx.">{value > WITHDRAW_FEE_USD ? usdc(value - WITHDRAW_FEE_USD) : "—"}</PopupRow>
+          <PopupRow label="Fee">{usd(WITHDRAW_FEE_USD)}</PopupRow>
+          <PopupRow label="To">
+            {user ? <span className="fig-addr">{`${user.slice(0, 6)}…${user.slice(-4)}`}</span> : "Not connected"}
+            {" on Arbitrum"}
+          </PopupRow>
+          <PopupRow label="Time">About 5 min</PopupRow>
+        </div>
+      </div>
+      {error || problem ? <p className="fig-error">{error ?? problem}</p> : null}
+      <button
+        type="button"
+        className="fig-btn"
+        disabled={!walletClient || value <= 0 || Boolean(problem) || working}
+        onClick={() => void run()}
+      >
+        <span>{working ? "Sign in your wallet…" : value > 0 ? `Withdraw ${usdc(value)}` : "Enter an amount"}</span>
+      </button>
+    </>
+  );
+}
