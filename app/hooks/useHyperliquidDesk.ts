@@ -4,7 +4,7 @@ import { useWalletClient } from "wagmi";
 import type { TradeSuccess } from "../components/trade/TradeSuccessModal";
 import { marketById, markets } from "../lib/config";
 import { formatUsdw } from "../lib/format";
-import { refreshHlAccount, useHlAccount } from "../lib/hyperliquid/account";
+import { refreshHlAccount, useHlAccount, hlBalances } from "../lib/hyperliquid/account";
 import {
   HL_APP_URL,
   HL_TRADE_TESTNET,
@@ -172,8 +172,8 @@ export function useHyperliquidDesk<T extends DeskInput>(real: T): T {
     return out;
   }, [orders]);
 
-  const withdrawable = Number(account?.state?.withdrawable ?? 0);
-  const accountValue = Number(account?.state?.marginSummary.accountValue ?? 0);
+  // Perps balance plus spot USDC: unified accounts keep their USDC in spot.
+  const { available: withdrawable, value: accountValue } = hlBalances(account);
   const usdcBal = BigInt(Math.max(0, Math.floor(withdrawable * 1e6)));
   const valueBal = BigInt(Math.max(0, Math.floor(accountValue * 1e6)));
 

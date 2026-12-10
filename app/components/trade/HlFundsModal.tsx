@@ -4,7 +4,7 @@ import { erc20Abi, type Address } from "viem";
 import { mainnet } from "viem/chains";
 import { useAccount, useSendTransaction, useSwitchChain, useWalletClient, useWriteContract } from "wagmi";
 import { allowPrivyModal, blockPrivyModal } from "../../lib/dismiss-privy";
-import { refreshHlAccount, useHlAccount } from "../../lib/hyperliquid/account";
+import { hlBalances, refreshHlAccount, useHlAccount } from "../../lib/hyperliquid/account";
 import { hlErrorText, hlTransport } from "../../lib/hyperliquid/client";
 import {
   chainClient,
@@ -99,6 +99,9 @@ function DepositBody({ onBusy, onClose }: { onBusy: (busy: boolean) => void; onC
   const { writeContractAsync } = useWriteContract();
   const { sendTransactionAsync } = useSendTransaction();
 
+  const account = useHlAccount(user);
+  // Hyperliquid charges $1 for the first transfer into an account that has never been funded.
+  const newAccount = Boolean(account?.loaded && !account.error && hlBalances(account).value === 0);
   const [balances, setBalances] = useState<SourceBalance[] | null>(null);
   const [sourceId, setSourceId] = useState<string | null>(null);
   const [amount, setAmount] = useState("");
@@ -171,7 +174,7 @@ function DepositBody({ onBusy, onClose }: { onBusy: (busy: boolean) => void; onC
     if (!source || raw == null || raw === 0n) return null;
     if (source.raw != null && raw > source.raw) return `Not enough ${source.symbol} on ${source.chainName}.`;
     if (!quote) return null;
-    if (quote.receive < MIN_DEPOSIT_USD - 0.5) return `Deposit at least about ${usd(MIN_DEPOSIT_USD)}. Hyperliquid loses deposits under 5 USDC.`;
+    if (quote.receive - (newAccount ? 1 : 0) < MIN_DEPOSIT_USD - 0.5) return `Deposit at least about ${usd(MIN_DEPOSIT_USD)}. Hyperliquid loses deposits under 5 USDC.`;
     // Gas, plus the amount itself when sending the native coin.
     if ((native?.raw ?? 0n) < quote.nativeNeeded) {
       return `You need a little ${native?.symbol ?? "gas"} on ${source.chainName} to pay the network fee.`;
@@ -296,7 +299,12 @@ function DepositBody({ onBusy, onClose }: { onBusy: (busy: boolean) => void; onC
       <div className="fig-body">
         <div className="fig-note">
           <p>Add funds from any network. They arrive as USDC in your Hyperliquid account.</p>
-          <span>Bridging by LI.FI. Funds go straight to your own Hyperliquid account; Winx never holds them.</span>
+          <span>
+            {newAccount
+              ? "First deposit: Hyperliquid charges $1 to open your account. "
+              : ""}
+            Bridging by LI.FI. Funds go straight to your own Hyperliquid account; Winx never holds them.
+          </span>
         </div>
         <AmountBox
           label="You send"
@@ -333,9 +341,11 @@ function DepositBody({ onBusy, onClose }: { onBusy: (busy: boolean) => void; onC
         />
         <div className="fig-rows">
           <PopupRow label="You receive approx.">
-            {quote ? usdc(quote.receive) : quoting ? "…" : "—"}
+            {quote ? usdc(quote.receive - (newAccount && quote.route !== "Hyperliquid bridge" ? 1 : 0)) : quoting ? "…" : "—"}
           </PopupRow>
-          <PopupRow label="Fees">{quote ? usd(quote.feesUsd) : "—"}</PopupRow>
+          <PopupRow label="Fees">
+            {quote ? usd(quote.feesUsd + (newAccount && quote.route !== "Hyperliquid bridge" ? 1 : 0)) : "—"}
+          </PopupRow>
           <PopupRow label="Network fee">
             {quote ? `${usd(quote.gasUsd)} in ${native?.symbol ?? "gas"}` : "—"}
           </PopupRow>
@@ -375,7 +385,7 @@ function WithdrawBody({ onBusy, onClose }: { onBusy: (busy: boolean) => void; on
   const [working, setWorking] = useState(false);
   const [done, setDone] = useState<number | null>(null);
 
-  const available = Number(account?.state?.withdrawable ?? 0);
+  const { available } = hlBalances(account);
   const value = Number(amount) || 0;
   const problem = !user
     ? "Connect your wallet first."

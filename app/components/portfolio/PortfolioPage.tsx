@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { HL_VENUE } from "../../lib/venue";
 import { formatUnits, getAddress } from "viem";
 import { usePrivy } from "@privy-io/react-auth";
 import { usePrivyStatus } from "../auth/privy-status";
@@ -245,8 +246,18 @@ export function PortfolioPage() {
                 {/* USDW balance: the minimal Winx logo (21 x 16). */}
                 {/* The icon morphs with its value, so the whole chip blurs across. */}
                 <BlurMorph morphKey={view} variant="stage">
-                  <img className="portfolio-chip-winx" src="/logo/winx-minimal.svg" alt="" width={21} height={16} />
-                  {money(connected ? chipUsdw : 0, 4)}
+                  {HL_VENUE ? (
+                    // Hyperliquid: the USDC in the user's Hyperliquid account (its total value).
+                    <>
+                      <img src="/assets/usdc.svg" alt="USDC" width={16} height={16} />
+                      {money(connected ? shielded : 0, 2)}
+                    </>
+                  ) : (
+                    <>
+                      <img className="portfolio-chip-winx" src="/logo/winx-minimal.svg" alt="" width={21} height={16} />
+                      {money(connected ? chipUsdw : 0, 4)}
+                    </>
+                  )}
                 </BlurMorph>
               </span>
               <i />

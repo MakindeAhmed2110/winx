@@ -10,6 +10,12 @@ export type HlAccount = {
   orders: OpenOrders;
   /** Mid prices on the trading network, by coin. */
   mids: Record<string, string>;
+  /**
+   * USDC in the spot balance. Unified accounts (Hyperliquid's newer default)
+   * keep all USDC here and use it as trading margin, so the perps balance
+   * reads 0 even when the account is funded.
+   */
+  spotUsdc: { total: number; available: number };
   /** First answer arrived (or failed). */
   loaded: boolean;
   error: string | null;
@@ -17,7 +23,26 @@ export type HlAccount = {
 
 const POLL_MS = 3_000;
 
-const EMPTY = (user: string): HlAccount => ({ user, state: null, orders: [], mids: {}, loaded: false, error: null });
+const EMPTY = (user: string): HlAccount => ({
+  user,
+  state: null,
+  orders: [],
+  mids: {},
+  spotUsdc: { total: 0, available: 0 },
+  loaded: false,
+  error: null,
+});
+
+/**
+ * What the account can trade or withdraw with, and what it's worth: the
+ * perps balance plus spot USDC (unified accounts hold it there).
+ */
+export function hlBalances(account: HlAccount | null) {
+  const withdrawable = Number(account?.state?.withdrawable ?? 0);
+  const perpsValue = Number(account?.state?.marginSummary.accountValue ?? 0);
+  const spot = account?.spotUsdc ?? { total: 0, available: 0 };
+  return { available: withdrawable + spot.available, value: perpsValue + spot.total };
+}
 
 /**
  * One poll per user, shared by every desk on the page: positions, margin,
@@ -31,12 +56,19 @@ async function poll(user: string) {
   timers.delete(user);
   const prev = accounts.get(user) ?? EMPTY(user);
   try {
-    const [state, orders, mids] = await Promise.all([
+    const [state, orders, mids, spot] = await Promise.all([
       hlInfo.clearinghouseState({ user: user as `0x${string}` }),
       hlInfo.frontendOpenOrders({ user: user as `0x${string}` }),
       hlInfo.allMids(),
+      hlInfo.spotClearinghouseState({ user: user as `0x${string}` }),
     ]);
-    accounts.set(user, { user, state, orders, mids, loaded: true, error: null });
+    const usdc = spot.balances.find((b) => b.coin === "USDC");
+    const free = spot.tokenToAvailableAfterMaintenance?.find(([token]) => token === 0)?.[1];
+    const spotUsdc = {
+      total: Number(usdc?.total ?? 0),
+      available: free != null ? Number(free) : Math.max(0, Number(usdc?.total ?? 0) - Number(usdc?.hold ?? 0)),
+    };
+    accounts.set(user, { user, state, orders, mids, spotUsdc, loaded: true, error: null });
   } catch (err) {
     accounts.set(user, { ...prev, loaded: true, error: err instanceof Error ? err.message : String(err) });
   }

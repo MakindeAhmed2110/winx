@@ -2,6 +2,28 @@
 
 Backend and integration changes, newest first.
 
+## 2026-12-10 — Read unified-account balances; USDC on Portfolio
+
+- Found the user's first deposit (9 USDC from Arbitrum via Winx Deposit)
+  as 7.7775 USDC in the account's **spot** balance. The account is a
+  Hyperliquid "unified account", which keeps USDC in spot and uses it as
+  margin, so the perps balance (all Winx read) showed 0. Hyperliquid took
+  $1 for the first transfer into a new account; the bridge ~$0.22.
+- `app/lib/hyperliquid/account.ts`: also polls `spotClearinghouseState`;
+  new `hlBalances()` = perps withdrawable + spot USDC available (available)
+  and perps account value + spot USDC total (value). Used by the desk and
+  the Withdraw tab.
+- Deposit window: on a never-funded account it notes the $1 opening fee and
+  takes it out of "You receive" and the minimum check.
+- Portfolio: on the Hyperliquid venue the first chip under the total shows
+  the Hyperliquid USDC with a USDC icon (`public/assets/usdc.svg`) instead
+  of USDW.
+
+Checked: with this account's live numbers `hlBalances` gives 7.7775
+available; Portfolio renders with the USDC chip. Not checked: whether a
+unified account's perps value double-counts spot once a position is open,
+and a withdrawal from a unified account.
+
 ## 2026-12-10 — Deposit from any network, withdraw, and the user's own wallet
 
 **Deposit (any network, standard).** New `app/lib/hyperliquid/funding.ts` and
