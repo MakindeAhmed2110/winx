@@ -314,7 +314,7 @@ function DepositBody({ onBusy, onClose }: { onBusy: (busy: boolean) => void; onC
     <>
       <div className="fig-body">
         <div className="fig-note">
-          <p>Add funds from Robinhood Chain or any other network. They arrive as USDC in your Hyperliquid account.</p>
+          <p>Add funds from Robinhood Chain, Ethereum, Arbitrum or BNB Chain. They arrive as USDC in your Hyperliquid account.</p>
           <span>
             {newAccount
               ? "First deposit: Hyperliquid charges $1 to open your account. "

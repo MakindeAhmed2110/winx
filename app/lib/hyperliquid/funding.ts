@@ -1,5 +1,5 @@
 import { createPublicClient, erc20Abi, http, type Address, type Chain } from "viem";
-import { arbitrum, base, bsc, mainnet, optimism, polygon } from "viem/chains";
+import { arbitrum, bsc, mainnet } from "viem/chains";
 import { robinhoodChain } from "../venue";
 
 /**
@@ -62,18 +62,11 @@ export const FUNDING_SOURCES: FundingSource[] = [
   // USDG (Global Dollar); the "Paxos USDG" token there has no route yet.
   src(robinhoodChain, "Robinhood", "robinhood", "USDG", "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168", 6, true),
   src(robinhoodChain, "Robinhood", "robinhood", "ETH", NATIVE, 18, false),
-  src(arbitrum, "Arbitrum", "arbitrum", "USDC", "0xaf88d065e77c8cC2239327C5EDb3A432268e5831", 6, true),
-  src(arbitrum, "Arbitrum", "arbitrum", "ETH", NATIVE, 18, false),
-  src(base, "Base", "base", "USDC", "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", 6, true),
-  src(base, "Base", "base", "ETH", NATIVE, 18, false),
   src(mainnet, "Ethereum", "ethereum", "USDC", "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48", 6, true),
   src(mainnet, "Ethereum", "ethereum", "USDT", "0xdAC17F958D2ee523a2206206994597C13D831ec7", 6, true),
   src(mainnet, "Ethereum", "ethereum", "ETH", NATIVE, 18, false),
-  src(optimism, "Optimism", "optimism", "USDC", "0x0b2C639c533813f4Aa9D7837CAf62653d097Ff85", 6, true),
-  src(optimism, "Optimism", "optimism", "ETH", NATIVE, 18, false),
-  src(polygon, "Polygon", "polygon", "USDC", "0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359", 6, true),
-  src(polygon, "Polygon", "polygon", "USDT", "0xc2132D05D31c914a87C6611C10748AEb04B58e8F", 6, true),
-  src(polygon, "Polygon", "polygon", "POL", NATIVE, 18, false),
+  src(arbitrum, "Arbitrum", "arbitrum", "USDC", "0xaf88d065e77c8cC2239327C5EDb3A432268e5831", 6, true),
+  src(arbitrum, "Arbitrum", "arbitrum", "ETH", NATIVE, 18, false),
   src(bsc, "BNB Chain", "bsc", "USDC", "0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d", 18, true),
   src(bsc, "BNB Chain", "bsc", "USDT", "0x55d398326f99059fF775485246999027B3197955", 18, true),
   src(bsc, "BNB Chain", "bsc", "BNB", NATIVE, 18, false),

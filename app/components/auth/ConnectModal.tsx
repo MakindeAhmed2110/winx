@@ -16,7 +16,7 @@ import {
 } from "viem";
 import { useDisconnect } from "wagmi";
 import { robinhoodTestnet } from "../../lib/config";
-import { FUNDING_CHAINS, HL_VENUE } from "../../lib/venue";
+import { HL_VENUE, SIGN_IN_CHAIN } from "../../lib/venue";
 import { dismissPrivyModals } from "../../lib/dismiss-privy";
 import {
   installUrlFor,
@@ -214,7 +214,7 @@ function ConnectModalBody({ onClose }: { onClose: () => void }) {
 
     const message = await generateSiweMessage({
       address,
-      chainId: `eip155:${HL_VENUE ? FUNDING_CHAINS[0].id : robinhoodTestnet.id}`,
+      chainId: `eip155:${HL_VENUE ? SIGN_IN_CHAIN.id : robinhoodTestnet.id}`,
     });
     const signature = await signSiweMessage(provider, address, message);
 

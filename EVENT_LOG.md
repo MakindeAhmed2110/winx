@@ -2,6 +2,18 @@
 
 Backend and integration changes, newest first.
 
+## 2026-12-10 — Deposit networks trimmed to four
+
+At the user's request Deposit offers only Robinhood Chain, Ethereum,
+Arbitrum and BNB Chain. Base, Optimism and Polygon are removed from
+`FUNDING_SOURCES` and `FUNDING_CHAINS` (`app/lib/venue.ts`). Sign-in and
+Privy's default network are pinned to Arbitrum (`SIGN_IN_CHAIN`) instead of
+the first funding network, since not every wallet knows Robinhood Chain
+yet. Window and order-form wording name the four networks.
+
+Checked: the token list shows only those four networks' tokens; typecheck
+clean.
+
 ## 2026-12-10 — Deposit from Robinhood Chain
 
 Most users hold funds on Robinhood Chain, which Deposit didn't offer.

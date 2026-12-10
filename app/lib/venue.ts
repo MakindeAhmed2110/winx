@@ -1,5 +1,5 @@
 import { defineChain } from "viem";
-import { arbitrum, base, bsc, mainnet, optimism, polygon } from "viem/chains";
+import { arbitrum, bsc, mainnet } from "viem/chains";
 
 /**
  * Which venue the desk trades on. "hyperliquid" (default): the user's own
@@ -24,4 +24,7 @@ export const robinhoodChain = defineChain({
 });
 
 /** Networks a Hyperliquid deposit can start from (the wallet must be able to switch to them). */
-export const FUNDING_CHAINS = [robinhoodChain, arbitrum, base, mainnet, optimism, polygon, bsc] as const;
+export const FUNDING_CHAINS = [robinhoodChain, mainnet, arbitrum, bsc] as const;
+
+/** Network for sign-in and Privy's default: one every wallet already knows. */
+export const SIGN_IN_CHAIN = arbitrum;
