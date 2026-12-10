@@ -4,7 +4,6 @@ import { engineAbi, erc20Abi } from "../../lib/abis";
 import { addresses, markets, robinhoodTestnet } from "../../lib/config";
 import { formatNumber } from "../../lib/format";
 import { TradeHeader } from "../trade/TradeHeader";
-import { MobileTradeDock } from "../trade/MobileTradeDock";
 
 /** Reads not in the app's shared ABIs: the PnL pool and the vault's house balance. */
 const poolAbi = [
@@ -240,7 +239,6 @@ export function PoolPage() {
           </>
         ) : null}
       </main>
-      <MobileTradeDock active="markets" showSides={false} />
     </div>
   );
 }
