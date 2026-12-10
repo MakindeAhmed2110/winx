@@ -11048,3 +11048,160 @@ html.is-resizing-x * {
     display: block;
   }
 }
+
+/* Liquidity pool page (/pool). Reuses the Markets page shell and panels. */
+.pool-main {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.pool-lede {
+  max-width: 640px;
+  margin: -4px 0 4px;
+  font-size: 13px;
+  line-height: 1.5;
+  opacity: 0.6;
+}
+
+.pool-note {
+  padding: 20px;
+  font-size: 13px;
+  opacity: 0.7;
+}
+
+.pool-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 24px;
+}
+
+.pool-label {
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  opacity: 0.5;
+}
+
+.pool-total {
+  font-size: clamp(28px, 5vw, 44px);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.pool-sub {
+  font-size: 12px;
+  opacity: 0.55;
+}
+
+.pool-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+}
+
+.pool-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 18px;
+}
+
+.pool-stat strong {
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.pool-table-wrap {
+  padding: 18px;
+}
+
+.pool-table-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.pool-table-head h2 {
+  font-size: 14px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.pool-table-head span {
+  font-size: 12px;
+  opacity: 0.6;
+}
+
+.pool-row {
+  display: grid;
+  grid-template-columns: 1.4fr repeat(4, 1fr);
+  gap: 8px;
+  padding: 10px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pool-row > span:not(:first-child) {
+  text-align: right;
+}
+
+.pool-row-head {
+  border-top: 0;
+  font-size: 11px;
+  text-transform: uppercase;
+  opacity: 0.5;
+}
+
+.pool-market {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pool-row .is-up {
+  color: #2bd4a4;
+}
+
+.pool-row .is-down {
+  color: #ff5c7a;
+}
+
+.pool-foot {
+  margin-top: 10px;
+  font-size: 11px;
+  opacity: 0.45;
+}
+
+.pool-contracts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  font-size: 12px;
+}
+
+.pool-contracts a {
+  color: inherit;
+  opacity: 0.7;
+}
+
+.pool-contracts a span {
+  opacity: 0.6;
+}
+
+.pool-updated {
+  margin-left: auto;
+  opacity: 0.45;
+}
+
+@media (max-width: 640px) {
+  .pool-row {
+    grid-template-columns: 1.2fr repeat(4, 1fr);
+    font-size: 12px;
+  }
+}

@@ -38,6 +38,7 @@ export function TradeHeader({ onFaucetClaimed }: { onFaucetClaimed?: () => void 
               ["/trade", "Perps"],
               ["/markets", "Markets"],
               ["/portfolio", "Portfolio"],
+              ["/pool", "Pool"],
               ["/docs", "Docs"],
             ] as const
           ).map(([to, label]) => (
