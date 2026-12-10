@@ -1,7 +1,17 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { formatUnits, getAddress, isAddress, parseUnits } from "viem";
-import { usePublicClient, useWriteContract } from "wagmi";
+import { formatEther, formatUnits, getAddress, isAddress, parseUnits } from "viem";
+import { usePublicClient, useSwitchChain, useWriteContract } from "wagmi";
+import { allowPrivyModal, blockPrivyModal } from "../../lib/dismiss-privy";
+import { chainClient } from "../../lib/hyperliquid/funding";
+import { useOperatingAddress } from "../../lib/operating-wallet";
+import {
+  parseEthInput,
+  quoteEthToUsdw,
+  USDW_SWAP,
+  USDW_SWAP_GAS_ETH,
+  usdwSwapAbi,
+} from "../../lib/usdw-swap";
 import { useLiveMark } from "../../hooks/use-live-mark";
 import type { MarketKey } from "../../hooks/useTradeDesk";
 import { addresses, markets, robinhoodTestnet } from "../../lib/config";
@@ -34,7 +44,8 @@ const money = (value: number) =>
  * "Swap" (910:60869). Deposit asks the testnet faucet for USDW to the
  * trading wallet; Withdraw sends USDW from the trading wallet to the
  * connected wallet or another address. Swap shows its Figma layout and a
- * live quote, but there is no swap venue yet, so its button stays disabled.
+ * live quote. ETH → USDW uses the Winx pool on Robinhood testnet; other
+ * pairs stay disabled.
  */
 export function PortfolioCashModal({
   mode,
@@ -143,7 +154,7 @@ export function PortfolioCashModal({
   if (mode === "swap") {
     return (
       <Popup title={title} soft onClose={onClose}>
-        <SwapBody unshielded={unshielded} />
+        <SwapBody unshielded={unshielded} onClose={onClose} />
       </Popup>
     );
   }
@@ -443,12 +454,21 @@ const SWAP_MS = 480;
 /**
  * Figma "Swap" (894:62136): You pay and You receive in one box, split by two
  * dividers around the round flip button, with a lavender glow under it.
- * There is no swap venue yet, so the button stays disabled.
+ * ETH → USDW is the Winx pool. Other pairs have no venue, so the button stays disabled.
  */
-function SwapBody({ unshielded }: { unshielded: number }) {
-  const [amount, setAmount] = useState("1000");
+function SwapBody({ unshielded, onClose }: { unshielded: number; onClose: () => void }) {
+  const user = useOperatingAddress();
+  const { switchChainAsync } = useSwitchChain();
+  const { writeContractAsync } = useWriteContract();
+  const publicClient = usePublicClient({ chainId: robinhoodTestnet.id });
+  const [amount, setAmount] = useState("");
+  const [ethBal, setEthBal] = useState(0);
+  const [quoted, setQuoted] = useState(0n);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState<string | null>(null);
   type Pair = { pay: string; get: string };
-  const [pair, setPair] = useState<Pair>({ pay: "USDW", get: "BTC" });
+  const [pair, setPair] = useState<Pair>({ pay: "ETH", get: "USDW" });
   /** Toggles on each animated swap of the two sides (the flip button, or
    * picking the token the other box already has). */
   const [flipped, setFlipped] = useState(false);
@@ -493,12 +513,18 @@ function SwapBody({ unshielded }: { unshielded: number }) {
     return () => window.clearTimeout(timer);
   }, [flipped, shownFlipped]);
   const midSwap = shownFlipped !== flipped;
+  const ethToUsdw = pair.pay === "ETH" && pair.get === "USDW";
   const hintFor = (token: string) =>
-    token === "USDW" ? `Balance ${money(unshielded)} USDW` : `Balance 0.0000 ${token}`;
+    token === "USDW"
+      ? `Balance ${money(unshielded)} USDW`
+      : token === "ETH"
+        ? `Balance ${ethBal.toFixed(6)} ETH`
+        : `Balance 0.0000 ${token}`;
   const textFor = (side: "pay" | "receive", p: Pair) => {
     const payPx = priceOf(p.pay);
     const getPx = priceOf(p.get);
-    const got = payPx && getPx ? (pay * payPx) / getPx : 0;
+    const pool = p.pay === "ETH" && p.get === "USDW";
+    const got = pool ? Number(quoted) / 1e6 : payPx && getPx ? (pay * payPx) / getPx : 0;
     return side === "pay"
       ? { label: "You pay", value: amount, hint: hintFor(p.pay) }
       : {
@@ -506,6 +532,83 @@ function SwapBody({ unshielded }: { unshielded: number }) {
           value: got ? (p.get === "USDW" ? money(got) : got.toFixed(6)) : "0",
           hint: hintFor(p.get),
         };
+  };
+  useEffect(() => {
+    if (!user) return;
+    let cancelled = false;
+    const load = () =>
+      chainClient(robinhoodTestnet)
+        .getBalance({ address: user })
+        .then((bal) => {
+          if (!cancelled) setEthBal(Number(formatEther(bal)));
+        })
+        .catch(() => undefined);
+    void load();
+    const timer = window.setInterval(() => void load(), 8_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [user]);
+  useEffect(() => {
+    if (!ethToUsdw) return;
+    const wei = parseEthInput(amount);
+    if (!wei || wei <= 0n) {
+      setQuoted(0n);
+      return;
+    }
+    let cancelled = false;
+    quoteEthToUsdw(wei)
+      .then((out) => {
+        if (!cancelled) setQuoted(out);
+      })
+      .catch(() => {
+        if (!cancelled) setQuoted(0n);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [ethToUsdw, amount]);
+  const wei = parseEthInput(amount);
+  const problem = !ethToUsdw
+    ? null
+    : !user
+      ? "Connect your wallet first."
+      : !wei || wei <= 0n
+        ? null
+        : pay + USDW_SWAP_GAS_ETH > ethBal + 1e-12
+          ? "Not enough ETH on Robinhood testnet. Leave a little for gas."
+          : quoted === 0n
+            ? "Amount is too small."
+            : null;
+  const run = async () => {
+    if (!user || !ethToUsdw || !wei || wei <= 0n || problem) return;
+    setBusy(true);
+    setError(null);
+    allowPrivyModal();
+    try {
+      await switchChainAsync({ chainId: robinhoodTestnet.id });
+      const fresh = await quoteEthToUsdw(wei);
+      if (fresh <= 0n) throw new Error("Amount is too small.");
+      const hash = await writeContractAsync({
+        address: USDW_SWAP,
+        abi: usdwSwapAbi,
+        functionName: "swap",
+        value: wei,
+        chainId: robinhoodTestnet.id,
+      });
+      if (publicClient) {
+        const receipt = await publicClient.waitForTransactionReceipt({ hash });
+        if (receipt.status === "reverted") throw new Error("Swap reverted. Nothing was taken.");
+      }
+      setDone(`Swapped ${amount} ETH for ${money(Number(fresh) / 1e6)} USDW.`);
+    } catch (e) {
+      const text = e instanceof Error ? e.message : "Swap failed";
+      setError(/user rejected|denied|rejected the request/i.test(text) ? "Cancelled in the wallet." : text.split("\n")[0].slice(0, 220));
+    } finally {
+      blockPrivyModal();
+      setBusy(false);
+    }
   };
   // Before the halfway point the boxes still show the sides they started as.
   const before: Pair = midSwap ? shownPair : pair;
@@ -567,6 +670,22 @@ function SwapBody({ unshielded }: { unshielded: number }) {
     });
   }, [flipped]);
 
+  if (done) {
+    return (
+      <>
+        <div className="fig-body">
+          <div className="fig-note">
+            <p className="is-up">Swap complete</p>
+            <span>{done}</span>
+          </div>
+        </div>
+        <button type="button" className="fig-btn" onClick={onClose}>
+          <span>Done</span>
+        </button>
+      </>
+    );
+  }
+
   return (
     <>
       <div className="fig-body">
@@ -576,8 +695,13 @@ function SwapBody({ unshielded }: { unshielded: number }) {
               {...paySide}
               label={topText.label}
               value={topText.value}
-              onChange={midSwap ? undefined : setAmount}
+              onChange={midSwap || busy ? undefined : setAmount}
               hint={topText.hint}
+              onHint={
+                !midSwap && ethToUsdw && ethBal > USDW_SWAP_GAS_ETH && !busy
+                  ? () => setAmount((Math.floor((ethBal - USDW_SWAP_GAS_ETH) * 1e6) / 1e6).toFixed(6))
+                  : undefined
+              }
             />
             <div className="fig-swap-divider" aria-hidden>
               <span />
@@ -599,6 +723,7 @@ function SwapBody({ unshielded }: { unshielded: number }) {
             className="fig-swap-flip"
             aria-label="Swap pay and receive"
             onClick={swapSides}
+            disabled={busy}
           >
             <img ref={flipIcon} src="/icons/arrows-clockwise-16.svg" alt="" width={16} height={16} />
           </button>
@@ -607,13 +732,19 @@ function SwapBody({ unshielded }: { unshielded: number }) {
           <PopupRow label="You receive approx.">
             {shownGot.value !== "0" ? `${shownGot.value} ${shownGetToken}` : "—"}
           </PopupRow>
-          <PopupRow label="Order routing">—</PopupRow>
-          <PopupRow label="Estimated fee">—</PopupRow>
-          <PopupRow label="Slippage">—</PopupRow>
+          <PopupRow label="Order routing">{ethToUsdw ? "Winx pool · Robinhood testnet" : "—"}</PopupRow>
+          <PopupRow label="Estimated fee">{ethToUsdw ? "Gas only" : "—"}</PopupRow>
+          <PopupRow label="Slippage">{ethToUsdw ? "None — pool price" : "—"}</PopupRow>
         </div>
       </div>
-      <button type="button" className="fig-btn" disabled>
-        <span>Coming soon</span>
+      {error || (ethToUsdw && problem) ? <p className="fig-error">{error ?? problem}</p> : null}
+      <button
+        type="button"
+        className="fig-btn"
+        disabled={!ethToUsdw || busy || !wei || Boolean(problem)}
+        onClick={() => void run()}
+      >
+        <span>{busy ? "Swapping…" : ethToUsdw ? (pay > 0 ? `Swap ${amount} ETH for USDW` : "Enter an amount") : "Coming soon"}</span>
       </button>
     </>
   );

@@ -9868,11 +9868,6 @@ button.fig-token.is-open {
 }
 
 /* Portfolio USDW chip: the minimal Winx logo at its own 21 x 16 size. */
-.portfolio-chips img.portfolio-chip-winx {
-  width: 21px;
-  height: 16px;
-}
-
 /* Perps skeleton screens (TradeSkeletons.tsx). The real panel loads invisibly
    underneath until everything on the page is in, then fades in once (only
    while revealing, so panels keep their own animations and transitions). */

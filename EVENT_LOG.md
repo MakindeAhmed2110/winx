@@ -2,6 +2,18 @@
 
 Backend and integration changes, newest first.
 
+## 2026-12-10 — Swap ETH to USDW; USDW icon on Portfolio
+
+Portfolio on Hyperliquid showed USDC, ETH and BTC, with no way to receive USDW.
+- Portfolio chips: a USDW chip with `/assets/usdw.svg` (16px, same as ETH and BTC)
+  shows the wallet's USDW on Robinhood testnet. Shielded hides it, same as ETH,
+  because that balance sits in the wallet. The USDC chip is unchanged.
+- Swap (Hyperliquid funds window and the private cash window): picking USDW
+  swaps ETH → USDW through the Winx pool (`addresses.swap` on Robinhood
+  testnet). `quote(uint256)` sets the receive amount; `swap()` is payable.
+  The wallet switches to Robinhood testnet. A little ETH is left for gas.
+  The pool does not swap USDW back to ETH. Other Hyperliquid spot pairs are unchanged.
+
 ## 2026-12-10 — Portfolio Deposit / Withdraw / Swap work; dev port 5174
 
 Portfolio's buttons still opened the old testnet USDW cash window.

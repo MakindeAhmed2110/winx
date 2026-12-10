@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { HL_VENUE } from "../../lib/venue";
-import { formatUnits, getAddress } from "viem";
+import { erc20Abi, formatUnits, getAddress } from "viem";
+import { useReadContract } from "wagmi";
 import { usePrivy } from "@privy-io/react-auth";
 import { usePrivyStatus } from "../auth/privy-status";
 import { PrivyAddressSync } from "../../hooks/useSessionAddress";
 import { useTradeDesk } from "../../hooks/useTradeDesk";
 import { useSettlementMarks } from "../../hooks/useSettlementMarks";
-import { marketById, markets } from "../../lib/config";
+import { addresses, marketById, markets, robinhoodTestnet } from "../../lib/config";
 import {
   embeddedWalletAddress,
   externalWalletAddress,
@@ -116,6 +117,17 @@ export function PortfolioPage() {
   const btcQty = rows
     .filter((row) => row.position.marketId === markets.btc.id)
     .reduce((sum, row) => sum + row.qty, 0);
+  // Wallet USDW on Robinhood testnet. On Hyperliquid the first chip is USDC
+  // in the trading account, so this balance gets its own chip and icon.
+  const { data: walletUsdwRaw } = useReadContract({
+    address: addresses.usdw,
+    abi: erc20Abi,
+    functionName: "balanceOf",
+    args: desk.address ? [desk.address] : undefined,
+    chainId: robinhoodTestnet.id,
+    query: { enabled: Boolean(desk.address), refetchInterval: 8_000 },
+  });
+  const walletUsdw = walletUsdwRaw != null ? Number(walletUsdwRaw) / 1e6 : 0;
 
   const curvePositions = useMemo(
     () =>
@@ -240,8 +252,23 @@ export function PortfolioPage() {
               </span>
             </div>
             <div className="portfolio-chips">
+              {HL_VENUE ? (
+                <>
+                  <span>
+                    {/* Wallet USDW on Robinhood testnet, same icon size as ETH and BTC. */}
+                    <BlurMorph morphKey={view} variant="stage">
+                      <img src="/assets/usdw.svg" alt="USDW" width={16} height={16} />
+                      {!connected
+                        ? money(0, 2)
+                        : walletUsdwRaw == null
+                          ? "…"
+                          : money(view === "shielded" ? 0 : walletUsdw, 2)}
+                    </BlurMorph>
+                  </span>
+                  <i />
+                </>
+              ) : null}
               <span>
-                {/* USDW balance: the minimal Winx logo (21 x 16). */}
                 {/* The icon morphs with its value, so the whole chip blurs across. */}
                 <BlurMorph morphKey={view} variant="stage">
                   {HL_VENUE ? (
@@ -252,7 +279,7 @@ export function PortfolioPage() {
                     </>
                   ) : (
                     <>
-                      <img className="portfolio-chip-winx" src="/logo/winx-minimal.svg" alt="" width={21} height={16} />
+                      <img src="/assets/usdw.svg" alt="USDW" width={16} height={16} />
                       {money(connected ? chipUsdw : 0, 4)}
                     </>
                   )}
