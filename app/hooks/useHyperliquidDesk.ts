@@ -20,6 +20,7 @@ import {
   type HlAsset,
 } from "../lib/hyperliquid/client";
 import { demoActive } from "../lib/demo-account";
+import { lotCloid, lotsForCoin, newLotId, readCloid, type Lot } from "../lib/hyperliquid/lots";
 import type { LocalLimitOrder, LocalPosition } from "../lib/privacy/notes";
 import { validateTpSl } from "./useTradeDesk";
 
@@ -45,8 +46,16 @@ type DeskInput = {
 const SLIPPAGE = 0.03;
 const usd6 = (usd: number) => BigInt(Math.round(usd * 1e6)).toString();
 const usd8 = (usd: number) => BigInt(Math.round(usd * 1e8)).toString();
-/** Stable id for a Hyperliquid position, in the shape the panels expect. */
-const positionId = (coin: string) => toHex(`hl:${coin}`) as `0x${string}`;
+/** Stable id for one trade on Hyperliquid, in the shape the panels expect. */
+const positionId = (coin: string, lotId: string) => toHex(`hl:${coin}:${lotId}`) as `0x${string}`;
+/** Size in Hyperliquid's format, rounded (not floored): trade sizes add up from fills. */
+const lotSize = (size: number, szDecimals: number) => formatHlSize(size + 0.5 / 10 ** szDecimals, szDecimals);
+
+/** Which trade a resting trigger order protects; untagged ones go to the first trade. */
+function triggerLot(o: { cloid?: string | null }, lots: Lot[]) {
+  const tag = readCloid(o.cloid);
+  return tag && tag.kind !== "open" ? tag.lotId : (lots[0]?.id ?? "");
+}
 
 /** Our market for a Hyperliquid coin (crypto only). */
 function marketForCoin(coin: string) {
@@ -117,35 +126,52 @@ export function useHyperliquidDesk<T extends DeskInput>(real: T): T {
   // ── Account, in the desk's shapes ──────────────────────────────────────
   const orders = useMemo(() => account?.orders ?? [], [account?.orders]);
 
-  const positions: LocalPosition[] = useMemo(() => {
-    const list = account?.state?.assetPositions ?? [];
-    const out: LocalPosition[] = [];
-    for (const { position: p } of list) {
+  /**
+   * Hyperliquid holds one position per coin; Winx shows each trade on its
+   * own row, rebuilt from the fill history (see lib/hyperliquid/lots).
+   */
+  const lotRows = useMemo(() => {
+    const out: { pos: LocalPosition; lot: Lot; coin: string; isLast: boolean }[] = [];
+    const fills = account?.fills ?? [];
+    for (const { position: p } of account?.state?.assetPositions ?? []) {
       const meta = marketForCoin(p.coin);
       const szi = Number(p.szi);
       if (!meta || !szi) continue;
-      const entry = Number(p.entryPx);
-      const tpsl = orders.filter((o) => o.coin === p.coin && o.isTrigger && o.reduceOnly);
-      const tp = tpsl.find((o) => /take profit/i.test(o.orderType));
-      const sl = tpsl.find((o) => /stop/i.test(o.orderType));
-      out.push({
-        commitment: positionId(p.coin),
-        noteCommitment: "0x",
-        marketId: meta.id,
-        isLong: szi > 0,
-        leverage: p.leverage.value,
-        size: usd6(Math.abs(szi) * entry),
-        margin: usd6(Number(p.marginUsed)),
-        entryPrice: usd8(entry),
-        posBlinding: "0",
-        openedAt: "0",
-        takeProfitPrice: tp ? usd8(Number(tp.triggerPx)) : undefined,
-        stopLossPrice: sl ? usd8(Number(sl.triggerPx)) : undefined,
-        createdAt: 0,
+      const lots = lotsForCoin(p.coin, fills, szi, Number(p.entryPx));
+      const triggers = orders.filter((o) => o.coin === p.coin && o.isTrigger && o.reduceOnly);
+      lots.forEach((lot, i) => {
+        const mine = triggers.filter((o) => triggerLot(o, lots) === lot.id);
+        const tp = mine.find((o) => /take profit/i.test(o.orderType));
+        const sl = mine.find((o) => /stop/i.test(o.orderType));
+        const share = lot.size / Math.abs(szi);
+        out.push({
+          coin: p.coin,
+          lot,
+          isLast: lots.length === 1 || i === lots.length - 1,
+          pos: {
+            commitment: positionId(p.coin, lot.id),
+            noteCommitment: "0x",
+            marketId: meta.id,
+            isLong: lot.isLong,
+            // Hyperliquid has one leverage per coin, shared by its trades.
+            leverage: p.leverage.value,
+            size: usd6(lot.size * lot.entry),
+            margin: usd6(Number(p.marginUsed) * share),
+            entryPrice: usd8(lot.entry),
+            posBlinding: "0",
+            openedAt: String(Math.floor(lot.openedAt / 1000)),
+            takeProfitPrice: tp ? usd8(Number(tp.triggerPx)) : undefined,
+            stopLossPrice: sl ? usd8(Number(sl.triggerPx)) : undefined,
+            createdAt: lot.openedAt,
+          },
+        });
       });
     }
-    return out;
-  }, [account?.state, orders]);
+    // Newest first, like the private engine's list.
+    return out.sort((a, b) => b.lot.openedAt - a.lot.openedAt);
+  }, [account?.state, account?.fills, orders]);
+
+  const positions: LocalPosition[] = useMemo(() => lotRows.map((r) => r.pos), [lotRows]);
 
   const openLimitOrders: LocalLimitOrder[] = useMemo(() => {
     const out: LocalLimitOrder[] = [];
@@ -225,9 +251,27 @@ export function useHyperliquidDesk<T extends DeskInput>(real: T): T {
       });
       if (tpsl.error) throw new Error(tpsl.error);
 
+      // Hyperliquid nets trades per coin: an opposite trade would close this
+      // one, and leverage is shared. Say so instead of surprising the user.
+      const held = account?.state?.assetPositions.find((x) => x.position.coin === a.coin)?.position;
+      if (held && Number(held.szi) !== 0) {
+        const heldLong = Number(held.szi) > 0;
+        if (heldLong !== isLong) {
+          throw new Error(
+            `You have a ${heldLong ? "long" : "short"} on ${market.label}. Hyperliquid can't hold a ${isLong ? "long" : "short"} at the same time; close it first.`,
+          );
+        }
+        if (held.leverage.value !== leverage) {
+          throw new Error(
+            `Your open ${market.label} trades use ${held.leverage.value}x. Hyperliquid uses one leverage per coin, so set ${held.leverage.value}x for this trade too.`,
+          );
+        }
+      }
+
+      const lotId = newLotId();
       const exchange = await exchangeFor();
       setStatus({ kind: "work", text: `Placing ${isLimit ? "limit" : "market"} order on Hyperliquid…` });
-      await exchange.updateLeverage({ asset: a.asset, isCross: false, leverage });
+      if (!held || Number(held.szi) === 0) await exchange.updateLeverage({ asset: a.asset, isCross: false, leverage });
 
       const px = isLimit ? refPx : refPx * (isLong ? 1 + SLIPPAGE : 1 - SLIPPAGE);
       const trigger = (usd8Price: string | undefined, kind: "tp" | "sl") => {
@@ -242,6 +286,7 @@ export function useHyperliquidDesk<T extends DeskInput>(real: T): T {
           s: size,
           r: true,
           t: { trigger: { isMarket: true, triggerPx: formatHlPrice(t, a.szDecimals), tpsl: kind } },
+          c: lotCloid(kind, lotId),
         };
       };
       const extra = [trigger(tpsl.takeProfitPrice, "tp"), trigger(tpsl.stopLossPrice, "sl")].filter(
@@ -256,6 +301,7 @@ export function useHyperliquidDesk<T extends DeskInput>(real: T): T {
             s: size,
             r: false,
             t: { limit: { tif: isLimit ? "Gtc" : "Ioc" } },
+            c: lotCloid("open", lotId),
           },
           ...extra,
         ],
@@ -299,7 +345,7 @@ export function useHyperliquidDesk<T extends DeskInput>(real: T): T {
     } catch (e) {
       setStatus({ kind: "err", text: hlErrorText(e) });
     }
-  }, [needAsset, sizeUsd, orderType, midOf, limitPrice, leverage, isLong, real.takeProfitPrice, real.stopLossPrice, exchangeFor, market, setBottomTab, user]);
+  }, [needAsset, sizeUsd, orderType, midOf, limitPrice, leverage, isLong, real.takeProfitPrice, real.stopLossPrice, exchangeFor, market, setBottomTab, user, account?.state]);
 
   const onClosePosition = useCallback(
     async (pos: LocalPosition, opts?: { quiet?: boolean }) => {
@@ -308,10 +354,16 @@ export function useHyperliquidDesk<T extends DeskInput>(real: T): T {
         const c = meta ? hlCoinFor(meta) : "";
         const a = c ? (assets ?? (await loadHlAssets())).get(c) : undefined;
         const live = account?.state?.assetPositions.find((x) => x.position.coin === c)?.position;
-        if (!a || !live) throw new Error("Position not found on Hyperliquid.");
+        const row = lotRows.find((r) => r.pos.commitment === pos.commitment);
+        if (!a || !live || !row) throw new Error("Trade not found on Hyperliquid.");
         const szi = Number(live.szi);
         const mid = midOf(c);
         if (!mid) throw new Error("No Hyperliquid price yet. Try again in a moment.");
+        // Only this trade's size; the coin's only trade closes everything (no dust).
+        const onlyOne = lotRows.filter((r) => r.coin === c).length === 1;
+        const size = onlyOne
+          ? formatHlSize(Math.abs(szi), a.szDecimals)
+          : lotSize(Math.min(row.lot.size, Math.abs(szi)), a.szDecimals);
         const exchange = await exchangeFor();
         setStatus({ kind: "work", text: `Closing ${meta!.label} on Hyperliquid…` });
         const result = await exchange.order({
@@ -320,9 +372,10 @@ export function useHyperliquidDesk<T extends DeskInput>(real: T): T {
               a: a.asset,
               b: szi < 0,
               p: formatHlPrice(mid * (szi < 0 ? 1 + SLIPPAGE : 1 - SLIPPAGE), a.szDecimals),
-              s: formatHlSize(Math.abs(szi), a.szDecimals),
+              s: size,
               r: true,
               t: { limit: { tif: "Ioc" } },
+              c: lotCloid("close", row.lot.id === "untracked" || row.lot.id.startsWith("oid:") ? newLotId() : row.lot.id),
             },
           ],
           grouping: "na",
@@ -330,6 +383,14 @@ export function useHyperliquidDesk<T extends DeskInput>(real: T): T {
         const first = result.response.data.statuses[0];
         if (!(first && typeof first === "object" && "filled" in first)) {
           throw new Error("The close didn't fill. The price moved; try again.");
+        }
+        // This trade's TP/SL would otherwise close another trade later.
+        const lotsHere = lotRows.filter((r) => r.coin === c).map((r) => r.lot);
+        const stale = orders.filter(
+          (o) => o.coin === c && o.isTrigger && o.reduceOnly && (onlyOne || triggerLot(o, lotsHere) === row.lot.id),
+        );
+        if (stale.length) {
+          await exchange.cancel({ cancels: stale.map((o) => ({ a: a.asset, o: o.oid })) }).catch(() => undefined);
         }
         const exit = Number(first.filled.avgPx);
         const entry = Number(pos.entryPrice) / 1e8;
@@ -359,7 +420,7 @@ export function useHyperliquidDesk<T extends DeskInput>(real: T): T {
         return false;
       }
     },
-    [assets, account?.state, midOf, exchangeFor, user],
+    [assets, account?.state, lotRows, orders, midOf, exchangeFor, user],
   );
 
   const onCancelLimitOrder = useCallback(
@@ -394,12 +455,18 @@ export function useHyperliquidDesk<T extends DeskInput>(real: T): T {
           const c = meta ? hlCoinFor(meta) : "";
           const a = (assets ?? (await loadHlAssets())).get(c);
           const live = account?.state?.assetPositions.find((x) => x.position.coin === c)?.position;
-          if (!a || !live) throw new Error("Position not found on Hyperliquid.");
+          const row = lotRows.find((r) => r.pos.commitment === commitment);
+          if (!a || !live || !row) throw new Error("Trade not found on Hyperliquid.");
           const exchange = await exchangeFor();
           setStatus({ kind: "work", text: "Updating TP/SL on Hyperliquid…" });
-          const old = orders.filter((o) => o.coin === c && o.isTrigger && o.reduceOnly);
+          // Only this trade's TP/SL, sized to this trade.
+          const lotsHere = lotRows.filter((r) => r.coin === c).map((r) => r.lot);
+          const old = orders.filter(
+            (o) => o.coin === c && o.isTrigger && o.reduceOnly && triggerLot(o, lotsHere) === row.lot.id,
+          );
           if (old.length) await exchange.cancel({ cancels: old.map((o) => ({ a: a.asset, o: o.oid })) });
-          const size = formatHlSize(Math.abs(Number(live.szi)), a.szDecimals);
+          const size = lotSize(Math.min(row.lot.size, Math.abs(Number(live.szi))), a.szDecimals);
+          const tagId = row.lot.id === "untracked" || row.lot.id.startsWith("oid:") ? null : row.lot.id;
           const make = (raw: string | undefined, kind: "tp" | "sl") => {
             if (!raw) return null;
             const t = Number(raw) / 1e8;
@@ -410,12 +477,13 @@ export function useHyperliquidDesk<T extends DeskInput>(real: T): T {
               s: size,
               r: true,
               t: { trigger: { isMarket: true, triggerPx: formatHlPrice(t, a.szDecimals), tpsl: kind } },
+              ...(tagId ? { c: lotCloid(kind, tagId) } : {}),
             };
           };
           const next = [make(checked.takeProfitPrice, "tp"), make(checked.stopLossPrice, "sl")].filter(
             (o): o is NonNullable<typeof o> => o != null,
           );
-          if (next.length) await exchange.order({ orders: next, grouping: "positionTpsl" });
+          if (next.length) await exchange.order({ orders: next, grouping: "na" });
           setStatus({ kind: "ok", text: next.length ? "TP/SL set on Hyperliquid." : "TP/SL cleared." });
           void refreshHlAccount(user);
         } catch (e) {
@@ -424,7 +492,7 @@ export function useHyperliquidDesk<T extends DeskInput>(real: T): T {
       })();
       return { ok: true };
     },
-    [positions, assets, account?.state, exchangeFor, orders, user],
+    [positions, assets, account?.state, lotRows, exchangeFor, orders, user],
   );
 
   const dismissSuccess = useCallback(() => setSuccess(null), []);

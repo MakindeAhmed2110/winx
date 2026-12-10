@@ -2,6 +2,33 @@
 
 Backend and integration changes, newest first.
 
+## 2026-12-10 — Separate trades on Hyperliquid
+
+Hyperliquid keeps one position per coin per account and merges new trades
+into it. Winx now tracks each trade on its own.
+- New `app/lib/hyperliquid/lots.ts`. Every Winx order carries a client
+  order id (cloid): "WIN" | kind (open, close, tp, sl) | 10-byte trade id |
+  2-byte nonce. Trades are rebuilt from the account's fill history since the
+  position last started from flat, then matched to the live size (missing
+  history becomes one "untracked" trade at the entry that keeps the
+  average right). Orders placed outside Winx each become their own trade.
+  Open orders' oid -> trade is remembered so triggered TP/SLs still match.
+- `account.ts` also fetches `userFills` (newest 2000) when a position changes
+  or every 30 s.
+- `useHyperliquidDesk.ts`: one row per trade (own entry, size, margin share,
+  TP/SL). Close sends a reduce-only order for that trade's size only (the
+  coin's last trade closes everything) and cancels that trade's TP/SL. TP/SL
+  edits replace only that trade's triggers, sized to it. TP/SL at open are
+  tagged to the new trade.
+- Guards: opening the opposite side of a coin you hold is refused (it would
+  close the existing trade), and so is a different leverage (Hyperliquid has
+  one leverage per coin).
+
+Checked: rebuild logic with sample fills (two longs; close first; TP on the
+second; partly missing history); the cloid round-trips; the trade page loads
+cleanly. Not checked: real orders. Closing an "untracked" or outside-Winx
+trade reduces the oldest tracked trade in the rebuilt list.
+
 ## 2026-12-10 — Read unified-account balances; USDC on Portfolio
 
 - Found the user's first deposit (9 USDC from Arbitrum via Winx Deposit)

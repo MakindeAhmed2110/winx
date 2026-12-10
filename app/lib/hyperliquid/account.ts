@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import { hlInfo } from "./client";
+import { rememberOrderLots } from "./lots";
 
 type ClearinghouseState = Awaited<ReturnType<typeof hlInfo.clearinghouseState>>;
 type OpenOrders = Awaited<ReturnType<typeof hlInfo.frontendOpenOrders>>;
+type Fills = Awaited<ReturnType<typeof hlInfo.userFills>>;
 
 export type HlAccount = {
   user: string;
@@ -16,6 +18,8 @@ export type HlAccount = {
    * reads 0 even when the account is funded.
    */
   spotUsdc: { total: number; available: number };
+  /** Recent fills (newest 2000), used to split positions into separate trades. */
+  fills: Fills;
   /** First answer arrived (or failed). */
   loaded: boolean;
   error: string | null;
@@ -29,6 +33,7 @@ const EMPTY = (user: string): HlAccount => ({
   orders: [],
   mids: {},
   spotUsdc: { total: 0, available: 0 },
+  fills: [],
   loaded: false,
   error: null,
 });
@@ -51,6 +56,9 @@ export function hlBalances(account: HlAccount | null) {
 const accounts = new Map<string, HlAccount>();
 const listeners = new Map<string, Set<() => void>>();
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
+/** Fills are heavy to fetch; only when positions change, or every 30 s. */
+const FILLS_MS = 30_000;
+const fillsSeen = new Map<string, { key: string; at: number }>();
 
 async function poll(user: string) {
   timers.delete(user);
@@ -68,7 +76,15 @@ async function poll(user: string) {
       total: Number(usdc?.total ?? 0),
       available: free != null ? Number(free) : Math.max(0, Number(usdc?.total ?? 0) - Number(usdc?.hold ?? 0)),
     };
-    accounts.set(user, { user, state, orders, mids, spotUsdc, loaded: true, error: null });
+    rememberOrderLots(orders);
+    const key = state.assetPositions.map((p) => `${p.position.coin}:${p.position.szi}`).join("|");
+    const seen = fillsSeen.get(user);
+    let fills = prev.fills;
+    if (!seen || seen.key !== key || Date.now() - seen.at > FILLS_MS) {
+      fills = await hlInfo.userFills({ user: user as `0x${string}` }).catch(() => prev.fills);
+      fillsSeen.set(user, { key, at: Date.now() });
+    }
+    accounts.set(user, { user, state, orders, mids, spotUsdc, fills, loaded: true, error: null });
   } catch (err) {
     accounts.set(user, { ...prev, loaded: true, error: err instanceof Error ? err.message : String(err) });
   }
@@ -82,6 +98,7 @@ export function refreshHlAccount(user: string | undefined) {
   const key = user.toLowerCase();
   const timer = timers.get(key);
   if (timer) clearTimeout(timer);
+  fillsSeen.delete(key);
   return poll(key);
 }
 
