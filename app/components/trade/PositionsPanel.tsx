@@ -487,7 +487,14 @@ export function PositionsPanel({
                   <TableRow
                     key={p.commitment}
                     cells={[
-                      pair,
+                      // Side and leverage beside the pair: separate trades on
+                      // one coin are otherwise hard to tell apart.
+                      <span key="asset" className="whitespace-nowrap">
+                        {pair}{" "}
+                        <span className={p.isLong ? UP : DOWN}>
+                          {p.isLong ? "Long" : "Short"} {p.leverage}x
+                        </span>
+                      </span>,
                       `${p.isLong ? "" : "-"}${qty.toLocaleString(undefined, { maximumFractionDigits: 4 })}`,
                       `$${margin.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
                       `$${entry.toLocaleString(undefined, { maximumFractionDigits: dec })}`,

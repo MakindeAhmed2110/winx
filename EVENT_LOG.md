@@ -2,6 +2,12 @@
 
 Backend and integration changes, newest first.
 
+## 2026-12-10 — Side and leverage on every position row
+
+Positions tables (trade page `PositionsPanel.tsx`, `PortfolioPage.tsx`) now
+show "Long 20x" / "Short 15x" beside the pair, green or red, so separate
+trades on one coin can be told apart. Checked with the demo account.
+
 ## 2026-12-10 — Separate trades on Hyperliquid
 
 Hyperliquid keeps one position per coin per account and merges new trades

@@ -598,7 +598,12 @@ function PositionsTable({
           const up = row.pnl >= 0;
           return (
             <div className="portfolio-row is-positions" key={row.position.commitment}>
-              <span>{marketLabel(row.position.marketId)}</span>
+              <span>
+                {marketLabel(row.position.marketId)}{" "}
+                <span className={row.position.isLong ? "is-up" : "is-down"}>
+                  {row.position.isLong ? "Long" : "Short"} {row.position.leverage}x
+                </span>
+              </span>
               <span>{row.qty.toLocaleString("en-US", { maximumFractionDigits: 4 })}</span>
               <span>${money(row.margin, 0)}</span>
               <span>${row.entry.toLocaleString("en-US", { maximumFractionDigits: 2 })}</span>
