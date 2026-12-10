@@ -237,6 +237,7 @@ export function TradePage() {
                           collapsed={false}
                           collapsible={false}
                           forcedTab={mobilePane === "trades" ? "trades" : "book"}
+                          onSelectPrice={desk.selectBookPrice}
                           hideTabs
                         />
                       </div>
@@ -252,6 +253,7 @@ export function TradePage() {
                           marketKey={desk.marketKey}
                           collapsed={bookHidden}
                           collapsible={bookBeside}
+                          onSelectPrice={desk.selectBookPrice}
                         />
                       </div>
                     </div>
@@ -349,7 +351,9 @@ export function TradePage() {
                 ? "notes"
                 : desk.success?.kind === "unshield"
                   ? "balances"
-                  : "positions",
+                  : desk.success?.kind === "limit"
+                    ? "orders"
+                    : "positions",
             );
           }}
         />

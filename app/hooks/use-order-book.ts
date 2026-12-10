@@ -237,7 +237,11 @@ export function useOrderBook(market: string, tick: number, depth: number): Order
   const [state, setState] = useState<OrderBookState>(() => bookState(market, tick, depth));
 
   useEffect(() => {
-    if (!market) return;
+    // A market with no Extended book (some stocks): show it empty.
+    if (!market) {
+      setState(bookState(market, tick, depth));
+      return;
+    }
     const pull = () => setState(bookState(market, tick, depth));
     const release = retain(bookStreams, market, openBookStream, pull);
     pull();
@@ -348,7 +352,10 @@ export function usePublicTradesLoaded(market: string, enabled: boolean): boolean
   const [loaded, setLoaded] = useState(() => !!tradeStreams.get(market)?.loaded);
 
   useEffect(() => {
-    if (!enabled || !market) return;
+    if (!enabled || !market) {
+      setLoaded(false);
+      return;
+    }
     const pull = () => setLoaded(!!tradeStreams.get(market)?.loaded);
     const release = retain(tradeStreams, market, openTradeStream, pull);
     pull();
@@ -364,7 +371,10 @@ export function usePublicTrades(market: string, limit: number, enabled: boolean)
   );
 
   useEffect(() => {
-    if (!enabled || !market) return;
+    if (!enabled || !market) {
+      setTrades([]);
+      return;
+    }
     const seenUpTo = tradeId;
     const pull = () => setTrades(tradeView(market, limit, seenUpTo));
     const release = retain(tradeStreams, market, openTradeStream, pull);

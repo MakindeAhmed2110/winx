@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { createPortal } from "react-dom";
 import { formatUnits } from "viem";
-import { explorerTx, markets } from "../../lib/config";
+import { explorerTx, marketById, markets } from "../../lib/config";
 import { formatUsdw } from "../../lib/format";
 
 function safeTokenAmount(raw: string): number {
@@ -25,6 +25,7 @@ export type OpenSuccess = {
 
 export type CloseSuccess = {
   kind: "close";
+  trigger?: "tp" | "sl";
   txHash: string;
   marketId: number;
   isLong: boolean;
@@ -37,17 +38,31 @@ export type CloseSuccess = {
   protocolFee: string;
 };
 
+export type LimitPlacedSuccess = {
+  kind: "limit";
+  txHash?: string;
+  marketId: number;
+  isLong: boolean;
+  leverage: number;
+  margin: string;
+  size: string;
+  limitPrice: string;
+};
+
 export type UnshieldSuccess = {
   kind: "unshield";
   txHash: string;
   amount: string;
 };
 
-export type TradeSuccess = OpenSuccess | CloseSuccess | UnshieldSuccess;
+export type TradeSuccess =
+  | OpenSuccess
+  | LimitPlacedSuccess
+  | CloseSuccess
+  | UnshieldSuccess;
 
 function marketMeta(marketId: number) {
-  if (marketId === markets.eth.id) return markets.eth;
-  return markets.btc;
+  return marketById(marketId) ?? markets.btc;
 }
 
 function SuccessMark() {
@@ -69,10 +84,12 @@ export function TradeSuccessModal({
   onPrimary: () => void;
 }) {
   const unshielded = result.kind === "unshield";
+  const limitPlaced = result.kind === "limit";
   const meta = unshielded ? null : marketMeta(result.marketId);
   const side = unshielded ? "" : result.isLong ? "Long" : "Short";
   const opened = result.kind === "open";
   const unshieldedAmount = unshielded ? formatUsdw(safeTokenAmount(result.amount)) : "";
+  const limitPriceUsd = limitPlaced ? Number(result.limitPrice) / 1e8 : null;
 
   let pnlLine: string | null = null;
   if (result.kind === "close") {
@@ -102,11 +119,29 @@ export function TradeSuccessModal({
               <br />
               unshielded
             </>
+          ) : limitPlaced ? (
+            <>
+              Limit order
+              <br />
+              placed
+            </>
           ) : opened ? (
             <>
               Order has been
               <br />
               filled
+            </>
+          ) : result.kind === "close" && result.trigger === "tp" ? (
+            <>
+              Take profit
+              <br />
+              hit
+            </>
+          ) : result.kind === "close" && result.trigger === "sl" ? (
+            <>
+              Stop loss
+              <br />
+              hit
             </>
           ) : (
             <>
@@ -121,6 +156,9 @@ export function TradeSuccessModal({
         ) : (
           <p>
             {side} {meta?.label}
+            {limitPriceUsd != null
+              ? ` @ $${limitPriceUsd.toLocaleString(undefined, { maximumFractionDigits: meta?.priceDecimals ?? 2 })}`
+              : ""}
           </p>
         )}
         {pnlLine ? <p className={pnlLine.startsWith("+") ? "is-up" : "is-down"}>{pnlLine}</p> : null}

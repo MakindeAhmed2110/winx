@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { formatUnits } from "viem";
+import { explorerTx, marketById } from "../../lib/config";
 import { formatUsdw } from "../../lib/format";
 import { markets } from "../../lib/config";
 import { CloseAllPopup } from "../Popup";
 import { useSettlementMarks } from "../../hooks/useSettlementMarks";
-import type { LocalNote } from "../../lib/privacy/notes";
+import type { LocalNote, LocalPosition } from "../../lib/privacy/notes";
 import type { TradeDeskState } from "../../hooks/useTradeDesk";
 
 /** Figma table text: Satoshi 12px, -2% tracking, uppercase. */
@@ -96,7 +97,7 @@ function GlassButton({
   onClick,
   solid,
 }: {
-  children: string;
+  children: ReactNode;
   disabled?: boolean;
   onClick: () => void;
   /** Figma "Close all": a solid white button with black text. */
@@ -137,6 +138,9 @@ export function PositionsPanel({
     setBottomTab,
     positions,
     notes,
+    limitOrders,
+    openLimitOrders,
+    reservedNotes,
     ethDisplay,
     usdwDisplay,
     shieldedDisplay,
@@ -144,17 +148,26 @@ export function PositionsPanel({
     onWithdraw,
     onWithdrawNote,
     onClosePosition,
+    onUpdatePositionTpSl,
+    onCancelLimitOrder,
     onDownloadNotes,
     onDownloadNote,
     busy,
     address,
   } = desk;
+  const orderHistory = limitOrders.filter(
+    (o) => o.status === "filled" || o.status === "cancelled",
+  );
   // Same oracle family as settlement: mainnet Chainlink (→ testnet Aggregator).
   const liveMarkByMarket = useSettlementMarks();
   const [ordersOpen, setOrdersOpen] = useState(false);
   const [settingsPair, setSettingsPair] = useState<string | null>(null);
   const [closingAll, setClosingAll] = useState(false);
   const [confirmAll, setConfirmAll] = useState(false);
+  const [editingPos, setEditingPos] = useState<LocalPosition | null>(null);
+  const [tpDraft, setTpDraft] = useState("");
+  const [slDraft, setSlDraft] = useState("");
+  const [tpSlErr, setTpSlErr] = useState<string | null>(null);
   const ordersRef = useRef<HTMLDivElement>(null);
   const [filter, setFilter] = useState<PositionFilter>(NO_FILTER);
   const filtered = filter.market !== "all" || filter.side !== "all";
@@ -178,14 +191,27 @@ export function PositionsPanel({
     }
   };
 
+  const openTpSlEditor = (pos: LocalPosition) => {
+    const meta = marketById(pos.marketId);
+    const dec = Math.max(2, meta?.priceDecimals ?? 2);
+    setTpDraft(
+      pos.takeProfitPrice ? (Number(pos.takeProfitPrice) / 1e8).toFixed(dec) : "",
+    );
+    setSlDraft(
+      pos.stopLossPrice ? (Number(pos.stopLossPrice) / 1e8).toFixed(dec) : "",
+    );
+    setTpSlErr(null);
+    setEditingPos(pos);
+  };
+
   useEffect(() => {
-    if (!settingsPair) return;
+    if (!editingPos) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setSettingsPair(null);
+      if (event.key === "Escape") setEditingPos(null);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [settingsPair]);
+  }, [editingPos]);
 
   useEffect(() => {
     if (!ordersOpen) return;
@@ -197,10 +223,10 @@ export function PositionsPanel({
   }, [ordersOpen]);
 
   const tabs = [
-    ["positions", "Positions"],
+    ["positions", positions.length > 0 ? `Positions (${positions.length})` : "Positions"],
     ["balances", "Balances"],
     ["notes", "Notes"],
-    ["orders", "Open orders"],
+    ["orders", openLimitOrders.length > 0 ? `Open orders (${openLimitOrders.length})` : "Open orders"],
     ["history", "Trade history"],
     ["orderHistory", "Order history"],
   ] as const;
@@ -229,7 +255,7 @@ export function PositionsPanel({
             aria-expanded={ordersOpen}
             onClick={() => setOrdersOpen((open) => !open)}
           >
-            <span>Open orders</span>
+            <span>{openLimitOrders.length > 0 ? `Open orders (${openLimitOrders.length})` : "Open orders"}</span>
             <img src="/logo/mobile/caret.svg" alt="" width={16} height={16} />
           </button>
           {ordersOpen ? (
@@ -350,7 +376,7 @@ export function PositionsPanel({
               const pnl = entry > 0 ? dir * ((mark - entry) / entry) * notional : 0;
               const pct = margin > 0 ? (pnl / margin) * 100 : 0;
               const up = pnl >= 0;
-              const pair = p.marketId === 1 ? "BTC/USD" : "ETH/USD";
+              const pair = marketById(p.marketId)?.label ?? `Market ${p.marketId}`;
               const money = Math.abs(pnl).toLocaleString(undefined, { maximumFractionDigits: 0 });
               return (
                 <div key={p.commitment} className="pos-card">
@@ -388,13 +414,30 @@ export function PositionsPanel({
                       <button
                         type="button"
                         className="pos-card-gear"
-                        aria-label="Position settings"
-                        onClick={() => setSettingsPair(pair)}
+                        aria-label="Edit TP/SL"
+                        onClick={() => openTpSlEditor(p)}
                       >
                         <img src="/logo/gear.svg" alt="" width={16} height={16} />
                       </button>
                     </div>
                   </div>
+                  {(p.takeProfitPrice || p.stopLossPrice) && (
+                    <div className="mt-2 flex items-center justify-between border-t border-white/[0.06] pt-1.5 text-[11px] tabular-nums">
+                      <span className="text-fog">Private TP/SL</span>
+                      <span className="flex items-center gap-2">
+                        {p.takeProfitPrice && (
+                          <span className="text-[var(--trade-green)]">
+                            TP ${(Number(p.takeProfitPrice) / 1e8).toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                          </span>
+                        )}
+                        {p.stopLossPrice && (
+                          <span className="text-[var(--trade-red)]">
+                            SL ${(Number(p.stopLossPrice) / 1e8).toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                          </span>
+                        )}
+                      </span>
+                    </div>
+                  )}
                 </div>
               );
             })}
@@ -433,7 +476,11 @@ export function PositionsPanel({
                 const pnl = entry > 0 ? dir * ((mark - entry) / entry) * notional : 0;
                 const pct = margin > 0 ? (pnl / margin) * 100 : 0;
                 const up = pnl >= 0;
-                const pair = p.marketId === 1 ? "BTC-PERP" : "ETH-PERP";
+                const meta = marketById(p.marketId);
+                const dec = Math.max(2, meta?.priceDecimals ?? 2);
+                const tpUsd = p.takeProfitPrice ? Number(p.takeProfitPrice) / 1e8 : null;
+                const slUsd = p.stopLossPrice ? Number(p.stopLossPrice) / 1e8 : null;
+                const pair = meta?.label ?? `Market ${p.marketId}`;
                 // Figma has no Side column: a short's quantity is negative.
                 const qty = entry > 0 ? notional / entry : 0;
                 return (
@@ -443,14 +490,30 @@ export function PositionsPanel({
                       pair,
                       `${p.isLong ? "" : "-"}${qty.toLocaleString(undefined, { maximumFractionDigits: 4 })}`,
                       `$${margin.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-                      `$${entry.toLocaleString(undefined, { maximumFractionDigits: 2 })}`,
-                      `$${mark.toLocaleString(undefined, { maximumFractionDigits: 2 })}`,
+                      `$${entry.toLocaleString(undefined, { maximumFractionDigits: dec })}`,
+                      `$${mark.toLocaleString(undefined, { maximumFractionDigits: dec })}`,
                       <span key="pnl" className={up ? UP : DOWN}>
                         {up ? "" : "-"}${Math.abs(pnl).toFixed(2)} ({pct.toFixed(1)}%)
                       </span>,
                     ]}
                     action={
                       <>
+                        <GlassButton onClick={() => openTpSlEditor(p)}>
+                          {/* Private off-chain Take Profit / Stop Loss. */}
+                          {tpUsd != null || slUsd != null ? (
+                            <>
+                              <span className={UP}>
+                                {tpUsd != null ? `$${tpUsd.toLocaleString(undefined, { maximumFractionDigits: dec })}` : "—"}
+                              </span>
+                              {" / "}
+                              <span className={DOWN}>
+                                {slUsd != null ? `$${slUsd.toLocaleString(undefined, { maximumFractionDigits: dec })}` : "—"}
+                              </span>
+                            </>
+                          ) : (
+                            "TP / SL"
+                          )}
+                        </GlassButton>
                         <GlassButton
                           disabled={busy || !address}
                           onClick={() => void onClosePosition(p)}
@@ -461,7 +524,7 @@ export function PositionsPanel({
                         <button
                           type="button"
                           aria-label={`${pair} settings`}
-                          onClick={() => setSettingsPair(p.marketId === 1 ? "BTC/USD" : "ETH/USD")}
+                          onClick={() => setSettingsPair(meta?.pair.replace("-", "/") ?? pair)}
                           className="flex size-[19px] items-center justify-center bg-white/10 transition-colors duration-200 hover:bg-white/15"
                         >
                           <img
@@ -476,6 +539,11 @@ export function PositionsPanel({
                   />
                 );
               })}
+            {positions.some((p) => p.takeProfitPrice || p.stopLossPrice) && (
+              <p className="px-5 py-2 text-[12px] tracking-[-0.24px] text-white/50">
+                Private TP/SL stays off-chain (hidden from the book) and auto-closes via Groth16 + relayer — keep this tab open.
+              </p>
+            )}
             </div>
           </div>
           </>
@@ -581,16 +649,22 @@ export function PositionsPanel({
                       </p>
                     ) : (
                       <ul className="space-y-2">
-                        {live.map((n) => (
-                          <NoteRow
-                            key={n.commitment}
-                            note={n}
-                            onDownload={onDownloadNote}
-                            onWithdraw={
-                              address && !busy ? () => onWithdrawNote(n) : undefined
-                            }
-                          />
-                        ))}
+                        {live.map((n) => {
+                          const isReserved = reservedNotes.has(n.commitment.toLowerCase());
+                          return (
+                            <NoteRow
+                              key={n.commitment}
+                              note={n}
+                              reserved={isReserved}
+                              onDownload={onDownloadNote}
+                              onWithdraw={
+                                address && !busy && !isReserved
+                                  ? () => onWithdrawNote(n)
+                                  : undefined
+                              }
+                            />
+                          );
+                        })}
                       </ul>
                     )}
                   </div>
@@ -636,46 +710,482 @@ export function PositionsPanel({
           </div>
         )}
 
-        {(bottomTab === "orders" || bottomTab === "history" || bottomTab === "orderHistory") && (
+        {bottomTab === "orders" && (
+          <>
+            <div className="pos-mobile lg:hidden">
+              {openLimitOrders.length === 0 ? (
+                <p className="px-3 py-8 text-center text-sm text-fog">
+                  No resting private limit orders. Switch to Limit to place one.
+                </p>
+              ) : (
+                openLimitOrders.map((o) => {
+                  const meta = marketById(o.marketId);
+                  const pair = meta?.label ?? `Market ${o.marketId}`;
+                  const dec = Math.max(2, meta?.priceDecimals ?? 2);
+                  const limitUsd = Number(o.limitPrice) / 1e8;
+                  const live = liveMarkByMarket[o.marketId];
+                  const margin = Number(formatUnits(BigInt(o.margin), 6));
+                  const distPct =
+                    live != null && live > 0 ? ((limitUsd - live) / live) * 100 : null;
+                  const filling = o.status === "filling";
+                  return (
+                    <div key={o.id} className="pos-card">
+                      <div className="pos-card-top">
+                        <span className="pos-card-pair">
+                          {pair} ·{" "}
+                          <span className={o.isLong ? "text-[var(--trade-green)]" : "text-[var(--trade-red)]"}>
+                            {o.isLong ? "Long" : "Short"} {o.leverage}x
+                          </span>
+                        </span>
+                        <span className="text-[11px] tabular-nums text-fog">
+                          {filling
+                            ? "Filling…"
+                            : distPct != null
+                              ? `${distPct >= 0 ? "+" : ""}${distPct.toFixed(2)}%`
+                              : "Resting"}
+                        </span>
+                      </div>
+                      <div className="pos-card-row">
+                        <div className="pos-card-meta">
+                          <span>
+                            Limit
+                            <b>${limitUsd.toLocaleString(undefined, { maximumFractionDigits: dec })}</b>
+                          </span>
+                          <span>
+                            Mark
+                            <b>
+                              {live != null
+                                ? `$${live.toLocaleString(undefined, { maximumFractionDigits: dec })}`
+                                : "—"}
+                            </b>
+                          </span>
+                          <span>
+                            Margin
+                            <b>${margin.toLocaleString(undefined, { maximumFractionDigits: 2 })}</b>
+                          </span>
+                        </div>
+                        <div className="pos-card-actions">
+                          <button
+                            type="button"
+                            className="pos-card-sell"
+                            disabled={filling}
+                            onClick={() => onCancelLimitOrder(o.id)}
+                          >
+                            {filling ? "Filling…" : "Cancel"}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            <div className="hidden h-full flex-col justify-between lg:flex">
+              <table className="trade-table">
+                <thead>
+                  <tr>
+                    <th>Asset</th>
+                    <th>Side</th>
+                    <th>Leverage</th>
+                    <th>Margin</th>
+                    <th>Notional</th>
+                    <th>Limit price</th>
+                    <th>Live mark</th>
+                    <th>Status</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {openLimitOrders.length === 0 && (
+                    <tr>
+                      <td colSpan={9} className="py-8 text-center text-fog">
+                        No resting private limit orders. Switch to Limit to place one.
+                      </td>
+                    </tr>
+                  )}
+                  {openLimitOrders.map((o) => {
+                    const meta = marketById(o.marketId);
+                    const dec = Math.max(2, meta?.priceDecimals ?? 2);
+                    const limitUsd = Number(o.limitPrice) / 1e8;
+                    const live = liveMarkByMarket[o.marketId];
+                    const margin = Number(formatUnits(BigInt(o.margin), 6));
+                    const notional = Number(formatUnits(BigInt(o.size), 6));
+                    const distPct =
+                      live != null && live > 0 ? ((limitUsd - live) / live) * 100 : null;
+                    const filling = o.status === "filling";
+                    return (
+                      <tr key={o.id}>
+                        <td className="text-paper">{meta?.label ?? `Market ${o.marketId}`}</td>
+                        <td className={o.isLong ? "text-[var(--trade-green)]" : "text-[var(--trade-red)]"}>
+                          {o.isLong ? "Long" : "Short"}
+                        </td>
+                        <td className="tabular-nums">{o.leverage}x</td>
+                        <td className="tabular-nums">${margin.toFixed(2)}</td>
+                        <td className="tabular-nums">${formatUsdw(notional, 0)}</td>
+                        <td className="tabular-nums text-paper">
+                          ${limitUsd.toLocaleString(undefined, { maximumFractionDigits: dec })}
+                        </td>
+                        <td className="tabular-nums">
+                          {live != null
+                            ? `$${live.toLocaleString(undefined, { maximumFractionDigits: dec })}`
+                            : "—"}
+                        </td>
+                        <td className="tabular-nums">
+                          {filling ? (
+                            <span className="text-warn">Proving &amp; filling…</span>
+                          ) : (
+                            <span className="text-fog">
+                              Resting
+                              {distPct != null
+                                ? ` (${distPct >= 0 ? "+" : ""}${distPct.toFixed(2)}%)`
+                                : ""}
+                            </span>
+                          )}
+                        </td>
+                        <td className="text-right">
+                          <button
+                            type="button"
+                            className="rounded border border-white/[0.12] px-2.5 py-1 text-[11px] uppercase tracking-[0.08em] text-paper hover:border-white/30 disabled:opacity-40"
+                            disabled={filling}
+                            onClick={() => onCancelLimitOrder(o.id)}
+                          >
+                            Cancel
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+              {openLimitOrders.length > 0 && (
+                <p className="border-t border-white/[0.06] px-3 py-2 text-[11px] text-fog">
+                  Private limit orders prove in your browser and settle on-chain via relayer — keep this tab open for auto-fill.
+                </p>
+              )}
+            </div>
+          </>
+        )}
+
+        {bottomTab === "orderHistory" && (
+          <>
+            <div className="pos-mobile lg:hidden">
+              {orderHistory.length === 0 ? (
+                <p className="px-3 py-8 text-center text-sm text-fog">
+                  Fill history stays local until you place limit orders or export notes.
+                </p>
+              ) : (
+                orderHistory.map((o) => {
+                  const meta = marketById(o.marketId);
+                  const dec = Math.max(2, meta?.priceDecimals ?? 2);
+                  const pxUsd = Number(o.fillPrice ?? o.limitPrice) / 1e8;
+                  const margin = Number(formatUnits(BigInt(o.margin), 6));
+                  return (
+                    <div key={o.id} className="pos-card">
+                      <div className="pos-card-top">
+                        <span className="pos-card-pair">
+                          {meta?.label ?? `Market ${o.marketId}`} · {o.isLong ? "Long" : "Short"} {o.leverage}x
+                        </span>
+                        <span
+                          className={`text-[11px] uppercase ${
+                            o.status === "filled" ? "text-[var(--trade-green)]" : "text-fog"
+                          }`}
+                        >
+                          {o.status}
+                        </span>
+                      </div>
+                      <div className="pos-card-row">
+                        <div className="pos-card-meta">
+                          <span>
+                            {o.status === "filled" ? "Fill" : "Limit"}
+                            <b>${pxUsd.toLocaleString(undefined, { maximumFractionDigits: dec })}</b>
+                          </span>
+                          <span>
+                            Margin
+                            <b>${margin.toFixed(2)}</b>
+                          </span>
+                        </div>
+                        {o.txHash ? (
+                          <a
+                            href={explorerTx(o.txHash)}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-[11px] text-paper/80 underline"
+                          >
+                            Tx
+                          </a>
+                        ) : null}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            <table className="trade-table hidden lg:table">
+              <thead>
+                <tr>
+                  <th>Asset</th>
+                  <th>Type</th>
+                  <th>Side</th>
+                  <th>Leverage</th>
+                  <th>Margin</th>
+                  <th>Limit price</th>
+                  <th>Fill price</th>
+                  <th>Status</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {orderHistory.length === 0 && (
+                  <tr>
+                    <td colSpan={9} className="py-8 text-center text-fog">
+                      Fill history stays local until you place limit orders or export notes.
+                    </td>
+                  </tr>
+                )}
+                {orderHistory.map((o) => {
+                  const meta = marketById(o.marketId);
+                  const dec = Math.max(2, meta?.priceDecimals ?? 2);
+                  const limitUsd = Number(o.limitPrice) / 1e8;
+                  const fillUsd = o.fillPrice ? Number(o.fillPrice) / 1e8 : null;
+                  const margin = Number(formatUnits(BigInt(o.margin), 6));
+                  return (
+                    <tr key={o.id}>
+                      <td className="text-paper">{meta?.label ?? `Market ${o.marketId}`}</td>
+                      <td className="text-fog">Limit</td>
+                      <td className={o.isLong ? "text-[var(--trade-green)]" : "text-[var(--trade-red)]"}>
+                        {o.isLong ? "Long" : "Short"}
+                      </td>
+                      <td className="tabular-nums">{o.leverage}x</td>
+                      <td className="tabular-nums">${margin.toFixed(2)}</td>
+                      <td className="tabular-nums">
+                        ${limitUsd.toLocaleString(undefined, { maximumFractionDigits: dec })}
+                      </td>
+                      <td className="tabular-nums">
+                        {fillUsd != null
+                          ? `$${fillUsd.toLocaleString(undefined, { maximumFractionDigits: dec })}`
+                          : "—"}
+                      </td>
+                      <td
+                        className={`uppercase text-[11px] ${
+                          o.status === "filled" ? "text-[var(--trade-green)]" : "text-fog"
+                        }`}
+                      >
+                        {o.status}
+                      </td>
+                      <td className="text-right">
+                        {o.txHash ? (
+                          <a
+                            href={explorerTx(o.txHash)}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="rounded border border-white/[0.12] px-2 py-0.5 text-[10px] uppercase tracking-[0.08em] text-paper hover:border-white/30"
+                          >
+                            Tx
+                          </a>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </>
+        )}
+
+        {bottomTab === "history" && (
           <div className="flex h-full items-center justify-center p-6 text-sm text-fog lg:text-[12px] lg:tracking-[-0.24px] lg:text-white/50">
-            {bottomTab === "orders"
-              ? "No resting private orders. Market opens settle as commitments."
-              : bottomTab === "orderHistory"
-                ? "No past orders yet. Placed orders will be listed here."
-                : "Fill history stays local until you export notes."}
+            Fill history stays local until you export notes.
           </div>
         )}
       </div>
-      {settingsPair
-        ? createPortal(
-            <div
-              className="pos-settings-modal"
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="pos-settings-title"
-              onClick={() => setSettingsPair(null)}
-            >
-              <div className="pos-settings-card" onClick={(event) => event.stopPropagation()}>
-                <div className="pos-settings-head">
-                  <h2 id="pos-settings-title">Position settings</h2>
-                  <span className="pos-soon">Coming soon</span>
-                </div>
-                <p className="pos-settings-pair">{settingsPair}</p>
-                <div className="pos-settings-list">
-                  <div className="pos-settings-row">
-                    <span>TP/SL</span>
+      {editingPos
+        ? (() => {
+            const meta = marketById(editingPos.marketId);
+            const dec = Math.max(2, meta?.priceDecimals ?? 2);
+            const entry = Number(editingPos.entryPrice) / 1e8;
+            const live = liveMarkByMarket[editingPos.marketId] ?? entry;
+            const margin = Number(formatUnits(BigInt(editingPos.margin), 6));
+            const notional = Number(formatUnits(BigInt(editingPos.size), 6));
+            const dir = editingPos.isLong ? 1 : -1;
+
+            const estAt = (raw: string) => {
+              const target = Number(raw.replace(/,/g, ""));
+              if (!entry || !Number.isFinite(target) || target <= 0) return null;
+              const pnl = dir * ((target - entry) / entry) * notional;
+              const pct = margin > 0 ? (pnl / margin) * 100 : 0;
+              return { pnl, pct };
+            };
+            const tpEst = estAt(tpDraft);
+            const slEst = estAt(slDraft);
+
+            const applyRoi = (kind: "tp" | "sl", roiPct: number) => {
+              if (!entry || editingPos.leverage <= 0) return;
+              const move = (roiPct / 100) / editingPos.leverage;
+              const target = entry * (1 + dir * move);
+              if (target <= 0) return;
+              setTpSlErr(null);
+              if (kind === "tp") setTpDraft(target.toFixed(dec));
+              else setSlDraft(target.toFixed(dec));
+            };
+
+            return createPortal(
+              <div
+                className="pos-settings-modal"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="pos-settings-title"
+                onClick={() => setEditingPos(null)}
+              >
+                <div className="pos-settings-card" onClick={(event) => event.stopPropagation()}>
+                  <div className="pos-settings-head">
+                    <h2 id="pos-settings-title">Private TP / SL</h2>
+                    <span className="rounded border border-[var(--trade-green)]/35 px-2 py-0.5 text-[10px] uppercase tracking-[0.08em] text-[var(--trade-green)]">
+                      Off-chain · Zero gas
+                    </span>
                   </div>
-                  <div className="pos-settings-row">
-                    <span>Price settings</span>
+                  <p className="pos-settings-pair">
+                    {meta?.label ?? `Market ${editingPos.marketId}`} ·{" "}
+                    <span className={editingPos.isLong ? "text-[var(--trade-green)]" : "text-[var(--trade-red)]"}>
+                      {editingPos.isLong ? "Long" : "Short"} {editingPos.leverage}x
+                    </span>
+                  </p>
+                  <div className="mb-3 flex items-center justify-between text-[11px] tabular-nums text-fog">
+                    <span>Entry ${entry.toLocaleString(undefined, { maximumFractionDigits: dec })}</span>
+                    <span>Mark ${live.toLocaleString(undefined, { maximumFractionDigits: dec })}</span>
+                  </div>
+
+                  <div className="space-y-3">
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="text-[var(--trade-green)]">Take profit</span>
+                        <div className="flex items-center gap-1">
+                          {[25, 50, 100].map((roi) => (
+                            <button
+                              key={roi}
+                              type="button"
+                              className="rounded border border-white/[0.1] px-1.5 py-0.5 text-[10px] tabular-nums text-fog hover:border-[var(--trade-green)]/40 hover:text-[var(--trade-green)]"
+                              onClick={() => applyRoi("tp", roi)}
+                            >
+                              +{roi}%
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <div className="trade-input-wrap">
+                        <span className="text-[11px] uppercase tracking-wide text-fog">TP</span>
+                        <input
+                          className="trade-input text-right"
+                          value={tpDraft}
+                          onChange={(e) => {
+                            setTpDraft(e.target.value);
+                            setTpSlErr(null);
+                          }}
+                          placeholder={editingPos.isLong ? "Above entry" : "Below entry"}
+                          inputMode="decimal"
+                          aria-label="Take profit price"
+                        />
+                        <span className="text-[11px] text-fog">USD</span>
+                      </div>
+                      {tpEst && (
+                        <p className="text-right text-[11px] tabular-nums text-[var(--trade-green)]">
+                          Est. {tpEst.pnl >= 0 ? "+" : "-"}${formatUsdw(Math.abs(tpEst.pnl))} ({tpEst.pct >= 0 ? "+" : ""}
+                          {tpEst.pct.toFixed(1)}%)
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="text-[var(--trade-red)]">Stop loss</span>
+                        <div className="flex items-center gap-1">
+                          {[-10, -25, -50].map((roi) => (
+                            <button
+                              key={roi}
+                              type="button"
+                              className="rounded border border-white/[0.1] px-1.5 py-0.5 text-[10px] tabular-nums text-fog hover:border-[var(--trade-red)]/40 hover:text-[var(--trade-red)]"
+                              onClick={() => applyRoi("sl", roi)}
+                            >
+                              {roi}%
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <div className="trade-input-wrap">
+                        <span className="text-[11px] uppercase tracking-wide text-fog">SL</span>
+                        <input
+                          className="trade-input text-right"
+                          value={slDraft}
+                          onChange={(e) => {
+                            setSlDraft(e.target.value);
+                            setTpSlErr(null);
+                          }}
+                          placeholder={editingPos.isLong ? "Below entry" : "Above entry"}
+                          inputMode="decimal"
+                          aria-label="Stop loss price"
+                        />
+                        <span className="text-[11px] text-fog">USD</span>
+                      </div>
+                      {slEst && (
+                        <p className="text-right text-[11px] tabular-nums text-[var(--trade-red)]">
+                          Est. {slEst.pnl >= 0 ? "+" : "-"}${formatUsdw(Math.abs(slEst.pnl))} ({slEst.pct >= 0 ? "+" : ""}
+                          {slEst.pct.toFixed(1)}%)
+                        </p>
+                      )}
+                    </div>
+
+                    {tpSlErr && (
+                      <p className="text-[11px] text-[var(--trade-red)]">{tpSlErr}</p>
+                    )}
+
+                    <p className="text-[11px] leading-snug text-fog">
+                      Stored locally &amp; in your encrypted backup. Auto-closes via Groth16 + relayer while this tab is open.
+                    </p>
+                  </div>
+
+                  <div className="mt-4 flex items-center gap-2">
+                    <button
+                      type="button"
+                      className="flex-1 rounded border border-white/20 bg-white px-3 py-2 text-xs font-semibold uppercase tracking-[0.08em] text-black hover:bg-white/90"
+                      onClick={() => {
+                        const res = onUpdatePositionTpSl(editingPos.commitment, tpDraft, slDraft);
+                        if (!res.ok) {
+                          setTpSlErr(res.error ?? "Invalid TP/SL");
+                          return;
+                        }
+                        setEditingPos(null);
+                      }}
+                    >
+                      Save TP/SL
+                    </button>
+                    {(editingPos.takeProfitPrice || editingPos.stopLossPrice) && (
+                      <button
+                        type="button"
+                        className="rounded border border-white/[0.15] px-3 py-2 text-xs uppercase tracking-[0.08em] text-fog hover:border-white/30 hover:text-paper"
+                        onClick={() => {
+                          onUpdatePositionTpSl(editingPos.commitment, "", "");
+                          setEditingPos(null);
+                        }}
+                      >
+                        Clear
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="rounded border border-white/[0.12] px-3 py-2 text-xs uppercase tracking-[0.08em] text-paper hover:border-white/30"
+                      onClick={() => setEditingPos(null)}
+                    >
+                      Cancel
+                    </button>
                   </div>
                 </div>
-                <button type="button" className="pos-settings-dismiss" onClick={() => setSettingsPair(null)}>
-                  Close
-                </button>
-              </div>
-            </div>,
-            document.body,
-          )
+              </div>,
+              document.body,
+            );
+          })()
         : null}
       {confirmAll ? (
         <CloseAllPopup
@@ -993,10 +1503,12 @@ function NoteStatus({ note }: { note: LocalNote }) {
 
 function NoteRow({
   note,
+  reserved = false,
   onDownload,
   onWithdraw,
 }: {
   note: LocalNote;
+  reserved?: boolean;
   onDownload: (n: LocalNote) => void;
   onWithdraw?: () => void;
 }) {
@@ -1009,7 +1521,7 @@ function NoteRow({
         <div className="mt-0.5 truncate font-mono text-fog">{note.commitment}</div>
       </div>
       <div className="flex shrink-0 items-center gap-2">
-        <NoteStatusTag note={note} />
+        <NoteStatusTag note={note} reserved={reserved} />
         {onWithdraw && (
           <button
             type="button"
@@ -1031,11 +1543,21 @@ function NoteRow({
   );
 }
 
-function NoteStatusTag({ note }: { note: LocalNote }) {
+function NoteStatusTag({ note, reserved = false }: { note: LocalNote; reserved?: boolean }) {
   if (note.pending && !note.spent) {
     return (
       <span className="rounded border border-white/20 px-1.5 py-0.5 text-[10px] uppercase tracking-[0.08em] text-fog">
         Pending
+      </span>
+    );
+  }
+  if (!note.spent && reserved) {
+    return (
+      <span
+        className="rounded border border-warn/40 px-1.5 py-0.5 text-[10px] uppercase tracking-[0.08em] text-warn"
+        title="Reserved by a resting private limit order"
+      >
+        Limit
       </span>
     );
   }

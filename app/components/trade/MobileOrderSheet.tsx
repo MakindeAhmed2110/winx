@@ -6,6 +6,8 @@ import {
   type ReactNode,
 } from "react";
 import { formatUnits } from "viem";
+import { useCmcQuote } from "../../hooks/useCmcQuote";
+import { useRhQuote } from "../../hooks/useRhQuote";
 import { useLiveMark } from "../../hooks/use-live-mark";
 import { useOrderBook } from "../../hooks/use-order-book";
 import { formatUsd, formatUsdw } from "../../lib/format";
@@ -55,6 +57,12 @@ export function MobileOrderSheet({
     sizeUsd,
     setSizeUsd,
     usdwBal,
+    limitPrice,
+    setLimitPrice,
+    takeProfitPrice,
+    setTakeProfitPrice,
+    stopLossPrice,
+    setStopLossPrice,
     usdwDisplay,
     markUsd,
     onOpen,
@@ -69,8 +77,11 @@ export function MobileOrderSheet({
   } = desk;
 
   const live = useLiveMark(market.extendedMarket);
-  const px = live ?? markUsd;
-  const book = useOrderBook(market.extendedMarket, TICKS[marketKey][0], 1);
+  // Stocks without an Extended book: Robinhood, then CoinMarketCap prices.
+  const cmc = useCmcQuote(market.extendedMarket ? undefined : market.cmcId || undefined);
+  const rh = useRhQuote(market.extendedMarket ? "" : market.rh);
+  const px = live ?? rh.price ?? markUsd ?? cmc.price;
+  const book = useOrderBook(market.book, TICKS[marketKey]?.[0] ?? 1, 1);
 
   const [step, setStep] = useState<Step>("ticket");
   const [keypad, setKeypad] = useState(false);
@@ -78,11 +89,9 @@ export function MobileOrderSheet({
   const [inBase, setInBase] = useState(false);
   const [reduceOnly, setReduceOnly] = useState(false);
   const [tpsl, setTpsl] = useState(false);
-  const [limitPx, setLimitPx] = useState("");
   const [triggerPx, setTriggerPx] = useState("");
-  const [tpPrice, setTpPrice] = useState("");
+  /** Gain / Loss (% of margin) as typed; the TP / SL prices are the source of truth. */
   const [tpGain, setTpGain] = useState("");
-  const [slPrice, setSlPrice] = useState("");
   const [slLoss, setSlLoss] = useState("");
 
   const decimals = market.priceDecimals === 0 ? 2 : market.priceDecimals;
@@ -93,16 +102,52 @@ export function MobileOrderSheet({
   const baseSize = px ? notional / px : 0;
   const available = usdwBal !== undefined ? Number(formatUnits(usdwBal, 6)) : 0;
   const pct = available > 0 ? Math.min(100, Math.round((margin / available) * 100)) : 0;
+  const isLimit = orderType === "limit";
+  const limitNum = Number(limitPrice.replace(/,/g, ""));
+  const hasLimit = isLimit && Number.isFinite(limitNum) && limitNum > 0;
+  /** What the order fills at: the limit price, or the mark for market orders. */
+  const refPx = hasLimit ? limitNum : px;
   const liq =
-    px && margin > 0 ? (isLong ? px * (1 - 0.9 / leverage) : px * (1 + 0.9 / leverage)) : null;
-  const soon = orderType !== "market" || tpsl || reduceOnly;
+    refPx && margin > 0 ? (isLong ? refPx * (1 - 0.9 / leverage) : refPx * (1 + 0.9 / leverage)) : null;
+  // Market and Limit orders and private TP/SL are placed; Trigger and Reduce only aren't yet.
+  const soon = !market.tradable || orderType === "trigger" || reduceOnly;
+
+  // Gain / Loss <-> TP / SL price, as % of margin from the fill price.
+  const dir = isLong ? 1 : -1;
+  const gainAt = (raw: string) => {
+    const target = Number(raw.replace(/,/g, ""));
+    if (!refPx || refPx <= 0 || !Number.isFinite(target) || target <= 0 || margin <= 0) return "";
+    return (((dir * (target - refPx)) / refPx) * leverage * 100).toFixed(2);
+  };
+  const priceFor = (raw: string, sign: 1 | -1) => {
+    const g = Number(raw);
+    if (!raw || !Number.isFinite(g) || !refPx || refPx <= 0 || leverage <= 0) return "";
+    const target = refPx * (1 + (dir * sign * Math.abs(g)) / 100 / leverage);
+    return target > 0 ? target.toFixed(Math.max(2, market.priceDecimals)) : "";
+  };
+  const toggleTpsl = () =>
+    setTpsl((v) => {
+      if (v) {
+        setTakeProfitPrice("");
+        setStopLossPrice("");
+        setTpGain("");
+        setSlLoss("");
+      }
+      return !v;
+    });
   const pxText = px
     ? px.toLocaleString("en-US", { minimumFractionDigits: decimals, maximumFractionDigits: decimals })
     : "0";
 
   useEffect(() => {
-    if (success?.kind === "open") setStep("filled");
+    if (success?.kind === "open" || success?.kind === "limit") setStep("filled");
   }, [success]);
+
+  // Limit starts at the mark.
+  useEffect(() => {
+    if (!isLimit || limitPrice !== "" || px == null || px <= 0) return;
+    setLimitPrice(px.toFixed(Math.max(2, market.priceDecimals)));
+  }, [isLimit]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const setPct = (p: number) => {
     if (available <= 0) return;
@@ -152,7 +197,7 @@ export function MobileOrderSheet({
   };
 
   // Signed out, Review stays disabled, as Place order does on desktop.
-  const reviewLabel = soon ? "Coming soon" : "Review";
+  const reviewLabel = !market.tradable ? "Price only" : soon ? "Coming soon" : "Review";
 
   return (
     <>
@@ -236,8 +281,8 @@ export function MobileOrderSheet({
           {orderType !== "market" ? (
             <PriceField
               label={orderType === "limit" ? "Limit price" : "Trigger price"}
-              value={orderType === "limit" ? limitPx : triggerPx}
-              onChange={orderType === "limit" ? setLimitPx : setTriggerPx}
+              value={orderType === "limit" ? limitPrice : triggerPx}
+              onChange={orderType === "limit" ? setLimitPrice : setTriggerPx}
               placeholder={pxText}
             />
           ) : null}
@@ -257,7 +302,7 @@ export function MobileOrderSheet({
                 <img src="/icons/caret-down-16.svg" alt="" width={16} height={16} />
               </button>
             </div>
-            {levOpen ? (
+            {levOpen && market.tradable ? (
               <div className="flow-lev-slider">
                 <LeverageSlider
                   value={leverage}
@@ -286,7 +331,7 @@ export function MobileOrderSheet({
                 <Check checked={reduceOnly} onToggle={() => setReduceOnly((v) => !v)}>
                   Reduce only
                 </Check>
-                <Check checked={tpsl} onToggle={() => setTpsl((v) => !v)}>
+                <Check checked={tpsl} onToggle={toggleTpsl}>
                   TP/SL
                 </Check>
               </div>
@@ -298,13 +343,44 @@ export function MobileOrderSheet({
             {tpsl ? (
               <div className="flow-tpsl">
                 <div className="flow-tpsl-pair">
-                  <Field label="TP price" value={tpPrice} onChange={setTpPrice} />
-                  <Field label="Gain" value={tpGain} onChange={setTpGain} unit="%" />
+                  <Field
+                    label="TP price"
+                    value={takeProfitPrice}
+                    onChange={(v) => {
+                      setTakeProfitPrice(v);
+                      setTpGain(gainAt(v));
+                    }}
+                  />
+                  <Field
+                    label="Gain"
+                    value={tpGain}
+                    onChange={(v) => {
+                      setTpGain(v);
+                      setTakeProfitPrice(priceFor(v, 1));
+                    }}
+                    unit="%"
+                  />
                 </div>
                 <div className="flow-tpsl-line" />
                 <div className="flow-tpsl-pair">
-                  <Field label="SL price" value={slPrice} onChange={setSlPrice} />
-                  <Field label="Loss" value={slLoss} onChange={setSlLoss} unit="%" />
+                  <Field
+                    label="SL price"
+                    value={stopLossPrice}
+                    onChange={(v) => {
+                      setStopLossPrice(v);
+                      const loss = gainAt(v);
+                      setSlLoss(loss ? String(Math.abs(Number(loss))) : "");
+                    }}
+                  />
+                  <Field
+                    label="Loss"
+                    value={slLoss}
+                    onChange={(v) => {
+                      setSlLoss(v);
+                      setStopLossPrice(priceFor(v, -1));
+                    }}
+                    unit="%"
+                  />
                 </div>
               </div>
             ) : null}
@@ -314,7 +390,7 @@ export function MobileOrderSheet({
             <button
               type="button"
               className="flow-primary"
-              disabled={!isConnected || soon || margin <= 0}
+              disabled={!isConnected || soon || margin <= 0 || (isLimit && !hasLimit)}
               onClick={() => {
                 setKeypad(false);
                 setStep("review");
@@ -362,8 +438,26 @@ export function MobileOrderSheet({
               </Row>
             </div>
             <div className="flow-divider" />
+            {isLimit && hasLimit ? (
+              <>
+                <Row label="Limit price">{formatUsd(limitNum, decimals)}</Row>
+                <div className="flow-divider" />
+              </>
+            ) : null}
             <Row label="Mark price">{px ? formatUsd(px, decimals) : "—"}</Row>
             <div className="flow-divider" />
+            {takeProfitPrice.trim() ? (
+              <>
+                <Row label="Take profit">{formatUsd(Number(takeProfitPrice.replace(/,/g, "")), decimals)}</Row>
+                <div className="flow-divider" />
+              </>
+            ) : null}
+            {stopLossPrice.trim() ? (
+              <>
+                <Row label="Stop loss">{formatUsd(Number(stopLossPrice.replace(/,/g, "")), decimals)}</Row>
+                <div className="flow-divider" />
+              </>
+            ) : null}
             <Row label="Est. margin required" help>
               {margin ? `${formatUsdw(margin)} USDW` : "—"}
             </Row>
@@ -379,9 +473,19 @@ export function MobileOrderSheet({
           </div>
 
           <p className="flow-disclaimer">
-            You&apos;re placing an order to open a {side.toLowerCase()} position on a{" "}
-            {baseSize.toLocaleString("en-US", { maximumFractionDigits: 6 })} {market.label} perpetual
-            contract. If executed, it fills at the live mark, about {px ? formatUsd(px, decimals) : "—"}.
+            {isLimit && hasLimit ? (
+              <>
+                You&apos;re placing a private {side.toLowerCase()} {market.label} limit order at{" "}
+                {formatUsd(limitNum, decimals)} with {formatUsdw(margin)} USDW margin at {leverage}x. It rests
+                off the book and fills when the mark reaches it; keep this tab open.
+              </>
+            ) : (
+              <>
+                You&apos;re placing an order to open a {side.toLowerCase()} position on a{" "}
+                {baseSize.toLocaleString("en-US", { maximumFractionDigits: 6 })} {market.label} perpetual
+                contract. If executed, it fills at the live mark, about {px ? formatUsd(px, decimals) : "—"}.
+              </>
+            )}
           </p>
           {status.kind === "err" ? <p className="flow-error">{status.text}</p> : null}
 
@@ -396,9 +500,19 @@ export function MobileOrderSheet({
           </div>
           <div className="flow-filled-copy">
             <h2>
-              Order has been
-              <br />
-              filled
+              {success?.kind === "limit" ? (
+                <>
+                  Limit order
+                  <br />
+                  placed
+                </>
+              ) : (
+                <>
+                  Order has been
+                  <br />
+                  filled
+                </>
+              )}
             </h2>
             <p>
               {side} {market.label}

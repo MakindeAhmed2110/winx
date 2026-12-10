@@ -79,7 +79,8 @@ export function useDemoDesk<T extends DeskInput>(real: T): T {
     }
   }, [sizeUsd, market, markUsd, isLong, leverage, setBottomTab]);
 
-  const onClosePosition = useCallback(async (pos: LocalPosition) => {
+  const onClosePosition = useCallback(
+    async (pos: LocalPosition, _opts?: { quiet?: boolean; trigger?: "tp" | "sl" }): Promise<boolean> => {
     setStatus({ kind: "work", text: "Closing the demo position…" });
     try {
       const exit = (await demoMark(pos.marketId)) ?? Number(pos.entryPrice) / 1e8;
@@ -98,10 +99,14 @@ export function useDemoDesk<T extends DeskInput>(real: T): T {
         protocolFee: "0",
       });
       setStatus({ kind: "ok", text: "Demo position closed. The payout is in your shielded balance." });
+      return true;
     } catch (e) {
       setStatus({ kind: "err", text: e instanceof Error ? e.message : String(e) });
+      return false;
     }
-  }, []);
+  },
+    [],
+  );
 
   const unshield = useCallback(async (only?: LocalNote) => {
     setStatus({ kind: "work", text: "Withdrawing shielded USDW…" });

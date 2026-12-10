@@ -455,7 +455,7 @@ function SwapBody({ unshielded }: { unshielded: number }) {
   const [shownPair, setShownPair] = useState<Pair>(pair);
   const btcPx = useLiveMark(markets.btc.extendedMarket);
   const ethPx = useLiveMark(markets.eth.extendedMarket);
-  const marks: Record<MarketKey, number | null> = { btc: btcPx, eth: ethPx };
+  const marks: Partial<Record<MarketKey, number | null>> = { btc: btcPx, eth: ethPx };
   const pay = Number(amount) || 0;
   const keys = Object.keys(markets) as MarketKey[];
   const keyOf = (token: string) => keys.find((key) => markets[key].label.startsWith(`${token}-`));

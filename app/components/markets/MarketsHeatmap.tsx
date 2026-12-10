@@ -5,6 +5,7 @@ import { treemap, type ListedMarket } from "../../lib/markets-board";
 import type { MarketStats } from "../../lib/market-stats";
 import { CardGlow } from "../CardGlow";
 import { MARKETS_HEAT_GLOW } from "./markets-glow";
+import { MarketIcon } from "../trade/MarketIcon";
 
 type Props = {
   listed: ListedMarket[];
@@ -157,13 +158,7 @@ export function MarketsHeatmap({ listed, quotes, moves, ranges }: Props) {
                 boxShadow: `inset 0 0 0 0.5px ${tone.edge}`,
               }}
             >
-              <img
-                src={market.icon}
-                alt=""
-                width={scale.logo}
-                height={scale.logo}
-                style={{ width: scale.logo, height: scale.logo }}
-              />
+              <MarketIcon symbol={market.symbol} icon={market.icon} size={scale.logo} />
               {scale.symbol ? (
                 <strong style={{ fontSize: scale.symbol }}>{market.symbol}</strong>
               ) : null}

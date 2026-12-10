@@ -5,7 +5,7 @@ import { usePrivyStatus } from "../auth/privy-status";
 import { PrivyAddressSync } from "../../hooks/useSessionAddress";
 import { useTradeDesk } from "../../hooks/useTradeDesk";
 import { useSettlementMarks } from "../../hooks/useSettlementMarks";
-import { markets } from "../../lib/config";
+import { marketById, markets } from "../../lib/config";
 import {
   embeddedWalletAddress,
   externalWalletAddress,
@@ -55,9 +55,7 @@ const ACCOUNT_TABS: { id: AccountTab; label: string }[] = [
 ];
 
 function marketLabel(marketId: number): string {
-  if (marketId === markets.btc.id) return markets.btc.label;
-  if (marketId === markets.eth.id) return markets.eth.label;
-  return `Market ${marketId}`;
+  return marketById(marketId)?.label ?? `Market ${marketId}`;
 }
 
 function money(value: number, digits = 2): string {
@@ -425,8 +423,13 @@ export function PortfolioPage() {
               setClosingAll(true);
               try {
                 // Closes go one after another; each proves and settles on its own.
-                for (const row of rows) {
-                  if (ids.includes(row.position.commitment)) await desk.onClosePosition(row.position);
+                // A batch closes quietly (one summary, no popup per trade) and
+                // stops at the first failure.
+                const picked = rows.filter((row) => ids.includes(row.position.commitment));
+                const batch = picked.length > 1;
+                for (const row of picked) {
+                  const ok = await desk.onClosePosition(row.position, batch ? { quiet: true } : undefined);
+                  if (ok === false) break;
                 }
               } finally {
                 setClosingAll(false);

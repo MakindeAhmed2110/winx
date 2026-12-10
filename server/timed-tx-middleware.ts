@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { isHex } from "viem";
-import { sendCloseInSecond, traderAddress } from "./timed-tx.ts";
+import { sendCloseInSecond, sendRelayedOpen, traderAddress } from "./timed-tx.ts";
 
 function json(res: ServerResponse, status: number, body: unknown) {
   res.statusCode = status;
@@ -40,21 +40,38 @@ export async function handleTimedTxRequest(req: IncomingMessage, res: ServerResp
     return;
   }
 
-  let payload: { data?: unknown; closedAt?: unknown };
+  let payload: { kind?: unknown; data?: unknown; closedAt?: unknown };
   try {
     const raw = await readBody(req);
-    payload = raw.trim() ? (JSON.parse(raw) as { data?: unknown; closedAt?: unknown }) : {};
+    payload = raw.trim() ? (JSON.parse(raw) as { kind?: unknown; data?: unknown; closedAt?: unknown }) : {};
   } catch {
     json(res, 400, { error: "Invalid JSON" });
     return;
   }
 
   const data = payload.data;
-  const closedAtRaw = payload.closedAt;
   if (typeof data !== "string" || !isHex(data) || data.length < 10) {
-    json(res, 400, { error: "Missing close data" });
+    json(res, 400, { error: "Missing transaction data" });
     return;
   }
+
+  if (payload.kind === "open") {
+    try {
+      const sent = await sendRelayedOpen(data);
+      json(res, 200, {
+        ok: sent.ok,
+        hash: sent.hash,
+        timestamp: sent.timestamp.toString(),
+        status: sent.status,
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Limit fill failed";
+      json(res, 400, { error: message.replace(/0x[0-9a-fA-F]{64}/g, "0x…") });
+    }
+    return;
+  }
+
+  const closedAtRaw = payload.closedAt;
   if (typeof closedAtRaw !== "string" || !/^\d+$/.test(closedAtRaw)) {
     json(res, 400, { error: "Missing close second" });
     return;

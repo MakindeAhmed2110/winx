@@ -49,10 +49,25 @@ const TABS = [
 ] as const;
 
 /** Price grouping steps per market (Extended tick sizes upward). */
-export const TICKS: Record<MarketKey, number[]> = {
+export const TICKS: Partial<Record<MarketKey, number[]>> = {
   btc: [1, 10, 50, 100],
   eth: [0.1, 1, 5, 10],
+  bnb: [0.1, 0.5, 1, 5],
+  xrp: [0.0001, 0.001, 0.01, 0.1],
+  sol: [0.01, 0.1, 1, 5],
+  trx: [0.0001, 0.001, 0.01],
+  hype: [0.01, 0.1, 1, 5],
+  zec: [0.1, 1, 5, 10],
+  xmr: [0.1, 1, 5, 10],
+  doge: [0.00001, 0.0001, 0.001, 0.01],
 };
+
+function ticksFor(key: MarketKey, decimals: number): number[] {
+  return (
+    TICKS[key] ??
+    (decimals >= 4 ? [0.0001, 0.001, 0.01, 0.1] : decimals >= 2 ? [0.01, 0.1, 1, 5] : [1, 10, 50, 100])
+  );
+}
 
 const tickDecimals = (tick: number) =>
   tick >= 1 ? 0 : (String(tick).split(".")[1]?.length ?? 0);
@@ -68,6 +83,7 @@ export function OrderBook({
   collapsible = false,
   forcedTab,
   hideTabs = false,
+  onSelectPrice,
 }: {
   marketKey: MarketKey;
   collapsed?: boolean;
@@ -75,6 +91,7 @@ export function OrderBook({
   collapsible?: boolean;
   forcedTab?: BookTab;
   hideTabs?: boolean;
+  onSelectPrice?: (price: number) => void;
 }) {
   const [tab, setTab] = useState<BookTab>(forcedTab ?? "book");
   const live = !collapsed;
@@ -82,7 +99,7 @@ export function OrderBook({
 
   // Trades loads with the book, whichever tab is showing, so opening it is
   // instant. The page's skeletons wait for both.
-  const feed = markets[marketKey].extendedMarket;
+  const feed = markets[marketKey].book;
   const tradesLoaded = usePublicTradesLoaded(feed, live);
   useReportReady("trades", !live || !feed || tradesLoaded);
 
@@ -117,7 +134,7 @@ export function OrderBook({
 
         <div key={activeTab} className="trade-swap min-h-0 flex-1 overflow-hidden">
           {activeTab === "book" ? (
-            <BookBody marketKey={marketKey} live={live} />
+            <BookBody marketKey={marketKey} live={live} onSelectPrice={onSelectPrice} />
           ) : (
             <TradesBody marketKey={marketKey} live={live} />
           )}
@@ -193,9 +210,17 @@ function HeaderRow({ cols }: { cols: readonly [string, string, string] }) {
   );
 }
 
-function BookBody({ marketKey, live }: { marketKey: MarketKey; live: boolean }) {
+function BookBody({
+  marketKey,
+  live,
+  onSelectPrice,
+}: {
+  marketKey: MarketKey;
+  live: boolean;
+  onSelectPrice?: (price: number) => void;
+}) {
   const market = markets[marketKey];
-  const ticks = TICKS[marketKey];
+  const ticks = ticksFor(marketKey, market.priceDecimals);
   const [tickIndex, setTickIndex] = useState(0);
   const [unit, setUnit] = useState<SizeUnit>("coin");
   const tick = ticks[Math.min(tickIndex, ticks.length - 1)];
@@ -233,7 +258,7 @@ function BookBody({ marketKey, live }: { marketKey: MarketKey; live: boolean }) 
   const bidRows = fitRows.bids;
   const rowH = fitRows.rowH;
   const depth = Math.max(askRows, bidRows);
-  const book = useOrderBook(live ? market.extendedMarket : "", tick, depth);
+  const book = useOrderBook(live ? market.book : "", tick, depth);
 
   // Rows added because the frame grew come in one after another, outward
   // from the spread, 45ms apart like the market picker's list.
@@ -249,7 +274,7 @@ function BookBody({ marketKey, live }: { marketKey: MarketKey; live: boolean }) 
       ? Math.min(distance - from, 8) * 45
       : 0;
   };
-  useReportReady("order-book", !live || !market.extendedMarket || book.ready);
+  useReportReady("order-book", !live || !market.book || book.ready);
   const asks = [...book.asks].reverse();
   const maxTotal = Math.max(
     book.asks.at(-1)?.total ?? 0,
@@ -295,10 +320,14 @@ function BookBody({ marketKey, live }: { marketKey: MarketKey; live: boolean }) 
       <div ref={listRef} className="flex min-h-0 w-full flex-1 flex-col items-center">
         <HeaderRow cols={["Price", `Size (${unitLabel})`, `Total (${unitLabel})`]} />
 
-        {!book.connected && book.asks.length === 0 ? (
+        {!market.book ? (
+          <div className="flex w-full flex-1 items-center justify-center px-6 text-center">
+            <span className={`text-white opacity-50 ${T12}`}>No public book for this market.</span>
+          </div>
+        ) : !book.connected && book.asks.length === 0 ? (
           <div className="flex w-full flex-1 items-center justify-center">
             <span className={`animate-pulse whitespace-nowrap text-white opacity-50 ${T12}`}>
-              Connecting to {market.extendedMarket}…
+              Connecting to {market.book}…
             </span>
           </div>
         ) : (
@@ -316,6 +345,7 @@ function BookBody({ marketKey, live }: { marketKey: MarketKey; live: boolean }) 
                   priceDecimals={priceDecimals}
                   size={fmtSize(level)}
                   total={fmtSize(level, true)}
+                  onSelectPrice={onSelectPrice}
                 />
               ) : (
                 <EmptyRow key={`ae${i}`} height={rowH} />
@@ -343,6 +373,7 @@ function BookBody({ marketKey, live }: { marketKey: MarketKey; live: boolean }) 
                   priceDecimals={priceDecimals}
                   size={fmtSize(level)}
                   total={fmtSize(level, true)}
+                  onSelectPrice={onSelectPrice}
                 />
               ) : (
                 <EmptyRow key={`be${i}`} height={rowH} />
@@ -471,6 +502,7 @@ function BookRow({
   priceDecimals,
   size,
   total,
+  onSelectPrice,
 }: {
   /** Row height: 33px, plus its share of the frame's leftover pixels. */
   height?: number;
@@ -482,6 +514,7 @@ function BookRow({
   priceDecimals: number;
   size: string;
   total: string;
+  onSelectPrice?: (price: number) => void;
 }) {
   const ask = side === "ask";
   const prevSize = useRef(level.size);
@@ -495,7 +528,11 @@ function BookRow({
 
   return (
     <div
-      className="book-row-in relative flex h-[33px] w-full shrink-0 items-center gap-2.5 overflow-clip px-5"
+      className={`book-row-in relative flex h-[33px] w-full shrink-0 items-center gap-2.5 overflow-clip px-5 ${
+        onSelectPrice ? "cursor-pointer hover:bg-white/[0.04]" : ""
+      }`}
+      onClick={onSelectPrice ? () => onSelectPrice(level.price) : undefined}
+      title={onSelectPrice ? "Click to set limit price" : undefined}
       style={{ height, ...(delay ? { animationDelay: `${delay}ms` } : null) }}
     >
       <span
@@ -535,16 +572,16 @@ function BookRow({
 /** Figma Trades tab: the header, then 33px rows of price, size and time (50%). */
 function TradesBody({ marketKey, live }: { marketKey: MarketKey; live: boolean }) {
   const market = markets[marketKey];
-  const trades = usePublicTrades(market.extendedMarket, TRADE_ROWS, live);
+  const trades = usePublicTrades(market.book, TRADE_ROWS, live && !!market.book);
   const symbol = marketKey.toUpperCase();
 
   return (
     <div className="flex h-full w-full flex-col items-start">
       <HeaderRow cols={["Price", `Size (${symbol})`, "Time"]} />
       {trades.length === 0 ? (
-        <div className="flex w-full flex-1 items-center justify-center">
-          <span className={`animate-pulse whitespace-nowrap text-white opacity-50 ${T12}`}>
-            Waiting for trades…
+        <div className="flex w-full flex-1 items-center justify-center px-6 text-center">
+          <span className={`whitespace-nowrap text-white opacity-50 ${T12} ${market.book ? "animate-pulse" : ""}`}>
+            {market.book ? "Waiting for trades…" : "No public trades for this market."}
           </span>
         </div>
       ) : (

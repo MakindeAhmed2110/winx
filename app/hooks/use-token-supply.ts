@@ -7,7 +7,7 @@ import type { MarketKey } from "./useTradeDesk";
  * API. Supply moves slowly: one request covers every market, results are
  * shared across mounts, and they refresh every 10 minutes.
  */
-const COINGECKO_ID: Record<MarketKey, string> = { btc: "bitcoin", eth: "ethereum" };
+const COINGECKO_ID: Partial<Record<MarketKey, string>> = { btc: "bitcoin", eth: "ethereum" };
 const SUPPLY_URL = `https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids=${Object.values(
   COINGECKO_ID,
 ).join(",")}`;
@@ -65,12 +65,14 @@ function loadSupply(): Promise<Record<string, TokenSupply>> {
 /** Supply for the market, or null until it loads (or if it can't). */
 export function useTokenSupply(marketKey: MarketKey): TokenSupply | null {
   const id = COINGECKO_ID[marketKey];
-  const [supply, setSupply] = useState<TokenSupply | null>(() => cache?.supply[id] ?? null);
+  const [supply, setSupply] = useState<TokenSupply | null>(() => (id && cache?.supply[id]) || null);
 
   useEffect(() => {
     let cancelled = false;
     // Never pair one market's supply with another market's price.
-    setSupply(cache?.supply[id] ?? null);
+    setSupply((id && cache?.supply[id]) || null);
+    // Stocks and coins CoinGecko isn't asked about: no MCAP / FDV.
+    if (!id) return;
     const load = () =>
       loadSupply()
         .then((s) => {

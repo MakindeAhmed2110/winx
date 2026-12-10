@@ -10,6 +10,7 @@ type FaucetStatus = {
   ethAmount?: string;
   nextClaimAt?: number | null;
   retryInMs?: number;
+  gasOnly?: boolean;
   error?: string;
 };
 
@@ -95,7 +96,9 @@ export function FaucetModal({
     status?.nextClaimAt != null
       ? Math.max(0, status.nextClaimAt - now)
       : status?.retryInMs ?? 0;
-  const locked = Boolean(address) && !txHash && retryMs > 0;
+  const sent = Boolean(txHash || ethTxHash);
+  const gasOnly = Boolean(status?.gasOnly) && !sent;
+  const locked = Boolean(address) && !sent && retryMs > 0 && !gasOnly;
 
   async function claim() {
     if (!address || busy) return;
@@ -152,14 +155,14 @@ export function FaucetModal({
 
   // The shared popup frame (Deposit, Withdraw, Swap): the note, info rows,
   // then the white button.
-  const sent = ethTxHash ? "1,000 USDW + 0.025 ETH sent" : "1,000 USDW sent";
+  const sentLabel = txHash && ethTxHash ? "1,000 USDW + 0.025 ETH sent" : ethTxHash ? "0.025 ETH sent" : "1,000 USDW sent";
   return (
     <Popup title="Faucet" busy={busy} soft onClose={onClose}>
       <div className="fig-body">
         <div className="fig-note">
-          {txHash ? (
+          {sent ? (
             <>
-              <p className="is-up">{sent}</p>
+              <p className="is-up">{sentLabel}</p>
               <span>{demoOn ? "Demo account: nothing was sent." : "It can take a few seconds to show."}</span>
             </>
           ) : (
@@ -174,13 +177,15 @@ export function FaucetModal({
           <PopupRow label="Recipient">
             {address ? <span className="fig-addr">{shortAddr(address)}</span> : "Not connected"}
           </PopupRow>
-          <PopupRow label="Cooldown">{txHash || locked ? formatCountdown(retryMs) : "Ready"}</PopupRow>
-          {txHash && !demoOn ? (
+          <PopupRow label="Cooldown">{sent || locked ? formatCountdown(retryMs) : "Ready"}</PopupRow>
+          {sent && !demoOn ? (
             <PopupRow label="Transactions">
               <span className="fig-row-links">
-                <a className="fig-row-link" href={explorerTx(txHash)} target="_blank" rel="noreferrer">
-                  USDW
-                </a>
+                {txHash ? (
+                  <a className="fig-row-link" href={explorerTx(txHash)} target="_blank" rel="noreferrer">
+                    USDW
+                  </a>
+                ) : null}
                 {ethTxHash ? (
                   <a className="fig-row-link" href={explorerTx(ethTxHash)} target="_blank" rel="noreferrer">
                     ETH
@@ -192,7 +197,7 @@ export function FaucetModal({
         </div>
       </div>
       {error ? <p className="fig-error">{error}</p> : null}
-      {txHash ? (
+      {sent ? (
         <button type="button" className="fig-btn" onClick={onClose}>
           <span>Done</span>
         </button>
@@ -210,7 +215,9 @@ export function FaucetModal({
                 ? "Sending…"
                 : locked
                   ? `Available in ${formatCountdown(retryMs)}`
-                  : "Claim 1,000 USDW + 0.025 ETH"}
+                  : gasOnly
+                    ? "Claim 0.025 ETH"
+                    : "Claim 1,000 USDW + 0.025 ETH"}
           </span>
         </button>
       )}

@@ -13,7 +13,8 @@ import { usePrivyStatus } from "../auth/privy-status";
 import { demoActive } from "../../lib/demo-account";
 import { formatUsdw } from "../../lib/format";
 import { useLiveMark } from "../../hooks/use-live-mark";
-import type { TradeDeskState } from "../../hooks/useTradeDesk";
+import { useRhQuote } from "../../hooks/useRhQuote";
+import { validateTpSl, type TradeDeskState } from "../../hooks/useTradeDesk";
 import { LeverageSlider } from "./LeverageSlider";
 import { LensOrderButton } from "./LensOrderButton";
 import { setOrderMotion } from "../../lib/order-motion";
@@ -43,9 +44,9 @@ const TABS: readonly (readonly [OrderType, string])[] = [
 /**
  * Figma "Order panel" (298:10702), 407 x 1004. Variants: Type = Market /
  * Limit / Trigger and TPSL = Off / On, switched with a 200ms Smart Animate.
- * The trading hook only places market orders today, so Limit, Trigger, TP/SL
- * and Reduce only show their Figma layout but keep Place order disabled
- * ("Coming soon"), as the mobile order sheet does.
+ * Market and Limit orders and private TP/SL are placed by the trading hook.
+ * Trigger, Reduce only and Cross margin show their Figma layout but keep Place
+ * order disabled ("Coming soon").
  */
 export function OrderForm({ desk }: { desk: TradeDeskState }) {
   const {
@@ -64,6 +65,12 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
     positions,
     sizeUsd,
     setSizeUsd,
+    limitPrice,
+    setLimitPrice,
+    takeProfitPrice,
+    setTakeProfitPrice,
+    stopLossPrice,
+    setStopLossPrice,
     usdwDisplay,
     usdwBal,
     shieldedBal,
@@ -75,7 +82,14 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
   } = desk;
 
   const live = useLiveMark(market.extendedMarket);
-  const px = live ?? markUsd;
+  const rh = useRhQuote(market.extendedMarket ? "" : market.rh);
+  const px = live ?? rh.price ?? markUsd;
+  const priceDecimals = Math.max(2, market.priceDecimals);
+  const isLimit = orderType === "limit";
+  const limitNum = Number(limitPrice.replace(/,/g, ""));
+  const hasLimit = isLimit && Number.isFinite(limitNum) && limitNum > 0;
+  /** What the order fills at: the limit price, or the mark for market orders. */
+  const refPx = hasLimit ? limitNum : px;
 
   // The button animates to success only when the order went through: the desk
   // reports that as a new "ok" status, which React commits just after onOpen.
@@ -94,10 +108,10 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
   const marginUsd = Number(sizeUsd) || 0;
   const notional = marginUsd * leverage;
   const liqApprox =
-    px && marginUsd > 0
+    refPx && marginUsd > 0
       ? isLong
-        ? px * (1 - 0.9 / leverage)
-        : px * (1 + 0.9 / leverage)
+        ? refPx * (1 - 0.9 / leverage)
+        : refPx * (1 + 0.9 / leverage)
       : null;
 
   // Net base size held in this market (long minus short), from local notes.
@@ -112,14 +126,15 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
     netBase += ((p.isLong ? 1 : -1) * (Number(p.size) / 1e6)) / entry;
   }
 
-  // UI-only fields for the Figma variants the trading hook can't place yet.
+  // Reduce only, Trigger and Cross margin are UI-only: the trading hook can't
+  // place them yet.
   const [reduceOnly, setReduceOnly] = useState(false);
   const [tpsl, setTpsl] = useState(false);
-  const [limitPx, setLimitPx] = useState("");
   const [triggerPx, setTriggerPx] = useState("");
-  const [tpPrice, setTpPrice] = useState("");
+  /** The limit price as typed while it is shown as a % from the mark. */
+  const [limitPct, setLimitPct] = useState("");
+  /** Gain / Loss as typed (the price fields are the source of truth). */
   const [tpGain, setTpGain] = useState("");
-  const [slPrice, setSlPrice] = useState("");
   const [slLoss, setSlLoss] = useState("");
   /** Gain / Loss entered as a percentage or as a USD amount. */
   const [tpUnit, setTpUnit] = useState<TpslUnit>("%");
@@ -133,7 +148,46 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
   const [sizeBase, setSizeBase] = useState<string | null>(null);
   const [marginMode, setMarginMode] = useState<"Isolated" | "Cross">("Isolated");
   // Only isolated margin is supported, so Cross shows its layout like Limit does.
-  const soon = orderType !== "market" || tpsl || reduceOnly || marginMode === "Cross";
+  const soon = orderType === "trigger" || reduceOnly || marginMode === "Cross";
+
+  // Private TP/SL: checked against the fill price, with the estimated P&L.
+  const tpSlCheck = tpsl
+    ? validateTpSl({ isLong, refPriceUsd: refPx, tpRaw: takeProfitPrice, slRaw: stopLossPrice })
+    : {};
+  const dir = isLong ? 1 : -1;
+  /** P&L at `target` as % of margin or in USD (the Gain / Loss units). */
+  const gainAt = (raw: string, unit: TpslUnit) => {
+    const target = Number(raw.replace(/,/g, ""));
+    if (!refPx || refPx <= 0 || !Number.isFinite(target) || target <= 0 || notional <= 0) return "";
+    const pnl = dir * ((target - refPx) / refPx) * notional;
+    if (unit === "%") return marginUsd > 0 ? ((pnl / marginUsd) * 100).toFixed(2) : "";
+    return pnl.toFixed(2);
+  };
+  /** The price that makes `gain` (% of margin or USD; a loss when `sign` is -1). */
+  const priceFor = (raw: string, unit: TpslUnit, sign: 1 | -1) => {
+    const g = Number(raw);
+    if (!raw || !Number.isFinite(g) || !refPx || refPx <= 0 || notional <= 0) return "";
+    const pnl = sign * Math.abs(unit === "%" ? (g / 100) * marginUsd : g);
+    const target = refPx * (1 + (dir * pnl) / notional);
+    return target > 0 ? target.toFixed(priceDecimals) : "";
+  };
+  const onTpPrice = (text: string) => {
+    setTakeProfitPrice(text);
+    setTpGain(gainAt(text, tpUnit));
+  };
+  const onSlPrice = (text: string) => {
+    setStopLossPrice(text);
+    const loss = gainAt(text, slUnit);
+    setSlLoss(loss ? String(Math.abs(Number(loss))) : "");
+  };
+  const onTpGain = (text: string) => {
+    setTpGain(text);
+    setTakeProfitPrice(priceFor(text, tpUnit, 1));
+  };
+  const onSlLoss = (text: string) => {
+    setSlLoss(text);
+    setStopLossPrice(priceFor(text, slUnit, -1));
+  };
   const pxText = px
     ? px.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
     : "0";
@@ -156,10 +210,29 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
         ? ((n / px - 1) * 100).toFixed(2)
         : (px * (1 + n / 100)).toFixed(1);
     };
-    setLimitPx(convert(limitPx));
+    if (next === "%") setLimitPct(convert(limitPrice));
     setTriggerPx(convert(triggerPx));
     setPriceUnit(next);
   };
+  const onLimit = (text: string) => {
+    if (priceUnit === "USD") {
+      setLimitPrice(text);
+      return;
+    }
+    setLimitPct(text);
+    const n = Number(text);
+    setLimitPrice(text && Number.isFinite(n) && px ? (px * (1 + n / 100)).toFixed(priceDecimals) : "");
+  };
+  // A price picked from the order book arrives in USD: show it that way.
+  const lastLimit = useRef(limitPrice);
+  useEffect(() => {
+    if (limitPrice === lastLimit.current) return;
+    const typedPct = priceUnit === "%" && limitPct !== "" && px
+      ? (px * (1 + Number(limitPct) / 100)).toFixed(priceDecimals)
+      : null;
+    if (priceUnit === "%" && limitPrice !== typedPct) setPriceUnit("USD");
+    lastLimit.current = limitPrice;
+  }, [limitPrice]); // eslint-disable-line react-hooks/exhaustive-deps
   const pricePlaceholder = priceUnit === "USD" ? pxText : "0.00";
 
   // Size: USDW margin <-> base amount (margin x leverage / price). Both sides
@@ -188,10 +261,20 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
     if (k === orderType) return;
     flip.capture();
     setOrderType(k);
+    // Limit starts at the mark, as on main's form.
+    if (k === "limit" && !limitPrice && px) setLimitPrice(px.toFixed(priceDecimals));
   };
   const toggleTpsl = () => {
     flip.capture();
-    setTpsl((v) => !v);
+    setTpsl((v) => {
+      if (v) {
+        setTakeProfitPrice("");
+        setStopLossPrice("");
+        setTpGain("");
+        setSlLoss("");
+      }
+      return !v;
+    });
   };
 
   return (
@@ -276,8 +359,8 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
                   key="limit"
                   flip="limit-price"
                   label="Limit price"
-                  value={limitPx}
-                  onChange={setLimitPx}
+                  value={priceUnit === "USD" ? limitPrice : limitPct}
+                  onChange={onLimit}
                   placeholder={pricePlaceholder}
                   unit={priceUnit}
                   icon="arrows"
@@ -315,12 +398,18 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
               {/* Figma (919:198141): 24px between the rows, the amount box and
                   the leverage slider. */}
               <div data-flip="slider">
-                <LeverageSlider
-                  value={leverage}
-                  min={1}
-                  max={market.maxLeverage}
-                  onChange={setLeverage}
-                />
+                {market.tradable ? (
+                  <LeverageSlider
+                    value={leverage}
+                    min={1}
+                    max={market.maxLeverage}
+                    onChange={setLeverage}
+                  />
+                ) : (
+                  <p className={`${T11} text-white/50`}>
+                    Price market. Trading opens when this pair is listed on the engine.
+                  </p>
+                )}
               </div>
             </div>
 
@@ -347,30 +436,40 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
               {tpsl ? (
                 <div data-flip="tp-fields" className="flex flex-col gap-2.5">
                   <div className="grid grid-cols-2 gap-2.5">
-                    <Field label="TP price" value={tpPrice} onChange={setTpPrice} />
+                    <Field label="TP price" value={takeProfitPrice} onChange={onTpPrice} />
                     <Field
                       label="Gain"
                       value={tpGain}
-                      onChange={setTpGain}
+                      onChange={onTpGain}
                       unit={tpUnit}
                       units={TPSL_UNITS}
-                      onUnit={setTpUnit}
+                      onUnit={(unit) => {
+                        setTpUnit(unit);
+                        setTpGain(gainAt(takeProfitPrice, unit));
+                      }}
                     />
                   </div>
                   <div aria-hidden className="relative h-0">
                     <span className="absolute inset-x-0 top-[-0.5px] h-px bg-white/10" />
                   </div>
                   <div className="grid grid-cols-2 gap-2.5">
-                    <Field label="SL price" value={slPrice} onChange={setSlPrice} />
+                    <Field label="SL price" value={stopLossPrice} onChange={onSlPrice} />
                     <Field
                       label="Loss"
                       value={slLoss}
-                      onChange={setSlLoss}
+                      onChange={onSlLoss}
                       unit={slUnit}
                       units={TPSL_UNITS}
-                      onUnit={setSlUnit}
+                      onUnit={(unit) => {
+                        setSlUnit(unit);
+                        const loss = gainAt(stopLossPrice, unit);
+                        setSlLoss(loss ? String(Math.abs(Number(loss))) : "");
+                      }}
                     />
                   </div>
+                  <p className={`${T11} ${tpSlCheck.error ? "text-[#f63d6d]" : "text-white/50"}`}>
+                    {tpSlCheck.error ?? "Private: kept off-chain and hidden from the book. Keep this tab open."}
+                  </p>
                 </div>
               ) : null}
             </div>
@@ -382,6 +481,8 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
                 needsNetworkSwitch={needsNetworkSwitch}
                 busy={busy}
                 soon={soon}
+                quoteOnly={!market.tradable}
+                isLimit={isLimit}
                 onOpen={placeOrder}
                 onSwitchNetwork={ensureNetwork}
               />
@@ -1069,6 +1170,8 @@ function PlaceOrderButton({
   needsNetworkSwitch,
   busy,
   soon,
+  quoteOnly,
+  isLimit,
   onOpen,
   onSwitchNetwork,
 }: {
@@ -1077,17 +1180,25 @@ function PlaceOrderButton({
   needsNetworkSwitch: boolean;
   busy: boolean;
   soon: boolean;
+  quoteOnly: boolean;
+  isLimit: boolean;
   onOpen: () => Promise<boolean>;
   onSwitchNetwork: () => Promise<boolean>;
 }) {
   const status = usePrivyStatus();
+  const baseLabel = isLimit ? "Place limit order" : "Place order";
+  if (quoteOnly) {
+    return <OrderButton canTrade={false} busy={busy} isLimit={isLimit} onClick={onOpen} label="Price only" />;
+  }
   // Demo account (?demo=1): no Privy session, the desk fakes the order.
   if (demoActive()) {
-    return <OrderButton canTrade={isConnected} busy={busy} soon={soon} onClick={onOpen} label="Place order" />;
+    return (
+      <OrderButton canTrade={isConnected} busy={busy} soon={soon} isLimit={isLimit} onClick={onOpen} label={baseLabel} />
+    );
   }
   if (status !== "ready") {
     return (
-      <OrderButton canTrade={false} busy={busy} soon={soon} onClick={onOpen} label="Place order" />
+      <OrderButton canTrade={false} busy={busy} soon={soon} isLimit={isLimit} onClick={onOpen} label={baseLabel} />
     );
   }
   return (
@@ -1097,6 +1208,7 @@ function PlaceOrderButton({
       needsNetworkSwitch={needsNetworkSwitch}
       busy={busy}
       soon={soon}
+      isLimit={isLimit}
       onOpen={onOpen}
       onSwitchNetwork={onSwitchNetwork}
     />
@@ -1109,6 +1221,7 @@ function AuthedPlaceOrder({
   needsNetworkSwitch,
   busy,
   soon,
+  isLimit,
   onOpen,
   onSwitchNetwork,
 }: {
@@ -1117,6 +1230,7 @@ function AuthedPlaceOrder({
   needsNetworkSwitch: boolean;
   busy: boolean;
   soon: boolean;
+  isLimit: boolean;
   onOpen: () => Promise<boolean>;
   onSwitchNetwork: () => Promise<boolean>;
 }) {
@@ -1124,7 +1238,9 @@ function AuthedPlaceOrder({
   const canTrade = authenticated && isConnected;
   const label = needsNetworkSwitch
     ? "Switch to Robinhood testnet"
-    : "Place order";
+    : isLimit
+      ? "Place limit order"
+      : "Place order";
 
   const onClick = async () => {
     if (needsNetworkSwitch) {
@@ -1139,6 +1255,7 @@ function AuthedPlaceOrder({
       canTrade={canTrade}
       busy={busy}
       soon={soon}
+      isLimit={isLimit}
       onClick={onClick}
       label={label}
       softDisable={canTrade && !canSign && !needsNetworkSwitch}
@@ -1165,6 +1282,7 @@ function OrderButton({
   canTrade,
   busy,
   soon = false,
+  isLimit = false,
   onClick,
   label,
   softDisable = false,
@@ -1172,12 +1290,13 @@ function OrderButton({
   canTrade: boolean;
   busy: boolean;
   soon?: boolean;
+  isLimit?: boolean;
   onClick: () => Promise<boolean>;
   label: string;
   softDisable?: boolean;
 }) {
   const off = !canTrade || busy || soon;
-  const text = busy ? "Shielding & proving…" : soon ? "Coming soon" : label;
+  const text = busy ? (isLimit ? "Shielding limit…" : "Shielding & proving…") : soon ? "Coming soon" : label;
   if (ORDER_BUTTON_MOTION) {
     return (
       <LensOrderButton

@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
+import { useCmcQuotes } from "../../hooks/useCmcQuote";
 import type { LocalPosition } from "../../lib/privacy/notes";
 import type { MarketStats } from "../../lib/market-stats";
 import {
@@ -9,6 +10,7 @@ import {
 } from "../../lib/format";
 import { rangeSpec, type ListedMarket, type RangeId } from "../../lib/markets-board";
 import { BlurMorph } from "../BlurMorph";
+import { MarketIcon } from "../trade/MarketIcon";
 import { Sparkline } from "./Sparkline";
 
 export type SortKey =
@@ -48,6 +50,13 @@ type Props = {
 };
 
 const NO_POSITIONS: LocalPosition[] = [];
+function finite(value: number | undefined): number {
+  return value != null && Number.isFinite(value) ? value : -Infinity;
+}
+
+function finiteOrNull(value: number | undefined): number | null {
+  return value != null && Number.isFinite(value) ? value : null;
+}
 
 function moneyChange(value: number): string {
   const abs = Math.abs(value);
@@ -116,6 +125,7 @@ export function MarketsTable({
     key: "oi",
     dir: "desc",
   });
+  const cmc = useCmcQuotes(listed.map((market) => market.cmcId));
   const changeLabel = rangeSpec(range).changeLabel;
   // Range-dependent cells blur-morph when the range changes, and again when
   // that range's history arrives; live ticks within a range just update. The
@@ -141,7 +151,13 @@ export function MarketsTable({
         const quote = quotes[market.key];
         const stats = quote?.stats;
         const closes = quote?.closes ?? [];
-        const move = rangeMove(closes, stats, range);
+        const cmcMove = range === "1d" ? cmc[market.cmcId] : undefined;
+        const move =
+          range === "1d"
+            ? cmcMove?.changePct != null
+              ? { change: cmcMove.change, changePct: cmcMove.changePct }
+              : { change: null, changePct: null }
+            : rangeMove(closes, stats, range);
         const premium =
           stats && stats.indexPrice > 0
             ? ((stats.markPrice - stats.indexPrice) / stats.indexPrice) * 100
@@ -170,9 +186,9 @@ export function MarketsTable({
         case "change":
           return row.changePct ?? -Infinity;
         case "funding":
-          return row.stats?.fundingRate ?? -Infinity;
+          return finite(row.stats?.fundingRate);
         case "oi":
-          return row.stats?.openInterest ?? -Infinity;
+          return finite(row.stats?.openInterest);
         case "volume":
           return row.stats?.dailyVolume ?? -Infinity;
         case "pnl":
@@ -189,7 +205,7 @@ export function MarketsTable({
           : left - right;
       return sort.dir === "asc" ? order : -order;
     });
-  }, [listed, quotes, query, range, sort, watchOnly, watched, positions]);
+  }, [listed, quotes, query, range, sort, watchOnly, watched, positions, cmc]);
 
   const toggle = (key: SortKey) => {
     setSort((current) =>
@@ -238,11 +254,13 @@ export function MarketsTable({
               <RowLink to={`/trade?market=${row.key}`} onPick={onPick ? () => onPick(row.key) : undefined}>
                 <span className="markets-mobile-name">
                   <span className="markets-mobile-pair">
-                    <img src={row.icon} alt="" width={19} height={19} />
+                    <MarketIcon symbol={row.symbol} icon={row.icon} size={19} />
                     <span>{row.label}</span>
-                    <span className="markets-mobile-lev">
-                      <span>{row.maxLeverage}x</span>
-                    </span>
+                    {row.maxLeverage > 0 ? (
+                      <span className="markets-mobile-lev">
+                        <span>{row.maxLeverage}x</span>
+                      </span>
+                    ) : null}
                   </span>
                   <span className="markets-mobile-vol">Vol {vol}</span>
                 </span>
@@ -295,7 +313,10 @@ export function MarketsTable({
           ) : (
             rows.map((row) => {
               const up = (row.changePct ?? 0) >= 0;
-              const funding = row.stats?.fundingRate;
+              const funding =
+                row.stats && Number.isFinite(row.stats.fundingRate) && row.stats.nextFundingTs > 0
+                  ? row.stats.fundingRate
+                  : undefined;
               const fundingUp = (funding ?? 0) >= 0;
               const countdown =
                 row.stats && now > 0
@@ -320,11 +341,13 @@ export function MarketsTable({
                         height={16}
                       />
                     </button>
-                    <img src={row.icon} alt="" width={19} height={19} className="markets-name-icon" />
+                    <MarketIcon symbol={row.symbol} icon={row.icon} size={19} className="markets-name-icon" />
                     <span className="markets-name-pair">{row.label}</span>
-                    <span className="markets-lev">
-                      <span>{row.maxLeverage}x</span>
-                    </span>
+                    {row.maxLeverage > 0 ? (
+                      <span className="markets-lev">
+                        <span>{row.maxLeverage}x</span>
+                      </span>
+                    ) : null}
                   </div>
                   <span>{formatUsd(row.stats?.markPrice, decimals)}</span>
                   <span>
@@ -353,7 +376,7 @@ export function MarketsTable({
                       ? "—"
                       : `${funding.toFixed(4)}%${countdown ? ` ${countdown}` : ""}`}
                   </span>
-                  <span>{bookUsd(row.stats?.openInterest)}</span>
+                  <span>{bookUsd(finiteOrNull(row.stats?.openInterest))}</span>
                   <span>{bookUsd(row.stats?.dailyVolume)}</span>
                   <span>{row.pnlPct == null ? "—" : `${row.pnlPct.toFixed(1)}%`}</span>
                   <span className="markets-trade-cell">

@@ -29,17 +29,45 @@ export type LocalPosition = {
   openedAt: string;
   /** Funding index locked at open (usually 0 on this deploy). */
   fundingIndexEntry?: string;
+  /** Optional private off-chain Take Profit trigger price (1e8 scaled). */
+  takeProfitPrice?: string;
+  /** Optional private off-chain Stop Loss trigger price (1e8 scaled). */
+  stopLossPrice?: string;
   createdAt: number;
+};
+
+export type LimitOrderStatus = "open" | "filling" | "filled" | "cancelled";
+
+export type LocalLimitOrder = {
+  id: string;
+  noteCommitment: `0x${string}`;
+  marketId: number;
+  isLong: boolean;
+  leverage: number;
+  margin: string;
+  size: string;
+  /** 1e8 oracle-scaled limit price. */
+  limitPrice: string;
+  /** Optional TP/SL carried onto the opened position upon fill (1e8 scaled). */
+  takeProfitPrice?: string;
+  stopLossPrice?: string;
+  status: LimitOrderStatus;
+  createdAt: number;
+  filledAt?: number;
+  fillPrice?: string;
+  txHash?: `0x${string}`;
+  positionCommitment?: `0x${string}`;
 };
 
 type Store = {
   leaves: `0x${string}`[];
   notes: LocalNote[];
   positions: LocalPosition[];
+  limitOrders: LocalLimitOrder[];
 };
 
 function empty(): Store {
-  return { leaves: [], notes: [], positions: [] };
+  return { leaves: [], notes: [], positions: [], limitOrders: [] };
 }
 
 export function loadStore(): Store {
@@ -171,13 +199,54 @@ export function addPosition(pos: LocalPosition) {
   return store;
 }
 
-/** Replace notes and positions from a decrypted backup. Leaf list stays local. */
-export function replaceNotesAndPositions(notes: LocalNote[], positions: LocalPosition[]) {
+/** Replace notes, positions, and optionally limit orders from a decrypted backup. Leaf list stays local. */
+export function replaceNotesAndPositions(
+  notes: LocalNote[],
+  positions: LocalPosition[],
+  limitOrders?: LocalLimitOrder[],
+) {
   const store = loadStore();
   store.notes = notes;
   store.positions = positions;
+  if (limitOrders) store.limitOrders = limitOrders;
   save(store);
   return store;
+}
+
+export function addLimitOrder(order: LocalLimitOrder) {
+  const store = loadStore();
+  store.limitOrders.unshift(order);
+  save(store);
+  return store;
+}
+
+export function updateLimitOrder(id: string, patch: Partial<LocalLimitOrder>) {
+  const store = loadStore();
+  const o = store.limitOrders.find((x) => x.id === id);
+  if (o) Object.assign(o, patch);
+  save(store);
+  return store;
+}
+
+export function cancelLimitOrder(id: string) {
+  return updateLimitOrder(id, { status: "cancelled" });
+}
+
+export function reservedNoteCommitments(store?: Store): Set<string> {
+  const s = store ?? loadStore();
+  return new Set(
+    s.limitOrders
+      .filter((o) => o.status === "open" || o.status === "filling")
+      .map((o) => o.noteCommitment.toLowerCase()),
+  );
+}
+
+export function availableLiveNotes(): LocalNote[] {
+  const store = loadStore();
+  const reserved = reservedNoteCommitments(store);
+  return store.notes.filter(
+    (n) => !n.spent && !n.pending && !reserved.has(n.commitment.toLowerCase()),
+  );
 }
 
 export function removePosition(commitment: `0x${string}`) {
@@ -185,6 +254,24 @@ export function removePosition(commitment: `0x${string}`) {
   store.positions = store.positions.filter(
     (p) => p.commitment.toLowerCase() !== commitment.toLowerCase(),
   );
+  save(store);
+  return store;
+}
+
+export function updatePositionTpSl(
+  commitment: `0x${string}`,
+  tpSl: { takeProfitPrice?: string; stopLossPrice?: string },
+) {
+  const store = loadStore();
+  const pos = store.positions.find(
+    (p) => p.commitment.toLowerCase() === commitment.toLowerCase(),
+  );
+  if (pos) {
+    if (tpSl.takeProfitPrice) pos.takeProfitPrice = tpSl.takeProfitPrice;
+    else delete pos.takeProfitPrice;
+    if (tpSl.stopLossPrice) pos.stopLossPrice = tpSl.stopLossPrice;
+    else delete pos.stopLossPrice;
+  }
   save(store);
   return store;
 }
@@ -240,6 +327,7 @@ export function exportStoreJson(): string {
       key: KEY,
       notes: store.notes,
       positions: store.positions,
+      limitOrders: store.limitOrders,
       leaves: store.leaves,
     },
     null,

@@ -4,6 +4,7 @@ import { defineConfig, loadEnv, type Plugin } from "vite";
 import { nodePolyfills } from "vite-plugin-node-polyfills";
 import { handleBackupRequest, isBackupPath } from "./server/backup-middleware.ts";
 import { handleFaucetRequest, isFaucetPath } from "./server/faucet-middleware.ts";
+import { handleSyncMarkRequest, isSyncMarkPath } from "./server/sync-mark-middleware.ts";
 import { handleTimedTxRequest, isTimedTxPath } from "./server/timed-tx-middleware.ts";
 import { handleWalletPegRequest, isWalletPegPath } from "./server/wallet-peg-middleware.ts";
 
@@ -17,7 +18,9 @@ function apiMiddleware() {
           ? handleWalletPegRequest(req, res)
           : isTimedTxPath(req.url)
             ? handleTimedTxRequest(req, res)
-            : null;
+            : isSyncMarkPath(req.url)
+              ? handleSyncMarkRequest(req, res)
+              : null;
     if (!run) {
       next();
       return;
@@ -37,7 +40,7 @@ function faucetPlugin(): Plugin {
   return {
     name: "winx-faucet",
     configureServer(server) {
-      // Before Vite's file middleware, which would serve api/faucet.ts as source.
+      // Before Vite's file middleware, which would serve api/faucet.js as source.
       server.middlewares.use(apiMiddleware());
       // Post-hook so this also runs before React Router's SPA catch-all.
       return () => {
@@ -102,6 +105,31 @@ export default defineConfig(({ mode }) => {
           changeOrigin: true,
           secure: true,
           rewrite: (path) => path.replace(/^\/rh-mainnet/, ""),
+        },
+        "/rhj": {
+          target: "https://api.robinhood.com",
+          changeOrigin: true,
+          secure: true,
+        },
+        "^/cmc-pro": {
+          target: "https://pro-api.coinmarketcap.com",
+          changeOrigin: true,
+          secure: true,
+          rewrite: (path) => path.replace(/^\/cmc-pro/, ""),
+          headers: {
+            Accept: "application/json",
+            "User-Agent": "Mozilla/5.0",
+          },
+        },
+        "^/cmc/": {
+          target: "https://api.coinmarketcap.com",
+          changeOrigin: true,
+          secure: true,
+          rewrite: (path) => path.replace(/^\/cmc/, ""),
+          headers: {
+            Accept: "application/json",
+            "User-Agent": "Mozilla/5.0",
+          },
         },
       },
     },

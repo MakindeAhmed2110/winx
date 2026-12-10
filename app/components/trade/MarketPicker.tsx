@@ -2,8 +2,11 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { markets } from "../../lib/config";
 import { formatUsd } from "../../lib/format";
 import type { MarketKey } from "../../hooks/useTradeDesk";
+import { useCmcQuote } from "../../hooks/useCmcQuote";
+import { useRhQuote } from "../../hooks/useRhQuote";
 import { useLiveMark } from "../../hooks/use-live-mark";
 import { useMarketStats } from "../../hooks/use-market-stats";
+import { MarketIcon } from "./MarketIcon";
 
 type Props = {
   marketKey: MarketKey;
@@ -28,9 +31,15 @@ const TABS = [
 type TabId = (typeof TABS)[number]["id"];
 type SortKey = "market" | "price" | "change" | "volume";
 
-const CATEGORY: Record<string, Exclude<TabId, "watch" | "all" | "new">> = {
-  btc: "crypto",
-  eth: "crypto",
+const SEARCH_ALIASES: Partial<Record<MarketKey, string>> = {
+  ant: "anthropic",
+  spcx: "spacex",
+  nvda: "nvidia",
+  tsla: "tesla",
+  googl: "google alphabet",
+  aapl: "apple",
+  coin: "coinbase",
+  meta: "facebook",
 };
 
 const MARKET_KEYS = Object.keys(markets) as MarketKey[];
@@ -46,11 +55,28 @@ function readWatch(): Set<string> {
   }
 }
 
+function formatChange(change: number, changePct: number) {
+  const abs = Math.abs(change);
+  const digits = abs >= 100 ? 2 : abs >= 1 ? 2 : abs >= 0.01 ? 4 : 6;
+  const money = abs.toLocaleString("en-US", {
+    minimumFractionDigits: digits > 2 ? 2 : 0,
+    maximumFractionDigits: digits,
+  });
+  // Figma: no "+" on gains, a plain "-" on losses.
+  return `${changePct >= 0 ? "" : "-"}$${money}/${Math.abs(changePct).toFixed(2)}%`;
+}
+
 function volumeLabel(value: number | null | undefined) {
   if (value == null || !Number.isFinite(value) || value <= 0) return "—";
   const abs = Math.abs(value);
   const scaled =
-    abs >= 1e9 ? `${(abs / 1e9).toFixed(1)}B` : abs >= 1e6 ? `${(abs / 1e6).toFixed(0)}M` : abs.toFixed(0);
+    abs >= 1e9
+      ? `${(abs / 1e9).toFixed(1)}B`
+      : abs >= 1e6
+        ? `${(abs / 1e6).toFixed(abs >= 10e6 ? 0 : 1)}M`
+        : abs >= 1e3
+          ? `${(abs / 1e3).toFixed(0)}K`
+          : abs.toFixed(0);
   return `$${scaled}`;
 }
 
@@ -72,13 +98,16 @@ export function MarketPicker({ marketKey, onSelect, leverage }: Props) {
     return MARKET_KEYS.filter((k) => {
       const m = markets[k];
       if (tab === "watch" && !watched.has(k)) return false;
-      if (tab === "new") return false;
-      if (tab !== "all" && tab !== "watch" && CATEGORY[k] !== tab) return false;
+      if (tab === "new" && k !== "ant") return false;
+      if (tab === "commodities" || tab === "indices") return false;
+      if ((tab === "equities" || tab === "xstocks") && markets[k].category !== "equities") return false;
+      if (tab === "crypto" && markets[k].category !== "crypto") return false;
       if (!q) return true;
       return (
         m.pair.toLowerCase().includes(q) ||
         m.label.toLowerCase().includes(q) ||
-        k.includes(q)
+        k.includes(q) ||
+        (SEARCH_ALIASES[k]?.includes(q) ?? false)
       );
     });
   }, [query, tab, watched]);
@@ -143,7 +172,7 @@ export function MarketPicker({ marketKey, onSelect, leverage }: Props) {
       >
         {/* Figma "Token dropdown": 24px logo, pair in Orbitron 16px, 20px
             caret, 10px apart. */}
-        <img src={market.icon} alt="" className="trade-pair-icon" width={24} height={24} />
+        <MarketIcon symbol={market.pair.split("-")[0] ?? ""} icon={market.icon} size={24} className="trade-pair-icon" />
         <span className="trade-pair-text">
           <span className="trade-pair-title">{market.pair.replace("-", "/")}</span>
           {/* Phones: Figma puts the chosen leverage under the pair. */}
@@ -348,11 +377,14 @@ function MarketRow({
   const m = markets[marketKey];
   const { data: stats } = useMarketStats(m.extendedMarket, 5000);
   const live = useLiveMark(m.extendedMarket);
-  const price = live ?? stats?.markPrice ?? stats?.lastPrice;
-  const change = stats?.dailyChange;
-  const changePct = stats?.dailyChangePct;
-  const up = change == null ? undefined : change >= 0;
-  const order = sortRank(sortKey, m.label, price, changePct, stats?.dailyVolume) * sortDir;
+  const cmc = useCmcQuote(m.cmcId || undefined);
+  const rh = useRhQuote(m.extendedMarket ? "" : m.rh);
+  const price = live ?? stats?.markPrice ?? rh.price ?? cmc.price ?? undefined;
+  const change = cmc.change ?? undefined;
+  const changePct = cmc.changePct ?? undefined;
+  const up = changePct == null ? undefined : changePct >= 0;
+  const volume = stats?.dailyVolume ?? rh.volume ?? cmc.volume ?? undefined;
+  const order = sortRank(sortKey, m.label, price, changePct, volume) * sortDir;
 
   return (
     <div
@@ -385,11 +417,13 @@ function MarketRow({
           />
         </button>
         <button type="button" className="market-picker-select">
-          <img src={m.icon} alt="" width={19} height={19} />
+          <MarketIcon symbol={m.pair.split("-")[0] ?? ""} icon={m.icon} size={19} />
           <span className="market-picker-pair">{m.label}</span>
-          <span className="market-picker-lev">
-            <span>{m.maxLeverage}x</span>
-          </span>
+          {m.maxLeverage > 0 ? (
+            <span className="market-picker-lev">
+              <span>{m.maxLeverage}x</span>
+            </span>
+          ) : null}
         </button>
       </div>
       <button type="button" className="market-picker-cell tabular-nums">
@@ -400,14 +434,10 @@ function MarketRow({
         type="button"
         className={`market-picker-cell tabular-nums ${up === true ? "is-up" : up === false ? "is-down" : ""}`}
       >
-        {change == null || changePct == null
-          ? "—"
-          : `${up ? "" : "-"}$${Math.abs(change).toLocaleString("en-US", {
-              maximumFractionDigits: Math.abs(change) >= 100 ? 0 : 2,
-            })}/${Math.abs(changePct).toFixed(2)}%`}
+        {change == null || changePct == null ? "—" : formatChange(change, changePct)}
       </button>
       <button type="button" className="market-picker-cell tabular-nums">
-        {volumeLabel(stats?.dailyVolume)}
+        {volumeLabel(volume)}
       </button>
     </div>
   );

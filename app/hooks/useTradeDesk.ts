@@ -22,12 +22,25 @@ import {
   type PublicClient,
 } from "viem";
 import { erc20Abi, engineAbi, oracleAbi, vaultAbi } from "../lib/abis";
-import { addresses, explorerTx, markets, robinhoodTestnet } from "../lib/config";
+import {
+  addresses,
+  explorerTx,
+  feedForMarketId,
+  marketById,
+  markets,
+  robinhoodTestnet,
+  type MarketKey,
+} from "../lib/config";
+import { useCmcQuote } from "./useCmcQuote";
+import { useSettlementMarks } from "./useSettlementMarks";
 import { formatUsdw } from "../lib/format";
 import { handoffPosition } from "../lib/keeper";
 import {
+  addLimitOrder,
   addNote,
   addPosition,
+  availableLiveNotes,
+  cancelLimitOrder,
   confirmNote,
   downloadNotesFile,
   downloadSingleNote,
@@ -36,7 +49,11 @@ import {
   loadStore,
   markNoteSpent,
   removePosition,
+  reservedNoteCommitments,
   restorePayoutBackups,
+  updateLimitOrder,
+  updatePositionTpSl,
+  type LocalLimitOrder,
   type LocalNote,
   type LocalPosition,
 } from "../lib/privacy/notes";
@@ -52,8 +69,8 @@ import {
   proveUnshield,
 } from "../lib/privacy/prove";
 import { appendLeafAfterInsert, resyncVaultLeaves } from "../lib/privacy/vaultSync";
-import { requestKeeperMarkSync, settlementUpdatedAt, syncAggregatorMarks } from "../lib/syncMarks";
-import { sendTimedClose } from "../lib/timed-tx";
+import { requestKeeperMarkSync, requestServerMarkSync, settlementUpdatedAt, syncAggregatorMarks } from "../lib/syncMarks";
+import { sendRelayedOpen, sendTimedClose } from "../lib/timed-tx";
 import { useDemoDesk } from "./useDemoDesk";
 import type { TradeSuccess } from "../components/trade/TradeSuccessModal";
 
@@ -66,6 +83,16 @@ const CLOSE_LEAD_S = 8n;
 /** Seconds that must remain after the proof so the server can still hit that second. */
 const CLOSE_SLACK_S = 4n;
 const CLOSE_GAS = 1_600_000n;
+const APPROVE_GAS = 400_000n;
+const PROOF_GAS = 1_600_000n;
+
+function txError(e: unknown): string {
+  const msg = e instanceof Error ? e.message : String(e);
+  if (/insufficient funds|exceeds the balance|total cost \(gas/i.test(msg)) {
+    return "This wallet needs ETH for gas. Tap Faucet, then swipe again.";
+  }
+  return msg;
+}
 
 type HeadSample = { ts: bigint; recv: number; rtt: number };
 
@@ -138,14 +165,22 @@ function startCloseClock() {
   };
 }
 
-/** Live note already shielding this margin, so a failed open can be retried without shielding again. */
+/** Live note already shielding this margin, skipping notes reserved by open limit orders. */
 async function findLiveMarginNote(
   publicClient: PublicClient,
   amount: bigint,
 ): Promise<LocalNote | null> {
   const want = amount.toString();
-  const candidates = loadStore().notes.filter(
-    (n) => !n.spent && n.amount === want && n.blinding && n.blinding !== "0" && n.commitment,
+  const store = loadStore();
+  const reserved = reservedNoteCommitments(store);
+  const candidates = store.notes.filter(
+    (n) =>
+      !n.spent &&
+      !reserved.has(n.commitment.toLowerCase()) &&
+      n.amount === want &&
+      n.blinding &&
+      n.blinding !== "0" &&
+      n.commitment,
   );
   for (const note of candidates) {
     try {
@@ -166,7 +201,7 @@ async function findLiveMarginNote(
 }
 
 export type TradeStatus = { kind: "idle" | "work" | "ok" | "err"; text: string };
-export type MarketKey = "btc" | "eth";
+export type { MarketKey };
 
 function feedId(feed: `0x${string}`): `0x${string}` {
   return pad(feed, { size: 32 });
@@ -199,6 +234,65 @@ function marketRisk(row: unknown) {
   };
 }
 
+export function validateTpSl(args: {
+  isLong: boolean;
+  refPriceUsd: number | null | undefined;
+  tpRaw: string;
+  slRaw: string;
+}): {
+  takeProfitPrice?: string;
+  stopLossPrice?: string;
+  error?: string;
+} {
+  const tpClean = args.tpRaw.replace(/,/g, "").trim();
+  const slClean = args.slRaw.replace(/,/g, "").trim();
+  const ref = args.refPriceUsd;
+  let takeProfitPrice: string | undefined;
+  let stopLossPrice: string | undefined;
+
+  if (tpClean) {
+    const tpNum = Number(tpClean);
+    if (!Number.isFinite(tpNum) || tpNum <= 0) {
+      return { error: "Enter a valid take profit price." };
+    }
+    if (ref != null && ref > 0) {
+      if (args.isLong && tpNum <= ref) {
+        return { error: "Take profit for a Long must be above entry price." };
+      }
+      if (!args.isLong && tpNum >= ref) {
+        return { error: "Take profit for a Short must be below entry price." };
+      }
+    }
+    try {
+      takeProfitPrice = parseUnits(tpClean, 8).toString();
+    } catch {
+      return { error: "Enter a valid take profit price." };
+    }
+  }
+
+  if (slClean) {
+    const slNum = Number(slClean);
+    if (!Number.isFinite(slNum) || slNum <= 0) {
+      return { error: "Enter a valid stop loss price." };
+    }
+    if (ref != null && ref > 0) {
+      if (args.isLong && slNum >= ref) {
+        return { error: "Stop loss for a Long must be below entry price." };
+      }
+      if (!args.isLong && slNum <= ref) {
+        return { error: "Stop loss for a Short must be above entry price." };
+      }
+    }
+    try {
+      stopLossPrice = parseUnits(slClean, 8).toString();
+    } catch {
+      return { error: "Enter a valid stop loss price." };
+    }
+  }
+
+  return { takeProfitPrice, stopLossPrice };
+}
+
 export function useTradeDesk() {
   const { address: wagmiAddress, isConnected, chainId } = useAccount();
   const publicClient = usePublicClient({ chainId: robinhoodTestnet.id });
@@ -209,44 +303,61 @@ export function useTradeDesk() {
   const [privyAddress, setPrivyAddress] = useState<`0x${string}` | undefined>();
   const address = privyAddress ?? (isDirectWallet(wagmiAddress) ? wagmiAddress : undefined);
 
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const marketParam = searchParams.get("market");
   const [marketKey, setMarketKey] = useState<MarketKey>(
-    marketParam === "eth" ? "eth" : "btc",
+    marketParam != null && marketParam in markets ? (marketParam as MarketKey) : "btc",
   );
   const [isLong, setIsLong] = useState(true);
   const [leverage, setLeverage] = useState(40);
 
   useEffect(() => {
-    if (marketParam !== "btc" && marketParam !== "eth") return;
-    setMarketKey(marketParam);
-    setLeverage(markets[marketParam].maxLeverage);
+    if (marketParam == null || !(marketParam in markets)) return;
+    const key = marketParam as MarketKey;
+    setMarketKey(key);
+    const max = markets[key].maxLeverage;
+    if (max > 0) setLeverage(max);
   }, [marketParam]);
   const [orderType, setOrderType] = useState<"market" | "limit" | "trigger">("market");
   const [sizeUsd, setSizeUsd] = useState("400");
+  const [limitPrice, setLimitPrice] = useState("");
+  const [takeProfitPrice, setTakeProfitPrice] = useState("");
+  const [stopLossPrice, setStopLossPrice] = useState("");
   const [status, setStatus] = useState<TradeStatus>({ kind: "idle", text: "Ready." });
   const [success, setSuccess] = useState<TradeSuccess | null>(null);
   const [notes, setNotes] = useState<LocalNote[]>([]);
   const [positions, setPositions] = useState<LocalPosition[]>([]);
+  const [limitOrders, setLimitOrders] = useState<LocalLimitOrder[]>([]);
   const [ethDisplay, setEthDisplay] = useState("—");
   const [bottomTab, setBottomTab] = useState<
     "positions" | "balances" | "notes" | "orders" | "history" | "orderHistory"
   >("positions");
+  const liveMarkByMarket = useSettlementMarks();
+  const fillingOrdersRef = useRef<Set<string>>(new Set());
+  const retryAfterRef = useRef<Map<string, number>>(new Map());
+  const closingTpslRef = useRef<Set<string>>(new Set());
+  const tpslRetryRef = useRef<Map<string, number>>(new Map());
 
   const onPrivyAddress = useCallback((a: `0x${string}` | undefined) => {
     setPrivyAddress(a);
   }, []);
 
   const market = markets[marketKey];
-  const feed = marketKey === "btc" ? addresses.btcFeed : addresses.ethFeed;
+  const feed = market.feed;
 
   const refreshLocal = useCallback(() => {
     const s = loadStore();
     setNotes([...s.notes]);
     setPositions([...s.positions]);
+    setLimitOrders([...s.limitOrders]);
   }, []);
 
   useEffect(() => {
+    // Recover any limit order left in "filling" if a previous tab closed mid-proof.
+    const s = loadStore();
+    for (const o of s.limitOrders) {
+      if (o.status === "filling") updateLimitOrder(o.id, { status: "open" });
+    }
     const restored = restorePayoutBackups();
     refreshLocal();
     if (restored > 0) {
@@ -351,6 +462,17 @@ export function useTradeDesk() {
       }
 
       if (cancelled) return;
+      // If a resting limit order's note was already spent externally, cancel the stale order.
+      const storeAfter = loadStore();
+      for (const order of storeAfter.limitOrders) {
+        if (order.status !== "open") continue;
+        const n = storeAfter.notes.find(
+          (x) => x.commitment.toLowerCase() === order.noteCommitment.toLowerCase(),
+        );
+        if (!n || n.spent) {
+          cancelLimitOrder(order.id);
+        }
+      }
       if (removed > 0) refreshLocal();
       else refreshLocal();
     };
@@ -379,11 +501,13 @@ export function useTradeDesk() {
     abi: oracleAbi,
     functionName: "getPrice",
     args: [feedId(feed)],
-    query: { refetchInterval: 12_000 },
+    query: { refetchInterval: 12_000, enabled: markets[marketKey].tradable },
   });
 
+  const cmc = useCmcQuote(markets[marketKey].cmcId);
   const markPrice = oraclePrice(mark) ?? undefined;
-  const markUsd = markPrice != null ? Number(markPrice) / 1e8 : null;
+  const chainUsd = markPrice != null ? Number(markPrice) / 1e8 : null;
+  const markUsd = markets[marketKey].tradable ? chainUsd : cmc.price;
 
   useEffect(() => {
     if (!address || !publicClient) {
@@ -409,6 +533,11 @@ export function useTradeDesk() {
   }, [address, publicClient, status.kind]);
 
   const live = useMemo(() => liveNotes(), [notes]);
+  const reservedNotes = useMemo(() => reservedNoteCommitments(), [limitOrders]);
+  const openLimitOrders = useMemo(
+    () => limitOrders.filter((o) => o.status === "open" || o.status === "filling"),
+    [limitOrders],
+  );
 
   const shieldedBal = useMemo(
     () => live.reduce((sum, n) => sum + BigInt(n.amount), 0n),
@@ -510,13 +639,27 @@ export function useTradeDesk() {
 
   const onWithdraw = useCallback(async (only?: LocalNote) => {
     if (!(await ensureSigner())) return;
+    const reserved = reservedNoteCommitments();
+    if (only && reserved.has(only.commitment.toLowerCase())) {
+      setStatus({
+        kind: "err",
+        text: "This note backs an open limit order. Cancel the order first to unshield it.",
+      });
+      return;
+    }
     const toWithdraw = only
-      ? liveNotes().filter(
+      ? availableLiveNotes().filter(
           (n) => n.commitment.toLowerCase() === only.commitment.toLowerCase(),
         )
-      : liveNotes();
+      : availableLiveNotes();
     if (toWithdraw.length === 0) {
-      setStatus({ kind: "err", text: "No live shielded notes to unshield." });
+      setStatus({
+        kind: "err",
+        text:
+          reserved.size > 0
+            ? "All live notes are reserved by open limit orders. Cancel an order to unshield."
+            : "No live shielded notes to unshield.",
+      });
       return;
     }
 
@@ -605,6 +748,7 @@ export function useTradeDesk() {
           address: addresses.vault,
           abi: vaultAbi,
           functionName: "unshield",
+          gas: PROOF_GAS,
           args: [
             proved.proof,
             {
@@ -649,7 +793,7 @@ export function useTradeDesk() {
       setBottomTab("balances");
     } catch (e) {
       refreshLocal();
-      setStatus({ kind: "err", text: e instanceof Error ? e.message : String(e) });
+      setStatus({ kind: "err", text: txError(e) });
     }
   }, [ensureSigner, writeContractAsync, refreshLocal, refetchUsdw, address, publicClient, pushBackup]);
 
@@ -667,31 +811,39 @@ export function useTradeDesk() {
   const refreshSettlementMark = useCallback(
     async (marketId?: number) => {
       if (!publicClient) throw new Error("RPC not ready — cannot refresh mark");
-      const feedAddr = marketId === 2 ? addresses.ethFeed : addresses.btcFeed;
-      const updatedAt = await settlementUpdatedAt(
-        (args) => publicClient.readContract(args),
-        feedAddr,
-      );
-      if (updatedAt != null) {
+      const feedAddr = feedForMarketId(marketId ?? 1);
+      const fresh = async () => {
+        const updatedAt = await settlementUpdatedAt(
+          (args) => publicClient.readContract(args),
+          feedAddr,
+        );
+        if (updatedAt == null) return false;
         const block = await publicClient.getBlock();
-        if (block.timestamp - updatedAt < 30n) return;
-      }
+        return block.timestamp - updatedAt < 90n;
+      };
+      if (marketId == null) throw new Error("Missing market");
+      if (await fresh()) return;
       setStatus({ kind: "work", text: "Refreshing live settlement mark…" });
       const synced = await requestKeeperMarkSync();
-      if (synced) return;
-      await syncAggregatorMarks({
-        marketId,
-        writeContractAsync: (args) => writeContractAsync(args),
-        waitForTx: (args) => publicClient.waitForTransactionReceipt(args),
-        readContract: (args) => publicClient.readContract(args),
-      });
+      if (synced && (await fresh())) return;
+      await requestServerMarkSync(marketId);
+      if (!(await fresh())) throw new Error("Settlement mark is still stale. Try again.");
     },
-    [publicClient, writeContractAsync],
+    [publicClient],
   );
 
   const onClosePosition = useCallback(
-    async (pos: LocalPosition) => {
-      if (!(await ensureSigner()) || !address || !publicClient) return;
+    async (
+      pos: LocalPosition,
+      opts?: { quiet?: boolean; trigger?: "tp" | "sl" },
+    ): Promise<boolean> => {
+      const quiet = opts?.quiet === true;
+      const trigger = opts?.trigger;
+      if (trigger) {
+        if (!address || !publicClient) return false;
+      } else {
+        if (!(await ensureSigner()) || !address || !publicClient) return false;
+      }
       const clock = startCloseClock();
       try {
         const stillOpen = await publicClient.readContract({
@@ -708,14 +860,63 @@ export function useTradeDesk() {
             kind: "err",
             text: "This position is already closed on-chain. Check Notes for a Live payout — if none, the blinding was never saved.",
           });
-          setBottomTab("notes");
-          return;
+          if (!quiet) setBottomTab("notes");
+          return false;
         }
 
-        await refreshSettlementMark(pos.marketId);
+        const feed = feedId(feedForMarketId(pos.marketId));
 
-        const feed =
-          pos.marketId === 1 ? feedId(addresses.btcFeed) : feedId(addresses.ethFeed);
+        if (trigger) {
+          // Ensure on-chain oracle mark reflects the crossed TP/SL price before proving.
+          const [curMark, curBlock] = await Promise.all([
+            publicClient.readContract({
+              address: addresses.oracle,
+              abi: oracleAbi,
+              functionName: "getPrice",
+              args: [feed],
+            }),
+            publicClient.getBlock(),
+          ]);
+          const curPrice = oraclePrice(curMark);
+          const curUpdated = Array.isArray(curMark)
+            ? asBig(curMark[1])
+            : asBig((curMark as { publishTime?: bigint } | null)?.publishTime);
+          const stale =
+            curPrice == null ||
+            curPrice <= 0n ||
+            curBlock.timestamp - curUpdated >= 45n;
+          const threshold =
+            trigger === "tp"
+              ? pos.takeProfitPrice
+                ? BigInt(pos.takeProfitPrice)
+                : null
+              : pos.stopLossPrice
+                ? BigInt(pos.stopLossPrice)
+                : null;
+          const alreadyCrossed =
+            curPrice != null &&
+            threshold != null &&
+            (trigger === "tp"
+              ? pos.isLong
+                ? curPrice >= threshold
+                : curPrice <= threshold
+              : pos.isLong
+                ? curPrice <= threshold
+                : curPrice >= threshold);
+          if (stale || !alreadyCrossed) {
+            setStatus({
+              kind: "work",
+              text: `${trigger === "tp" ? "Take profit" : "Stop loss"} hit — syncing settlement mark…`,
+            });
+            try {
+              await requestServerMarkSync(pos.marketId);
+            } catch {
+              await refreshSettlementMark(pos.marketId);
+            }
+          }
+        } else {
+          await refreshSettlementMark(pos.marketId);
+        }
 
         for (let attempt = 0; attempt < 3; attempt++) {
         let proved: Awaited<ReturnType<typeof proveClose>> | null = null;
@@ -747,6 +948,29 @@ export function useTradeDesk() {
           const exitPrice = oraclePrice(markTuple);
           if (exitPrice == null || exitPrice <= 0n) {
             throw new Error("Settlement mark unavailable after sync");
+          }
+
+          if (trigger) {
+            const threshold =
+              trigger === "tp"
+                ? pos.takeProfitPrice
+                  ? BigInt(pos.takeProfitPrice)
+                  : null
+                : pos.stopLossPrice
+                  ? BigInt(pos.stopLossPrice)
+                  : null;
+            const okOnChain =
+              threshold != null &&
+              (trigger === "tp"
+                ? pos.isLong
+                  ? exitPrice >= threshold
+                  : exitPrice <= threshold
+                : pos.isLong
+                  ? exitPrice <= threshold
+                  : exitPrice >= threshold);
+            if (!okOnChain) {
+              return false;
+            }
           }
 
           const risk = marketRisk(marketRow);
@@ -856,31 +1080,41 @@ export function useTradeDesk() {
         refreshLocal();
         const backed = await pushBackup();
 
-        setSuccess({
-          kind: "close",
-          txHash: hash,
-          marketId: pos.marketId,
-          isLong: pos.isLong,
-          leverage: pos.leverage,
-          margin: pos.margin,
-          size: pos.size,
-          entryPrice: pos.entryPrice,
-          exitPrice: proved.exitPrice.toString(),
-          leftover: proved.leftover.toString(),
-          protocolFee: proved.protocolFee.toString(),
-        });
+        const triggerLabel =
+          trigger === "tp"
+            ? "Take profit hit"
+            : trigger === "sl"
+              ? "Stop loss hit"
+              : "Closed";
+
+        if (!quiet) {
+          setSuccess({
+            kind: "close",
+            trigger,
+            txHash: hash,
+            marketId: pos.marketId,
+            isLong: pos.isLong,
+            leverage: pos.leverage,
+            margin: pos.margin,
+            size: pos.size,
+            entryPrice: pos.entryPrice,
+            exitPrice: proved.exitPrice.toString(),
+            leftover: proved.leftover.toString(),
+            protocolFee: proved.protocolFee.toString(),
+          });
+        }
         setStatus({
           kind: "ok",
           text:
             (proved.leftover > 0n
-              ? `Closed · Live payout ${formatUsdw(formatUnits(proved.leftover, 6))} USDW — Notes → Withdraw`
-              : "Closed · no payout (loss/fees consumed equity)") + backupNote(backed),
+              ? `${triggerLabel} · Live payout ${formatUsdw(formatUnits(proved.leftover, 6))} USDW — Notes → Withdraw`
+              : `${triggerLabel} · no payout (loss/fees consumed equity)`) + backupNote(backed),
         });
-        setBottomTab("notes");
-        return;
+        if (!quiet) setBottomTab("notes");
+        return true;
         } catch (e) {
           const message = e instanceof Error ? e.message : String(e);
-          const permanent = /relayer is low|not configured|Only a close/i.test(message);
+          const permanent = /relayer is low|not configured|Only a close|server failed/i.test(message);
           if (proved) {
             const still = await publicClient
               .readContract({
@@ -909,8 +1143,8 @@ export function useTradeDesk() {
                     ? `Closed · Live payout ${formatUsdw(formatUnits(proved.leftover, 6))} USDW — Notes → Withdraw`
                     : "Closed · no payout (loss/fees consumed equity)") + backupNote(backed),
               });
-              setBottomTab("notes");
-              return;
+              if (!quiet) setBottomTab("notes");
+              return true;
             }
           }
           if (!permanent && attempt < 2) {
@@ -920,9 +1154,11 @@ export function useTradeDesk() {
           throw e;
         }
         }
+        return false;
       } catch (e) {
         refreshLocal();
-        setStatus({ kind: "err", text: e instanceof Error ? e.message : String(e) });
+        setStatus({ kind: "err", text: txError(e) });
+        return false;
       } finally {
         clock.stop();
       }
@@ -931,7 +1167,24 @@ export function useTradeDesk() {
   );
 
   const onOpen = useCallback(async () => {
+    if (!market.tradable) {
+      setStatus({
+        kind: "err",
+        text: `${market.label} is on the board for price only. BTC-PERP and ETH-PERP are the markets you can trade.`,
+      });
+      return;
+    }
     if (!(await ensureSigner()) || !address || !publicClient) return;
+    const tpSlChecked = validateTpSl({
+      isLong,
+      refPriceUsd: liveMarkByMarket[market.id] ?? markUsd,
+      tpRaw: takeProfitPrice,
+      slRaw: stopLossPrice,
+    });
+    if (tpSlChecked.error) {
+      setStatus({ kind: "err", text: tpSlChecked.error });
+      return;
+    }
     let shieldConfirmed = false;
     try {
       const noteAmount = parseUnits(sizeUsd || "0", 6);
@@ -979,6 +1232,7 @@ export function useTradeDesk() {
             address: addresses.usdw,
             abi: erc20Abi,
             functionName: "approve",
+            gas: APPROVE_GAS,
             args: [addresses.vault, maxUint256],
           });
           await publicClient.waitForTransactionReceipt({ hash: ah });
@@ -1001,6 +1255,7 @@ export function useTradeDesk() {
           address: addresses.vault,
           abi: vaultAbi,
           functionName: "shield",
+          gas: PROOF_GAS,
           args: [
             shielded.proof,
             {
@@ -1129,6 +1384,7 @@ export function useTradeDesk() {
         address: addresses.engine,
         abi: engineAbi,
         functionName: "open",
+        gas: PROOF_GAS,
         args: [
           provedOpen.proof,
           {
@@ -1180,8 +1436,12 @@ export function useTradeDesk() {
         posBlinding: proved.posBlinding.toString(),
         openedAt: proved.openedAt.toString(),
         fundingIndexEntry: proved.fundingIndex.toString(),
+        takeProfitPrice: tpSlChecked.takeProfitPrice,
+        stopLossPrice: tpSlChecked.stopLossPrice,
         createdAt: Date.now(),
       });
+      setTakeProfitPrice("");
+      setStopLossPrice("");
       refreshLocal();
 
       try {
@@ -1220,7 +1480,7 @@ export function useTradeDesk() {
       setBottomTab("positions");
     } catch (e) {
       refreshLocal();
-      const msg = e instanceof Error ? e.message : String(e);
+      const msg = txError(e);
       setStatus({
         kind: "err",
         text: shieldConfirmed
@@ -1247,14 +1507,726 @@ export function useTradeDesk() {
     refetchUsdw,
     refreshSettlementMark,
     pushBackup,
+    liveMarkByMarket,
+    markUsd,
+    takeProfitPrice,
+    stopLossPrice,
   ]);
+
+  const onPlaceLimitOrder = useCallback(async () => {
+    if (!market.tradable) {
+      setStatus({
+        kind: "err",
+        text: `${market.label} is on the board for price only.`,
+      });
+      return;
+    }
+    if (!(await ensureSigner()) || !address || !publicClient) return;
+    const cleanedLimit = limitPrice.replace(/,/g, "").trim();
+    const limitNum = Number(cleanedLimit);
+    if (!cleanedLimit || !Number.isFinite(limitNum) || limitNum <= 0) {
+      setStatus({ kind: "err", text: "Enter a valid limit price." });
+      return;
+    }
+    let limitPrice8: bigint;
+    try {
+      limitPrice8 = parseUnits(cleanedLimit, 8);
+    } catch {
+      setStatus({ kind: "err", text: "Enter a valid limit price." });
+      return;
+    }
+    if (limitPrice8 <= 0n) {
+      setStatus({ kind: "err", text: "Enter a limit price greater than 0." });
+      return;
+    }
+
+    const tpSlChecked = validateTpSl({
+      isLong,
+      refPriceUsd: limitNum,
+      tpRaw: takeProfitPrice,
+      slRaw: stopLossPrice,
+    });
+    if (tpSlChecked.error) {
+      setStatus({ kind: "err", text: tpSlChecked.error });
+      return;
+    }
+
+    // Standard marketable limit behavior: if the live mark is already at or better
+    // than the limit price, execute immediately at the live mark.
+    const liveUsd = liveMarkByMarket[market.id] ?? markUsd;
+    const crossed =
+      liveUsd != null &&
+      liveUsd > 0 &&
+      (isLong ? liveUsd <= limitNum : liveUsd >= limitNum);
+    if (crossed) {
+      await onOpen();
+      return;
+    }
+
+    let shieldConfirmed = false;
+    try {
+      const noteAmount = parseUnits(sizeUsd || "0", 6);
+      if (noteAmount <= 0n) throw new Error("Enter a size greater than 0");
+
+      const lev = BigInt(Math.min(leverage, market.maxLeverage));
+      const size = noteAmount * lev;
+      const reusable = await findLiveMarginNote(publicClient, noteAmount);
+
+      if (!reusable && usdwBal !== undefined && usdwBal < noteAmount) {
+        throw new Error(
+          `Need ${formatUsdw(formatUnits(noteAmount, 6))} USDW (available ${formatUsdw(formatUnits(usdwBal, 6))})`,
+        );
+      }
+
+      let noteCommitment: `0x${string}`;
+      let shieldTxHash: `0x${string}` | undefined;
+
+      if (reusable) {
+        noteCommitment = reusable.commitment;
+        shieldConfirmed = true;
+        setStatus({ kind: "work", text: "Reserving live shielded note…" });
+      } else {
+        setStatus({ kind: "work", text: "Proving shield for limit margin…" });
+        const shielded = await proveShield({
+          vault: addresses.vault,
+          amount: noteAmount,
+          ownerAddress: address,
+        });
+
+        const allowance = await publicClient.readContract({
+          address: addresses.usdw,
+          abi: erc20Abi,
+          functionName: "allowance",
+          args: [address, addresses.vault],
+        });
+        if (allowance < noteAmount) {
+          setStatus({ kind: "work", text: "Approve USDW once for the vault…" });
+          const ah = await writeContractAsync({
+            address: addresses.usdw,
+            abi: erc20Abi,
+            functionName: "approve",
+            gas: APPROVE_GAS,
+            args: [addresses.vault, maxUint256],
+          });
+          await publicClient.waitForTransactionReceipt({ hash: ah });
+        }
+
+        addNote({
+          commitment: shielded.noteCommitment,
+          amount: noteAmount.toString(),
+          blinding: shielded.blinding.toString(),
+          owner: shielded.owner.toString(),
+          leafIndex: 0,
+          spent: false,
+          pending: true,
+          createdAt: Date.now(),
+        });
+        refreshLocal();
+
+        setStatus({ kind: "work", text: "Shielding limit margin…" });
+        shieldTxHash = await writeContractAsync({
+          address: addresses.vault,
+          abi: vaultAbi,
+          functionName: "shield",
+          gas: PROOF_GAS,
+          args: [
+            shielded.proof,
+            {
+              noteCommitment: shielded.noteCommitment,
+              collateralId: 1,
+              amount: noteAmount,
+            },
+          ],
+        });
+        const shieldReceipt = await publicClient.waitForTransactionReceipt({
+          hash: shieldTxHash,
+        });
+        if (shieldReceipt.status === "reverted") {
+          dropPendingNote(shielded.noteCommitment);
+          throw new Error("Shield transaction reverted");
+        }
+        shieldConfirmed = true;
+        noteCommitment = shielded.noteCommitment;
+        await appendLeafAfterInsert(publicClient, noteCommitment);
+        confirmNote(noteCommitment);
+        await refetchUsdw();
+      }
+
+      const id =
+        typeof crypto !== "undefined" && "randomUUID" in crypto
+          ? crypto.randomUUID()
+          : `lim-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
+
+      addLimitOrder({
+        id,
+        noteCommitment,
+        marketId: market.id,
+        isLong,
+        leverage: Number(lev),
+        margin: noteAmount.toString(),
+        size: size.toString(),
+        limitPrice: limitPrice8.toString(),
+        takeProfitPrice: tpSlChecked.takeProfitPrice,
+        stopLossPrice: tpSlChecked.stopLossPrice,
+        status: "open",
+        createdAt: Date.now(),
+      });
+      setTakeProfitPrice("");
+      setStopLossPrice("");
+      refreshLocal();
+      void pushBackup();
+
+      const priceLabel = limitNum.toLocaleString(undefined, {
+        maximumFractionDigits: Math.max(2, market.priceDecimals),
+      });
+      setStatus({
+        kind: "ok",
+        text: `Private ${isLong ? "long" : "short"} limit ${market.label} @ $${priceLabel} resting.`,
+      });
+      setSuccess({
+        kind: "limit",
+        txHash: shieldTxHash,
+        marketId: market.id,
+        isLong,
+        leverage: Number(lev),
+        margin: noteAmount.toString(),
+        size: size.toString(),
+        limitPrice: limitPrice8.toString(),
+      });
+      setBottomTab("orders");
+    } catch (e) {
+      refreshLocal();
+      const msg = txError(e);
+      setStatus({
+        kind: "err",
+        text: shieldConfirmed
+          ? `Limit order failed after shield — margin is in Notes as Live. (${msg})`
+          : msg,
+      });
+      if (shieldConfirmed) {
+        setBottomTab("notes");
+        void pushBackup();
+      }
+    }
+  }, [
+    market,
+    ensureSigner,
+    address,
+    publicClient,
+    limitPrice,
+    liveMarkByMarket,
+    markUsd,
+    isLong,
+    onOpen,
+    sizeUsd,
+    leverage,
+    usdwBal,
+    writeContractAsync,
+    refreshLocal,
+    refetchUsdw,
+    pushBackup,
+    takeProfitPrice,
+    stopLossPrice,
+  ]);
+
+  const onCancelLimitOrder = useCallback(
+    (orderId: string) => {
+      const current = loadStore().limitOrders.find((o) => o.id === orderId);
+      if (!current) return;
+      if (current.status === "filling" || fillingOrdersRef.current.has(orderId)) {
+        setStatus({ kind: "work", text: "Order is currently filling on-chain." });
+        return;
+      }
+      cancelLimitOrder(orderId);
+      refreshLocal();
+      void pushBackup();
+      setStatus({
+        kind: "ok",
+        text: "Limit order cancelled — margin returned to Live shielded notes.",
+      });
+    },
+    [refreshLocal, pushBackup],
+  );
+
+  const executeLimitOrder = useCallback(
+    async (order: LocalLimitOrder) => {
+      if (!address || !publicClient) return;
+      if (fillingOrdersRef.current.has(order.id)) return;
+      const meta = marketById(order.marketId);
+      if (!meta || !meta.tradable) return;
+
+      const storeNow = loadStore();
+      const note = storeNow.notes.find(
+        (n) =>
+          n.commitment.toLowerCase() === order.noteCommitment.toLowerCase() &&
+          !n.spent,
+      );
+      if (!note) {
+        cancelLimitOrder(order.id);
+        refreshLocal();
+        return;
+      }
+      if (note.owner && note.owner !== addressToOwner(address).toString()) return;
+
+      fillingOrdersRef.current.add(order.id);
+      updateLimitOrder(order.id, { status: "filling" });
+      refreshLocal();
+
+      try {
+        const orderFeed = feedId(meta.feed);
+        const limit8 = BigInt(order.limitPrice);
+
+        setStatus({
+          kind: "work",
+          text: `Limit hit on ${meta.label} — checking on-chain mark…`,
+        });
+
+        // Push fresh live settlement mark if stale or if on-chain mark hasn't crossed yet.
+        const [initialMark, initialBlock] = await Promise.all([
+          publicClient.readContract({
+            address: addresses.oracle,
+            abi: oracleAbi,
+            functionName: "getPrice",
+            args: [orderFeed],
+          }),
+          publicClient.getBlock(),
+        ]);
+        const initialPrice = oraclePrice(initialMark);
+        const initialUpdated = Array.isArray(initialMark)
+          ? asBig(initialMark[1])
+          : asBig((initialMark as { publishTime?: bigint } | null)?.publishTime);
+        const initialStale =
+          initialPrice == null ||
+          initialPrice <= 0n ||
+          initialBlock.timestamp - initialUpdated >= 45n;
+        const initialCrossed =
+          initialPrice != null &&
+          initialPrice > 0n &&
+          (order.isLong ? initialPrice <= limit8 : initialPrice >= limit8);
+
+        if (initialStale || !initialCrossed) {
+          try {
+            await requestServerMarkSync(order.marketId);
+          } catch {
+            // Fall through and verify whatever is currently on-chain.
+          }
+        }
+
+        // Ensure local merkle tree has this note's leaf index.
+        let leaves = loadStore().leaves;
+        let idx = leaves.findIndex(
+          (c) => c.toLowerCase() === order.noteCommitment.toLowerCase(),
+        );
+        if (idx < 0) {
+          await appendLeafAfterInsert(publicClient, order.noteCommitment);
+          leaves = loadStore().leaves;
+          idx = leaves.findIndex(
+            (c) => c.toLowerCase() === order.noteCommitment.toLowerCase(),
+          );
+        }
+        if (idx < 0) {
+          const synced = await resyncVaultLeaves(publicClient);
+          leaves = synced.leaves;
+          idx = leaves.findIndex(
+            (c) => c.toLowerCase() === order.noteCommitment.toLowerCase(),
+          );
+        }
+        if (idx < 0) {
+          throw new Error("Reserved note missing from vault leaf tree");
+        }
+
+        const noteAmount = BigInt(order.margin);
+        const lev = BigInt(order.leverage);
+        const size = BigInt(order.size);
+
+        let provedOpen: Awaited<ReturnType<typeof proveOpen>> | null = null;
+        for (let attempt = 1; attempt <= 3 && !provedOpen; attempt++) {
+          const [fresh, marketRow, root, openedBlock] = await Promise.all([
+            publicClient.readContract({
+              address: addresses.oracle,
+              abi: oracleAbi,
+              functionName: "getPrice",
+              args: [orderFeed],
+            }),
+            publicClient.readContract({
+              address: addresses.engine,
+              abi: engineAbi,
+              functionName: "markets",
+              args: [order.marketId],
+            }),
+            publicClient.readContract({
+              address: addresses.vault,
+              abi: vaultAbi,
+              functionName: "currentRoot",
+            }),
+            publicClient.getBlock(),
+          ]);
+
+          const openMark = oraclePrice(fresh);
+          if (openMark == null || openMark <= 0n) {
+            throw new Error("On-chain mark unavailable");
+          }
+
+          // Strict limit price protection against the actual on-chain settlement mark.
+          const onChainOk = order.isLong ? openMark <= limit8 : openMark >= limit8;
+          if (!onChainOk) {
+            retryAfterRef.current.set(order.id, Date.now() + 8_000);
+            updateLimitOrder(order.id, { status: "open" });
+            refreshLocal();
+            setStatus({
+              kind: "idle",
+              text: `${meta.label} limit resting — waiting for on-chain mark to cross.`,
+            });
+            return;
+          }
+
+          const risk = marketRisk(marketRow);
+          const impactBps = impactBpsFromSkew(
+            risk.longOi,
+            risk.shortOi,
+            risk.impactFactorBps,
+          );
+          const fundingIndex = absIndex(risk.fundingIndexLong);
+          const openedAt = openedBlock.timestamp;
+
+          setStatus({
+            kind: "work",
+            text: `Proving ${meta.label} limit fill…`,
+          });
+
+          const proved = await proveOpen({
+            engine: addresses.engine,
+            ownerAddress: address,
+            noteAmount,
+            noteBlinding: BigInt(note.blinding),
+            leafIndex: idx,
+            leaves: leaves.map((c) => BigInt(c)),
+            merkleRoot: root,
+            size,
+            isLong: order.isLong,
+            leverage: lev,
+            markPrice: openMark,
+            maxLeverage: BigInt(meta.maxLeverage),
+            marketId: order.marketId,
+            openedAt,
+            fundingIndex,
+            impactBps,
+          });
+
+          const [freshAgain, marketAgain, blockAgain] = await Promise.all([
+            publicClient.readContract({
+              address: addresses.oracle,
+              abi: oracleAbi,
+              functionName: "getPrice",
+              args: [orderFeed],
+            }),
+            publicClient.readContract({
+              address: addresses.engine,
+              abi: engineAbi,
+              functionName: "markets",
+              args: [order.marketId],
+            }),
+            publicClient.getBlock(),
+          ]);
+          const markNow = oraclePrice(freshAgain);
+          const riskNow = marketRisk(marketAgain);
+          const impactNow = impactBpsFromSkew(
+            riskNow.longOi,
+            riskNow.shortOi,
+            riskNow.impactFactorBps,
+          );
+          const fundingNow = absIndex(riskNow.fundingIndexLong);
+          const proveAge = blockAgain.timestamp - openedAt;
+          if (
+            markNow !== openMark ||
+            impactNow !== impactBps ||
+            fundingNow !== fundingIndex ||
+            proveAge > 60n
+          ) {
+            continue;
+          }
+          provedOpen = proved;
+        }
+
+        if (!provedOpen) {
+          retryAfterRef.current.set(order.id, Date.now() + 8_000);
+          updateLimitOrder(order.id, { status: "open" });
+          refreshLocal();
+          setStatus({
+            kind: "idle",
+            text: `${meta.label} mark shifted during limit proof — watching again.`,
+          });
+          return;
+        }
+
+        const openArgs = [
+          provedOpen.proof,
+          {
+            merkleRoot: provedOpen.merkleRoot,
+            noteNullifier: provedOpen.noteNullifier,
+            positionCommitment: provedOpen.positionCommitment,
+            changeNoteCommitment: provedOpen.changeNoteCommitment,
+            markPrice: provedOpen.markPrice,
+            openedAt: provedOpen.openedAt,
+            marketId: provedOpen.marketId,
+            collateralId: 1,
+          },
+        ] as const;
+
+        setStatus({ kind: "work", text: `Submitting ${meta.label} limit fill…` });
+        let hash: `0x${string}`;
+        try {
+          const openData = encodeFunctionData({
+            abi: engineAbi,
+            functionName: "open",
+            args: openArgs,
+          });
+          hash = await sendRelayedOpen({ data: openData });
+        } catch (relayErr) {
+          const msg = relayErr instanceof Error ? relayErr.message : "";
+          if (/not configured|unavailable/i.test(msg)) {
+            hash = await writeContractAsync({
+              address: addresses.engine,
+              abi: engineAbi,
+              functionName: "open",
+              gas: PROOF_GAS,
+              args: openArgs,
+            });
+            const receipt = await publicClient.waitForTransactionReceipt({ hash });
+            if (receipt.status === "reverted") throw new Error("Limit fill reverted");
+          } else {
+            throw relayErr;
+          }
+        }
+
+        markNoteSpent(order.noteCommitment, "trade");
+        if (provedOpen.changeAmount > 0n) {
+          addNote({
+            commitment: provedOpen.changeNoteCommitment,
+            amount: provedOpen.changeAmount.toString(),
+            blinding: provedOpen.changeBlinding.toString(),
+            owner: addressToOwner(address).toString(),
+            leafIndex: 0,
+            spent: false,
+            pending: true,
+            createdAt: Date.now(),
+          });
+          try {
+            const changeIdx = await appendLeafAfterInsert(
+              publicClient,
+              provedOpen.changeNoteCommitment,
+            );
+            confirmNote(provedOpen.changeNoteCommitment, changeIdx);
+          } catch {
+            confirmNote(provedOpen.changeNoteCommitment);
+          }
+        }
+
+        addPosition({
+          commitment: provedOpen.positionCommitment,
+          noteCommitment: order.noteCommitment,
+          marketId: order.marketId,
+          isLong: order.isLong,
+          leverage: order.leverage,
+          size: order.size,
+          margin: order.margin,
+          entryPrice: provedOpen.markPrice.toString(),
+          posBlinding: provedOpen.posBlinding.toString(),
+          openedAt: provedOpen.openedAt.toString(),
+          fundingIndexEntry: provedOpen.fundingIndex.toString(),
+          takeProfitPrice: order.takeProfitPrice,
+          stopLossPrice: order.stopLossPrice,
+          createdAt: Date.now(),
+        });
+
+        updateLimitOrder(order.id, {
+          status: "filled",
+          filledAt: Date.now(),
+          fillPrice: provedOpen.markPrice.toString(),
+          txHash: hash,
+          positionCommitment: provedOpen.positionCommitment,
+        });
+        refreshLocal();
+
+        try {
+          await handoffPosition({
+            commitment: provedOpen.positionCommitment,
+            marketId: order.marketId,
+            isLong: order.isLong,
+            leverage: order.leverage,
+            size: order.size,
+            entryPrice: provedOpen.markPrice.toString(),
+            posBlinding: provedOpen.posBlinding.toString(),
+            openedAt: provedOpen.openedAt.toString(),
+            owner: addressToOwner(address).toString(),
+            fundingIndexEntry: provedOpen.fundingIndex.toString(),
+            collateralId: 1,
+          });
+        } catch {
+          // Optional keeper handoff
+        }
+
+        void pushBackup();
+        const filledUsd = Number(provedOpen.markPrice) / 1e8;
+        setStatus({
+          kind: "ok",
+          text: `Limit filled: ${order.isLong ? "Long" : "Short"} ${meta.label} @ $${filledUsd.toLocaleString(undefined, { maximumFractionDigits: Math.max(2, meta.priceDecimals) })}.`,
+        });
+        setSuccess({
+          kind: "open",
+          txHash: hash,
+          marketId: order.marketId,
+          isLong: order.isLong,
+          leverage: order.leverage,
+          margin: order.margin,
+          size: order.size,
+          entryPrice: provedOpen.markPrice.toString(),
+        });
+        setBottomTab("positions");
+      } catch (e) {
+        retryAfterRef.current.set(order.id, Date.now() + 10_000);
+        updateLimitOrder(order.id, { status: "open" });
+        refreshLocal();
+        setStatus({
+          kind: "err",
+          text: `Limit fill retry pending (${meta.label}): ${txError(e)}`,
+        });
+      } finally {
+        fillingOrdersRef.current.delete(order.id);
+      }
+    },
+    [address, publicClient, writeContractAsync, refreshLocal, pushBackup],
+  );
+
+  // Watch live marks across all markets and auto-fill any crossed resting limit order.
+  useEffect(() => {
+    if (!address || !publicClient) return;
+    if (fillingOrdersRef.current.size > 0) return;
+    const now = Date.now();
+    for (const order of limitOrders) {
+      if (order.status !== "open") continue;
+      const retryAt = retryAfterRef.current.get(order.id) ?? 0;
+      if (now < retryAt) continue;
+      const liveUsd = liveMarkByMarket[order.marketId];
+      if (liveUsd == null || liveUsd <= 0) continue;
+      const limitUsd = Number(order.limitPrice) / 1e8;
+      const hit = order.isLong ? liveUsd <= limitUsd : liveUsd >= limitUsd;
+      if (hit) {
+        void executeLimitOrder(order);
+        break;
+      }
+    }
+  }, [address, publicClient, limitOrders, liveMarkByMarket, executeLimitOrder]);
+
+  // Watch live marks across all markets and auto-close any position whose private TP or SL is hit.
+  useEffect(() => {
+    if (!address || !publicClient) return;
+    if (closingTpslRef.current.size > 0) return;
+    const now = Date.now();
+    for (const pos of positions) {
+      if (!pos.takeProfitPrice && !pos.stopLossPrice) continue;
+      const key = pos.commitment.toLowerCase();
+      const retryAt = tpslRetryRef.current.get(key) ?? 0;
+      if (now < retryAt) continue;
+      const liveUsd = liveMarkByMarket[pos.marketId];
+      if (liveUsd == null || liveUsd <= 0) continue;
+
+      const tpUsd = pos.takeProfitPrice ? Number(pos.takeProfitPrice) / 1e8 : null;
+      const slUsd = pos.stopLossPrice ? Number(pos.stopLossPrice) / 1e8 : null;
+      const tpHit =
+        tpUsd != null && tpUsd > 0 && (pos.isLong ? liveUsd >= tpUsd : liveUsd <= tpUsd);
+      const slHit =
+        slUsd != null && slUsd > 0 && (pos.isLong ? liveUsd <= slUsd : liveUsd >= slUsd);
+
+      if (!tpHit && !slHit) continue;
+      const trigger: "tp" | "sl" = tpHit ? "tp" : "sl";
+      closingTpslRef.current.add(key);
+      void onClosePosition(pos, { trigger })
+        .then((closed) => {
+          if (!closed) {
+            tpslRetryRef.current.set(key, Date.now() + 10_000);
+          }
+        })
+        .catch(() => {
+          tpslRetryRef.current.set(key, Date.now() + 10_000);
+        })
+        .finally(() => {
+          closingTpslRef.current.delete(key);
+        });
+      break;
+    }
+  }, [address, publicClient, positions, liveMarkByMarket, onClosePosition]);
+
+  const onUpdatePositionTpSl = useCallback(
+    (
+      commitment: `0x${string}`,
+      tpRaw: string,
+      slRaw: string,
+    ): { ok: boolean; error?: string } => {
+      const pos = loadStore().positions.find(
+        (p) => p.commitment.toLowerCase() === commitment.toLowerCase(),
+      );
+      if (!pos) return { ok: false, error: "Position not found." };
+      const entryUsd = Number(pos.entryPrice) / 1e8;
+      const checked = validateTpSl({
+        isLong: pos.isLong,
+        refPriceUsd: entryUsd,
+        tpRaw,
+        slRaw,
+      });
+      if (checked.error) {
+        return { ok: false, error: checked.error };
+      }
+      updatePositionTpSl(commitment, {
+        takeProfitPrice: checked.takeProfitPrice,
+        stopLossPrice: checked.stopLossPrice,
+      });
+      tpslRetryRef.current.delete(commitment.toLowerCase());
+      refreshLocal();
+      void pushBackup();
+      const meta = marketById(pos.marketId);
+      const label = meta?.label ?? `Market ${pos.marketId}`;
+      const hasAny = Boolean(checked.takeProfitPrice || checked.stopLossPrice);
+      setStatus({
+        kind: "ok",
+        text: hasAny
+          ? `Private TP/SL updated for ${label} (off-chain · zero gas).`
+          : `Cleared TP/SL for ${label}.`,
+      });
+      return { ok: true };
+    },
+    [refreshLocal, pushBackup],
+  );
+
+  const onSubmitOrder = useCallback(async () => {
+    if (orderType === "limit") {
+      await onPlaceLimitOrder();
+      return;
+    }
+    await onOpen();
+  }, [orderType, onPlaceLimitOrder, onOpen]);
 
   const dismissSuccess = useCallback(() => setSuccess(null), []);
 
   const selectMarket = useCallback((key: MarketKey) => {
     setMarketKey(key);
-    setLeverage(markets[key].maxLeverage);
-  }, []);
+    setSearchParams({ market: key }, { replace: true });
+    const max = markets[key].maxLeverage;
+    if (max > 0) setLeverage(max);
+    setLimitPrice("");
+    setTakeProfitPrice("");
+    setStopLossPrice("");
+  }, [setSearchParams]);
+
+  const selectBookPrice = useCallback(
+    (price: number) => {
+      if (!Number.isFinite(price) || price <= 0) return;
+      const decimals = Math.max(2, markets[marketKey].priceDecimals);
+      setLimitPrice(price.toFixed(decimals));
+      setOrderType("limit");
+    },
+    [marketKey],
+  );
 
   const desk = {
     address,
@@ -1266,6 +2238,7 @@ export function useTradeDesk() {
     onPrivyAddress,
     marketKey,
     selectMarket,
+    selectBookPrice,
     market,
     isLong,
     setIsLong,
@@ -1275,11 +2248,20 @@ export function useTradeDesk() {
     setOrderType,
     sizeUsd,
     setSizeUsd,
+    limitPrice,
+    setLimitPrice,
+    takeProfitPrice,
+    setTakeProfitPrice,
+    stopLossPrice,
+    setStopLossPrice,
     status,
     success,
     dismissSuccess,
     notes,
     positions,
+    limitOrders,
+    openLimitOrders,
+    reservedNotes,
     live,
     ethDisplay,
     usdwBal,
@@ -1295,8 +2277,11 @@ export function useTradeDesk() {
     markPrice,
     bottomTab,
     setBottomTab,
-    onOpen,
+    onOpen: onSubmitOrder,
+    onPlaceLimitOrder,
+    onCancelLimitOrder,
     onClosePosition,
+    onUpdatePositionTpSl,
     onWithdraw: () => void onWithdraw(),
     onWithdrawNote: (note: LocalNote) => void onWithdraw(note),
     onDownloadNotes,

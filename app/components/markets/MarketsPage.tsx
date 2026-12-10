@@ -9,6 +9,7 @@ import { TabFrame } from "../TabFrame";
 import { MARKETS_GLOW } from "./markets-glow";
 import { TradeFooter } from "../trade/TradeFooter";
 import { TradeHeader } from "../trade/TradeHeader";
+import { useCmcQuotes } from "../../hooks/useCmcQuote";
 import { useListedMarkets } from "../../hooks/useListedMarkets";
 import { useMarketsBoard } from "../../hooks/useMarketsBoard";
 import { useNow } from "../../hooks/use-poll";
@@ -45,6 +46,7 @@ export function MarketsPage() {
   const { phase, revealed } = usePageReadyGate(
     listed != null && listed.every((m) => quotes[m.key]?.stats != null),
   );
+  const cmc = useCmcQuotes((listed ?? []).map((market) => market.cmcId));
   const now = useNow();
 
   useEffect(() => {
@@ -71,11 +73,11 @@ export function MarketsPage() {
   const moves = useMemo(() => {
     const out: Record<string, number | null> = {};
     for (const market of listed ?? []) {
-      const quote = quotes[market.key];
-      if (range === "1d" && quote?.stats) {
-        out[market.key] = quote.stats.dailyChangePct;
+      if (range === "1d") {
+        out[market.key] = cmc[market.cmcId]?.changePct ?? null;
         continue;
       }
+      const quote = quotes[market.key];
       const closes = quote?.closes ?? [];
       if (closes.length < 2 || closes[0] === 0) {
         out[market.key] = null;
@@ -86,7 +88,7 @@ export function MarketsPage() {
       out[market.key] = ((last - first) / first) * 100;
     }
     return out;
-  }, [listed, quotes, range]);
+  }, [listed, quotes, range, cmc]);
 
   // Figma timeframe selector: sits at the right of the card's top row.
   const ranges = (
