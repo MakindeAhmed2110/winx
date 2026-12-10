@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { useCmcQuotes } from "../../hooks/useCmcQuote";
 import type { LocalPosition } from "../../lib/privacy/notes";
@@ -9,6 +9,7 @@ import {
   formatUsd,
 } from "../../lib/format";
 import { rangeSpec, type ListedMarket, type RangeId } from "../../lib/markets-board";
+import { BlurMorph } from "../BlurMorph";
 import { MarketIcon } from "../trade/MarketIcon";
 import { Sparkline } from "./Sparkline";
 
@@ -40,10 +41,15 @@ type Props = {
   watchOnly: boolean;
   watched: Set<string>;
   onToggleWatch: (key: string) => void;
-  positions: LocalPosition[];
-  now: number;
+  positions?: LocalPosition[];
+  now?: number;
+  /** Phone market dropdown: rows pick the market instead of linking to it. */
+  onPick?: (key: string) => void;
+  /** Render only the phone list (no desktop grid). */
+  listOnly?: boolean;
 };
 
+const NO_POSITIONS: LocalPosition[] = [];
 function finite(value: number | undefined): number {
   return value != null && Number.isFinite(value) ? value : -Infinity;
 }
@@ -110,8 +116,10 @@ export function MarketsTable({
   watchOnly,
   watched,
   onToggleWatch,
-  positions,
-  now,
+  positions = NO_POSITIONS,
+  now = 0,
+  onPick,
+  listOnly = false,
 }: Props) {
   const [sort, setSort] = useState<{ key: SortKey; dir: "asc" | "desc" }>({
     key: "oi",
@@ -119,6 +127,14 @@ export function MarketsTable({
   });
   const cmc = useCmcQuotes(listed.map((market) => market.cmcId));
   const changeLabel = rangeSpec(range).changeLabel;
+  // Range-dependent cells blur-morph when the range changes, and again when
+  // that range's history arrives; live ticks within a range just update. The
+  // page's first range never morphs, so entering Markets just shows the data.
+  const firstRange = useRef(range);
+  const rangeTouched = useRef(false);
+  if (range !== firstRange.current) rangeTouched.current = true;
+  const morph = (row: { closes: number[] }) =>
+    rangeTouched.current ? `${range}:${row.closes.length > 0}` : range;
 
   const rows = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -235,60 +251,68 @@ export function MarketsTable({
                   height={16}
                 />
               </button>
-              <Link className="markets-mobile-link" to={`/trade?market=${row.key}`}>
+              <RowLink to={`/trade?market=${row.key}`} onPick={onPick ? () => onPick(row.key) : undefined}>
                 <span className="markets-mobile-name">
                   <span className="markets-mobile-pair">
                     <MarketIcon symbol={row.symbol} icon={row.icon} size={19} />
                     <span>{row.label}</span>
-                    {row.maxLeverage > 0 ? <span className="markets-mobile-lev">{row.maxLeverage}x</span> : null}
+                    {row.maxLeverage > 0 ? (
+                      <span className="markets-mobile-lev">
+                        <span>{row.maxLeverage}x</span>
+                      </span>
+                    ) : null}
                   </span>
                   <span className="markets-mobile-vol">Vol {vol}</span>
                 </span>
-                <Sparkline closes={row.closes} up={up} width={45} height={16} />
+                {/* Figma: a 66px cell with the 45x15.6 sparkline at its left. */}
+                <span className="markets-mobile-spark">
+                  <BlurMorph morphKey={morph(row)}>
+                    <Sparkline closes={row.closes} up={up} width={44.872} height={15.6} strokeWidth={0.6} />
+                  </BlurMorph>
+                </span>
                 <span className="markets-mobile-px">
                   <span>{formatUsd(row.stats?.markPrice, row.priceDecimals)}</span>
                   <span className={row.changePct == null ? "" : up ? "is-up" : "is-down"}>
-                    {formatPct(row.changePct, 2)}
+                    <BlurMorph morphKey={morph(row)}>{formatPct(row.changePct, 2)}</BlurMorph>
                   </span>
                 </span>
-              </Link>
+              </RowLink>
             </div>
           );
         })
       )}
     </div>
-    <div className="markets-table-scroll hidden lg:block">
-      <table className="markets-table">
-        <thead>
-          <tr>
-            <SortHead label="Market" sortKey="market" sort={sort} onSort={toggle} />
-            <SortHead label="Mark price" sortKey="mark" sort={sort} onSort={toggle} />
-            <SortHead label="Oracle price" sortKey="oracle" sort={sort} onSort={toggle} />
-            <SortHead label="Premium" sortKey="premium" sort={sort} onSort={toggle} />
-            <SortHead label={changeLabel} sortKey="change" sort={sort} onSort={toggle} />
-            <th>Chart</th>
-            <SortHead label="Funding" sortKey="funding" sort={sort} onSort={toggle} />
-            <SortHead label="Open interest" sortKey="oi" sort={sort} onSort={toggle} />
-            <SortHead label="24h volume" sortKey="volume" sort={sort} onSort={toggle} />
-            <SortHead label="PnL" sortKey="pnl" sort={sort} onSort={toggle} />
-            <th />
-          </tr>
-        </thead>
-        <tbody>
+    {/* Figma Markets table: a 26.72px header (labels at 50%, sortable columns
+        with the caret-up-down icon) and 42px rows 10px apart, in fixed
+        columns (see .markets-grid in app.css). Values are Satoshi 14px. */}
+    {listOnly ? null : (
+    <div className="markets-grid hidden lg:block">
+      <div className="markets-grid-inner">
+        <div className="markets-grid-head">
+          <HeadCell label="Market" sortKey="market" sort={sort} onSort={toggle} />
+          <HeadCell label="Mark price" sortKey="mark" sort={sort} onSort={toggle} />
+          <HeadCell label="Oracle price" />
+          <HeadCell label="Premium" />
+          <HeadCell label={changeLabel} sortKey="change" sort={sort} onSort={toggle} />
+          <HeadCell label="Chart" />
+          <HeadCell label="Funding" sortKey="funding" sort={sort} onSort={toggle} />
+          <HeadCell label="Open interest" sortKey="oi" sort={sort} onSort={toggle} />
+          <HeadCell label="24h volume" sortKey="volume" sort={sort} onSort={toggle} />
+          <HeadCell label="PnL" />
+          <span />
+        </div>
+        <div className="markets-grid-body">
           {rows.length === 0 ? (
-            <tr>
-              <td className="markets-empty" colSpan={11}>
-                {watchOnly
-                  ? "No markets on your watchlist. Star one from Overview."
-                  : query
-                    ? "No listed market matches that search."
-                    : "No markets are listed on the engine."}
-              </td>
-            </tr>
+            <p className="markets-empty">
+              {watchOnly
+                ? "No markets on your watchlist. Star one from Overview."
+                : query
+                  ? "No listed market matches that search."
+                  : "No markets are listed on the engine."}
+            </p>
           ) : (
             rows.map((row) => {
               const up = (row.changePct ?? 0) >= 0;
-              const premiumUp = (row.premium ?? 0) >= 0;
               const funding =
                 row.stats && Number.isFinite(row.stats.fundingRate) && row.stats.nextFundingTs > 0
                   ? row.stats.fundingRate
@@ -299,108 +323,140 @@ export function MarketsTable({
                   ? fundingClock(row.stats.nextFundingTs / 1000 - now)
                   : null;
               const decimals = row.priceDecimals;
+              const starred = watched.has(row.key);
               return (
-                <tr key={row.key}>
-                  <td>
-                    <div className="markets-name">
-                      <button
-                        type="button"
-                        className={`markets-star ${watched.has(row.key) ? "is-on" : ""}`}
-                        aria-label={watched.has(row.key) ? `Unstar ${row.label}` : `Star ${row.label}`}
-                        aria-pressed={watched.has(row.key)}
-                        onClick={() => onToggleWatch(row.key)}
-                      >
-                        <Star filled={watched.has(row.key)} />
-                      </button>
-                      <MarketIcon symbol={row.symbol} icon={row.icon} size={22} />
-                      <span>{row.label}</span>
-                      {row.maxLeverage > 0 ? <span className="markets-lev">{row.maxLeverage}X</span> : null}
-                    </div>
-                  </td>
-                  <td>{formatUsd(row.stats?.markPrice, decimals)}</td>
-                  <td className="is-muted">
+                <div key={row.key} className="markets-grid-row">
+                  <div className="markets-name">
+                    <button
+                      type="button"
+                      className="markets-star"
+                      aria-label={starred ? `Unstar ${row.label}` : `Star ${row.label}`}
+                      aria-pressed={starred}
+                      onClick={() => onToggleWatch(row.key)}
+                    >
+                      <img
+                        src={starred ? "/icons/star-filled-16.svg" : "/icons/star-16.svg"}
+                        alt=""
+                        width={16}
+                        height={16}
+                      />
+                    </button>
+                    <MarketIcon symbol={row.symbol} icon={row.icon} size={19} className="markets-name-icon" />
+                    <span className="markets-name-pair">{row.label}</span>
+                    {row.maxLeverage > 0 ? (
+                      <span className="markets-lev">
+                        <span>{row.maxLeverage}x</span>
+                      </span>
+                    ) : null}
+                  </div>
+                  <span>{formatUsd(row.stats?.markPrice, decimals)}</span>
+                  <span>
                     {formatUsd(row.stats?.indexPrice, decimals === 0 ? 0 : Math.max(decimals, 1))}
-                  </td>
-                  <td className={row.premium == null ? "" : premiumUp ? "is-up" : "is-down"}>
-                    {row.premium == null ? "—" : `${premiumUp ? "+" : ""}${row.premium.toFixed(3)}%`}
-                  </td>
-                  <td className={row.changePct == null ? "" : up ? "is-up" : "is-down"}>
-                    {row.change == null || row.changePct == null
+                  </span>
+                  {/* Figma shows premium and PnL in white either way. */}
+                  <span>
+                    {row.premium == null
                       ? "—"
-                      : `${moneyChange(row.change)}/${Math.abs(row.changePct).toFixed(2)}%`}
-                  </td>
-                  <td>
-                    <Sparkline closes={row.closes} up={up} />
-                  </td>
-                  <td className={funding == null ? "" : fundingUp ? "is-up" : "is-down"}>
+                      : `${row.premium >= 0 ? "+" : ""}${row.premium.toFixed(3)}%`}
+                  </span>
+                  <span className={row.changePct == null ? "" : up ? "is-up" : "is-down"}>
+                    <BlurMorph morphKey={morph(row)}>
+                      {row.change == null || row.changePct == null
+                        ? "—"
+                        : `${up ? "" : "-"}${moneyChange(row.change)}/${Math.abs(row.changePct).toFixed(2)}%`}
+                    </BlurMorph>
+                  </span>
+                  <span>
+                    <BlurMorph morphKey={morph(row)}>
+                      <Sparkline closes={row.closes} up={up} />
+                    </BlurMorph>
+                  </span>
+                  <span className={funding == null ? "" : fundingUp ? "is-up" : "is-down"}>
                     {funding == null
                       ? "—"
                       : `${funding.toFixed(4)}%${countdown ? ` ${countdown}` : ""}`}
-                  </td>
-                  <td>{bookUsd(finiteOrNull(row.stats?.openInterest))}</td>
-                  <td>{bookUsd(row.stats?.dailyVolume)}</td>
-                  <td className={row.pnlPct == null ? "is-muted" : row.pnlPct >= 0 ? "is-up" : "is-down"}>
-                    {row.pnlPct == null
-                      ? "—"
-                      : `${row.pnlPct < 0 ? "" : ""}${row.pnlPct.toFixed(1)}%`}
-                  </td>
-                  <td className="markets-trade-cell">
+                  </span>
+                  <span>{bookUsd(finiteOrNull(row.stats?.openInterest))}</span>
+                  <span>{bookUsd(row.stats?.dailyVolume)}</span>
+                  <span>{row.pnlPct == null ? "—" : `${row.pnlPct.toFixed(1)}%`}</span>
+                  <span className="markets-trade-cell">
                     <Link className="markets-trade" to={`/trade?market=${row.key}`}>
                       Trade
                     </Link>
-                  </td>
-                </tr>
+                  </span>
+                </div>
               );
             })
           )}
-        </tbody>
-      </table>
+        </div>
+      </div>
     </div>
+    )}
     </>
   );
 }
 
-function SortHead({
+/**
+ * Figma header cell: the label at 50%; sortable columns add the
+ * caret-up-down icon (50% in the file) 4px after it. Figma shows no
+ * active-sort styling, so the direction is exposed to assistive tech only.
+ */
+function HeadCell({
   label,
   sortKey,
   sort,
   onSort,
 }: {
   label: string;
-  sortKey: SortKey;
-  sort: { key: SortKey; dir: "asc" | "desc" };
-  onSort: (key: SortKey) => void;
+  sortKey?: SortKey;
+  sort?: { key: SortKey; dir: "asc" | "desc" };
+  onSort?: (key: SortKey) => void;
 }) {
+  if (!sortKey || !sort || !onSort) {
+    return (
+      <span className="markets-head-cell">
+        <BlurMorph morphKey={label}>{label}</BlurMorph>
+      </span>
+    );
+  }
   const active = sort.key === sortKey;
   return (
-    <th>
-      <button type="button" className={active ? "is-active" : ""} onClick={() => onSort(sortKey)}>
-        {label}
-        <Caret dir={active ? sort.dir : undefined} />
+    <button
+      type="button"
+      className="markets-head-cell"
+      aria-label={
+        active
+          ? `${label}, sorted ${sort.dir === "asc" ? "ascending" : "descending"}`
+          : `Sort by ${label}`
+      }
+      onClick={() => onSort(sortKey)}
+    >
+      <BlurMorph morphKey={label}>{label}</BlurMorph>
+      <img src="/icons/caret-up-down-18.svg" alt="" aria-hidden width={18.72} height={18.72} />
+    </button>
+  );
+}
+
+/** Phone row target: a link to the market, or a button when picking in place. */
+function RowLink({
+  to,
+  onPick,
+  children,
+}: {
+  to: string;
+  onPick?: () => void;
+  children: ReactNode;
+}) {
+  if (onPick) {
+    return (
+      <button type="button" className="markets-mobile-link" onClick={onPick}>
+        {children}
       </button>
-    </th>
-  );
-}
-
-function Caret({ dir }: { dir?: "asc" | "desc" }) {
+    );
+  }
   return (
-    <svg width="8" height="10" viewBox="0 0 8 10" aria-hidden className="markets-caret">
-      <path d="M4 1.2 6.4 4H1.6L4 1.2Z" fill={dir === "asc" ? "#fff" : "rgba(255,255,255,0.35)"} />
-      <path d="M4 8.8 1.6 6h4.8L4 8.8Z" fill={dir === "desc" ? "#fff" : "rgba(255,255,255,0.35)"} />
-    </svg>
-  );
-}
-
-function Star({ filled }: { filled: boolean }) {
-  return (
-    <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden>
-      <path
-        d="M7 1.4 8.5 4.7l3.6.4-2.7 2.4.8 3.5L7 9.3 3.8 11l.8-3.5L1.9 5.1l3.6-.4L7 1.4Z"
-        fill={filled ? "#fff" : "none"}
-        stroke={filled ? "#fff" : "rgba(255,255,255,0.72)"}
-        strokeWidth="1"
-        strokeLinejoin="round"
-      />
-    </svg>
+    <Link className="markets-mobile-link" to={to}>
+      {children}
+    </Link>
   );
 }

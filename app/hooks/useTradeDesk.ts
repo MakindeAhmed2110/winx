@@ -69,8 +69,10 @@ import {
   proveUnshield,
 } from "../lib/privacy/prove";
 import { appendLeafAfterInsert, resyncVaultLeaves } from "../lib/privacy/vaultSync";
-import { requestKeeperMarkSync, requestServerMarkSync, settlementUpdatedAt } from "../lib/syncMarks";
+import { requestKeeperMarkSync, requestServerMarkSync, settlementUpdatedAt, syncAggregatorMarks } from "../lib/syncMarks";
 import { sendRelayedOpen, sendTimedClose } from "../lib/timed-tx";
+import { useDemoDesk } from "./useDemoDesk";
+import { useHyperliquidDesk } from "./useHyperliquidDesk";
 import type { TradeSuccess } from "../components/trade/TradeSuccessModal";
 
 function sleep(ms: number) {
@@ -329,7 +331,7 @@ export function useTradeDesk() {
   const [limitOrders, setLimitOrders] = useState<LocalLimitOrder[]>([]);
   const [ethDisplay, setEthDisplay] = useState("—");
   const [bottomTab, setBottomTab] = useState<
-    "positions" | "balances" | "notes" | "orders" | "history"
+    "positions" | "balances" | "notes" | "orders" | "history" | "orderHistory"
   >("positions");
   const liveMarkByMarket = useSettlementMarks();
   const fillingOrdersRef = useRef<Set<string>>(new Set());
@@ -483,7 +485,11 @@ export function useTradeDesk() {
     };
   }, [publicClient, refreshLocal]);
 
-  const { data: usdwBal, refetch: refetchUsdw } = useReadContract({
+  const {
+    data: usdwBal,
+    refetch: refetchUsdw,
+    isLoading: usdwLoading,
+  } = useReadContract({
     address: addresses.usdw,
     abi: erc20Abi,
     functionName: "balanceOf",
@@ -491,7 +497,7 @@ export function useTradeDesk() {
     query: { enabled: !!address, refetchInterval: 8_000 },
   });
 
-  const { data: mark } = useReadContract({
+  const { data: mark, isLoading: markLoading } = useReadContract({
     address: addresses.oracle,
     abi: oracleAbi,
     functionName: "getPrice",
@@ -2223,7 +2229,7 @@ export function useTradeDesk() {
     [marketKey],
   );
 
-  return {
+  const desk = {
     address,
     isConnected: isConnected || !!address,
     /** True when a wagmi signer is ready on Robinhood testnet. */
@@ -2282,8 +2288,18 @@ export function useTradeDesk() {
     onDownloadNotes,
     onDownloadNote,
     refetchUsdw,
+    /** First balance or oracle read still in flight. */
+    loading: usdwLoading || markLoading,
     busy: status.kind === "work",
+    /** Collateral shown in the order form ("USDC" on Hyperliquid). */
+    collateralSymbol: "USDW" as string,
+    venue: "private" as "private" | "hyperliquid",
+    /** Hyperliquid only: signed in with nothing deposited yet. */
+    needsDeposit: false,
   };
+  // `?demo=1` on the dev server swaps in the pretend account (lib/demo-account);
+  // otherwise trading goes to Hyperliquid unless VITE_VENUE=private.
+  return useHyperliquidDesk(useDemoDesk(desk));
 }
 
 export type TradeDeskState = ReturnType<typeof useTradeDesk>;

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
-import { createPortal } from "react-dom";
+import { Popup, PopupRow } from "../Popup";
 import { explorerTx } from "../../lib/config";
+import { DEMO_ADDRESS, demoAccount, demoActive } from "../../lib/demo-account";
 import { useOperatingAddress } from "../../lib/operating-wallet";
 
 type FaucetStatus = {
@@ -46,7 +47,10 @@ export function FaucetModal({
   onClose: () => void;
   onClaimed?: () => void;
 }) {
-  const address = useOperatingAddress();
+  const operating = useOperatingAddress();
+  // Demo account (?demo=1): claims top up the pretend account; nothing is sent.
+  const demoOn = demoActive();
+  const address = demoOn ? DEMO_ADDRESS : operating;
   const [status, setStatus] = useState<FaucetStatus | null>(null);
   const [now, setNow] = useState(Date.now());
   const [busy, setBusy] = useState(false);
@@ -57,6 +61,10 @@ export function FaucetModal({
   const loadStatus = useCallback(async (addr: string | undefined) => {
     if (!addr) {
       setStatus({ available: false });
+      return;
+    }
+    if (demoActive()) {
+      setStatus({ available: true });
       return;
     }
     try {
@@ -75,15 +83,6 @@ export function FaucetModal({
     setError(null);
     void loadStatus(address);
   }, [open, address, loadStatus]);
-
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
 
   useEffect(() => {
     if (!open) return;
@@ -106,6 +105,15 @@ export function FaucetModal({
     setBusy(true);
     setError(null);
     try {
+      if (demoOn) {
+        await new Promise((resolve) => setTimeout(resolve, 900));
+        demoAccount.faucet();
+        setTxHash("demo");
+        setEthTxHash("demo");
+        setStatus({ available: false, amount: "1000", ethAmount: "0.025", nextClaimAt: Date.now() });
+        onClaimed?.();
+        return;
+      }
       const res = await fetch("/api/faucet", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -145,128 +153,74 @@ export function FaucetModal({
     }
   }
 
-  return createPortal(
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="faucet-title"
-      className="book-in fixed inset-0 z-[80] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
-      onClick={onClose}
-    >
-      <div
-        className="relative w-full max-w-[400px] overflow-hidden border border-white/10 bg-[#0a0c10] p-6 shadow-2xl"
-        style={{ borderRadius: 4 }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <span
-          aria-hidden
-          className="pointer-events-none absolute -top-16 left-1/2 h-32 w-48 -translate-x-1/2 rounded-full blur-3xl"
-          style={{ background: "rgba(16,237,191,0.18)" }}
-        />
-
-        <div className="relative flex items-start justify-between gap-3">
-          <div>
-            <p className="text-[10px] tracking-[0.22em] text-fog uppercase">Testnet</p>
-            <h2
-              id="faucet-title"
-              className="mt-1 font-[family-name:var(--font-display)] text-lg tracking-wide text-paper"
-            >
-              Faucet
-            </h2>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="text-[11px] text-fog hover:text-paper"
-          >
-            Close
-          </button>
+  // The shared popup frame (Deposit, Withdraw, Swap): the note, info rows,
+  // then the white button.
+  const sentLabel = txHash && ethTxHash ? "1,000 USDW + 0.025 ETH sent" : ethTxHash ? "0.025 ETH sent" : "1,000 USDW sent";
+  return (
+    <Popup title="Faucet" busy={busy} soft onClose={onClose}>
+      <div className="fig-body">
+        <div className="fig-note">
+          {sent ? (
+            <>
+              <p className="is-up">{sentLabel}</p>
+              <span>{demoOn ? "Demo account: nothing was sent." : "It can take a few seconds to show."}</span>
+            </>
+          ) : (
+            <>
+              <p>Claim 1,000 USDW and 0.025 ETH to the connected wallet.</p>
+              <span>Testnet only. One drop per address every 24 hours.</span>
+            </>
+          )}
         </div>
-
-        <p className="relative mt-3 text-[13px] leading-relaxed text-mist">
-          Claim <span className="tabular-nums text-paper">1,000 $USDW</span> and{" "}
-          <span className="tabular-nums text-paper">0.025 ETH</span> to the connected
-          wallet. One drop per address every 24 hours.
-        </p>
-
-        <div
-          className="relative mt-5 flex flex-col gap-2.5 bg-white/[0.03] p-3"
-          style={{ borderRadius: 2 }}
-        >
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-[11px] text-fog">Amount</span>
-            <span className="text-[13px] tabular-nums text-paper">1,000 USDW + 0.025 ETH</span>
-          </div>
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-[11px] text-fog">Recipient</span>
-            <span className="text-[12px] tabular-nums text-paper">
-              {address ? shortAddr(address) : "Not connected"}
-            </span>
-          </div>
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-[11px] text-fog">Cooldown</span>
-            <span className="text-[12px] tabular-nums text-paper">
-              {txHash || locked ? formatCountdown(retryMs) : "Ready"}
-            </span>
-          </div>
+        <div className="fig-rows">
+          <PopupRow label="Amount">1,000 USDW + 0.025 ETH</PopupRow>
+          <PopupRow label="Recipient">
+            {address ? <span className="fig-addr">{shortAddr(address)}</span> : "Not connected"}
+          </PopupRow>
+          <PopupRow label="Cooldown">{sent || locked ? formatCountdown(retryMs) : "Ready"}</PopupRow>
+          {sent && !demoOn ? (
+            <PopupRow label="Transactions">
+              <span className="fig-row-links">
+                {txHash ? (
+                  <a className="fig-row-link" href={explorerTx(txHash)} target="_blank" rel="noreferrer">
+                    USDW
+                  </a>
+                ) : null}
+                {ethTxHash ? (
+                  <a className="fig-row-link" href={explorerTx(ethTxHash)} target="_blank" rel="noreferrer">
+                    ETH
+                  </a>
+                ) : null}
+              </span>
+            </PopupRow>
+          ) : null}
         </div>
-
-        {sent ? (
-          <div className="relative mt-4 text-center">
-            <p className="text-[13px]" style={{ color: "var(--trade-green)" }}>
-              {txHash && ethTxHash
-                ? "1,000 USDW + 0.025 ETH sent"
-                : ethTxHash
-                  ? "0.025 ETH sent"
-                  : "1,000 USDW sent"}
-            </p>
-            {txHash ? (
-              <a
-                href={explorerTx(txHash)}
-                target="_blank"
-                rel="noreferrer"
-                className="mt-1 inline-block text-[11px] text-fog underline hover:text-paper"
-              >
-                View USDW transaction
-              </a>
-            ) : null}
-            {ethTxHash ? (
-              <a
-                href={explorerTx(ethTxHash)}
-                target="_blank"
-                rel="noreferrer"
-                className="mt-1 ml-3 inline-block text-[11px] text-fog underline hover:text-paper"
-              >
-                View ETH transaction
-              </a>
-            ) : null}
-          </div>
-        ) : null}
-
-        {error ? (
-          <p className="relative mt-3 text-[12px] text-[#f63d6d]">{error}</p>
-        ) : null}
-
+      </div>
+      {error ? <p className="fig-error">{error}</p> : null}
+      {sent ? (
+        <button type="button" className="fig-btn" onClick={onClose}>
+          <span>Done</span>
+        </button>
+      ) : (
         <button
           type="button"
-          className="trade-place-btn relative mt-5 w-full py-2.5 disabled:opacity-50"
-          disabled={!address || busy || locked || sent}
+          className="fig-btn"
+          disabled={!address || busy || locked}
           onClick={() => void claim()}
         >
-          {!address
-            ? "Connect wallet"
-            : busy
-              ? "Sending…"
-              : sent
-                ? "Claimed"
+          <span>
+            {!address
+              ? "Connect wallet"
+              : busy
+                ? "Sending…"
                 : locked
                   ? `Available in ${formatCountdown(retryMs)}`
                   : gasOnly
                     ? "Claim 0.025 ETH"
                     : "Claim 1,000 USDW + 0.025 ETH"}
+          </span>
         </button>
-      </div>
-    </div>,
-    document.body,
+      )}
+    </Popup>
   );
 }

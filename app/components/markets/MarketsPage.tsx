@@ -1,10 +1,19 @@
 import { useEffect, useMemo, useState } from "react";
+import { CardGlow } from "../CardGlow";
+import { MorphStage } from "../MorphStage";
+import { MarketsCardSkeleton, MarketsTabsSkeleton } from "../PageSkeletons";
+import { SkeletonCover, skelHost } from "../trade/TradeSkeletons";
+import { usePageReadyGate } from "../../lib/page-ready";
+import { PageBackdrop } from "../PageBackdrop";
+import { TabFrame } from "../TabFrame";
+import { MARKETS_GLOW } from "./markets-glow";
+import { TradeFooter } from "../trade/TradeFooter";
 import { TradeHeader } from "../trade/TradeHeader";
-import { MobileTradeDock } from "../trade/MobileTradeDock";
 import { useCmcQuotes } from "../../hooks/useCmcQuote";
 import { useListedMarkets } from "../../hooks/useListedMarkets";
 import { useMarketsBoard } from "../../hooks/useMarketsBoard";
 import { useNow } from "../../hooks/use-poll";
+import { demoActive, readDemoState } from "../../lib/demo-account";
 import { loadStore, type LocalPosition } from "../../lib/privacy/notes";
 import { MARKET_RANGES, type RangeId } from "../../lib/markets-board";
 import { MarketsHeatmap } from "./MarketsHeatmap";
@@ -32,11 +41,16 @@ export function MarketsPage() {
   const [watched, setWatched] = useState<Set<string>>(() => readWatch());
   const [positions, setPositions] = useState<LocalPosition[]>([]);
   const quotes = useMarketsBoard(listed, range);
+  // Perps' skeleton behaviour: shimmer until the list, every market's quote,
+  // images and fonts are in, then fade the content in once.
+  const { phase, revealed } = usePageReadyGate(
+    listed != null && listed.every((m) => quotes[m.key]?.stats != null),
+  );
   const cmc = useCmcQuotes((listed ?? []).map((market) => market.cmcId));
   const now = useNow();
 
   useEffect(() => {
-    const read = () => setPositions(loadStore().positions);
+    const read = () => setPositions(demoActive() ? readDemoState().positions : loadStore().positions);
     read();
     const id = window.setInterval(read, 3_000);
     window.addEventListener("storage", read);
@@ -76,13 +90,43 @@ export function MarketsPage() {
     return out;
   }, [listed, quotes, range, cmc]);
 
+  // Figma timeframe selector: sits at the right of the card's top row.
+  const ranges = (
+    <div className="markets-ranges" role="group" aria-label="Range">
+      {MARKET_RANGES.map((item) => (
+        <button
+          key={item.id}
+          type="button"
+          aria-pressed={range === item.id}
+          className={range === item.id ? "is-active" : ""}
+          onClick={() => setRange(item.id)}
+        >
+          {item.label}
+        </button>
+      ))}
+    </div>
+  );
+
   return (
     <div className="markets-page">
+      <PageBackdrop streak="markets" />
       <TradeHeader />
+      {/* Figma "Markets": a 1368px column, the 40px title, then 50px down the
+          tabs, and 17px under them the card. */}
       <main className="markets-main">
         <h1 className="markets-title">Markets</h1>
 
-        <div className="markets-tabs" role="tablist" aria-label="Market views">
+        {/* One frame slides between the tabs instead of each drawing its own. */}
+        <div
+          className={`markets-tabs has-frame ${skelHost(phase)}`}
+          role="tablist"
+          aria-label="Market views"
+          aria-busy={!revealed}
+        >
+          <SkeletonCover phase={phase}>
+            <MarketsTabsSkeleton />
+          </SkeletonCover>
+          <TabFrame active={tab} />
           {(
             [
               ["overview", "Overview"],
@@ -98,40 +142,46 @@ export function MarketsPage() {
               className={`markets-tab ${tab === id ? "is-active" : ""}`}
               onClick={() => setTab(id)}
             >
-              {label}
+              <span>{label}</span>
             </button>
           ))}
         </div>
 
-        <div className="markets-stage">
-          <div className="markets-ranges" role="group" aria-label="Range">
-            {MARKET_RANGES.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                className={range === item.id ? "is-active" : ""}
-                onClick={() => setRange(item.id)}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
-
+        {/* Switching tabs blur-morphs the card's contents and eases its size. */}
+        <div className={`markets-stage-host ${skelHost(phase)}`} aria-busy={!revealed}>
+          <SkeletonCover phase={phase}>
+            <MarketsCardSkeleton />
+          </SkeletonCover>
+        <MorphStage
+          className="markets-stage"
+          animate={phase === "done"}
+          id={listed == null ? "loading" : tab}
+        >
           {listed == null ? (
             <section className="markets-panel markets-loading">Loading listed markets…</section>
           ) : tab === "heatmap" ? (
-            <MarketsHeatmap listed={listed} quotes={quotes} moves={moves} />
+            <MarketsHeatmap listed={listed} quotes={quotes} moves={moves} ranges={ranges} />
           ) : (
             <section className="markets-panel">
-              <label className="markets-search">
-                <span className="sr-only">Search markets</span>
-                <input
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder="Search"
-                />
-                <img src="/logo/markets/search.svg" alt="" width={16} height={16} className="markets-search-icon" />
-              </label>
+              <CardGlow layers={MARKETS_GLOW} className="-z-10" />
+              <div className="markets-toolbar">
+                <label className="markets-search">
+                  <span className="sr-only">Search markets</span>
+                  <input
+                    value={query}
+                    onChange={(event) => setQuery(event.target.value)}
+                    placeholder="Search"
+                  />
+                  <img
+                    src="/icons/magnifying-glass-16.svg"
+                    alt=""
+                    width={16}
+                    height={16}
+                    className="markets-search-icon"
+                  />
+                </label>
+                {ranges}
+              </div>
               <MarketsTable
                 listed={listed}
                 quotes={quotes}
@@ -145,9 +195,10 @@ export function MarketsPage() {
               />
             </section>
           )}
+        </MorphStage>
         </div>
       </main>
-      <MobileTradeDock active="markets" showSides={false} />
+      <TradeFooter />
     </div>
   );
 }

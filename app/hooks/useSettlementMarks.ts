@@ -2,6 +2,9 @@ import { markets } from "../lib/config";
 import { useLiveMark } from "./use-live-mark";
 import { useMarketStats } from "./use-market-stats";
 import { useRhQuote } from "./useRhQuote";
+import { useHyperliquidMids } from "./useHyperliquidMid";
+import { VENUE, hlCoinFor } from "../lib/hyperliquid/client";
+import { demoActive } from "../lib/demo-account";
 
 /**
  * Position marks for every listed market. Crypto uses the Extended book,
@@ -45,7 +48,12 @@ export function useSettlementMarks(): Record<number, number | null> {
     stats: { markPrice?: number; indexPrice?: number } | undefined,
   ) => live ?? stats?.markPrice ?? stats?.indexPrice ?? null;
 
-  return {
+  // Trading on Hyperliquid: crypto positions are marked at the prices of the
+  // network they trade on (testnet prices differ from the real ones).
+  const onHl = VENUE === "hyperliquid" && !demoActive();
+  const hlMids = useHyperliquidMids("trade", onHl);
+
+  const marks: Record<number, number | null> = {
     [markets.btc.id]: book(btcLive, btc),
     [markets.eth.id]: book(ethLive, eth),
     [markets.bnb.id]: book(bnbLive, bnb),
@@ -66,4 +74,12 @@ export function useSettlementMarks(): Record<number, number | null> {
     [markets.aapl.id]: aapl.price,
     [markets.ant.id]: ant.price,
   };
+  if (onHl) {
+    for (const market of Object.values(markets)) {
+      const coin = hlCoinFor(market);
+      const mid = coin ? Number(hlMids[coin]) : NaN;
+      if (Number.isFinite(mid) && mid > 0) marks[market.id] = mid;
+    }
+  }
+  return marks;
 }

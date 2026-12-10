@@ -1,5 +1,7 @@
 import { lazy, Suspense } from "react";
+import { DemoAccountButton } from "./auth/DemoAccountButton";
 import { usePrivyStatus } from "./auth/privy-status";
+import { demoActive } from "../lib/demo-account";
 
 const ConnectedPrivyButton = lazy(() => import("./auth/ConnectedPrivyButton"));
 
@@ -14,6 +16,8 @@ export function ConnectLabel() {
 
 export function ConnectButton() {
   const status = usePrivyStatus();
+
+  if (demoActive()) return <DemoAccountButton />;
 
   if (status !== "ready") {
     return (

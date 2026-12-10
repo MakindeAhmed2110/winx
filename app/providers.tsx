@@ -15,6 +15,7 @@ import {
   type PrivyStatus,
 } from "./components/auth/privy-status";
 import { robinhoodTestnet } from "./lib/config";
+import { FUNDING_CHAINS } from "./lib/venue";
 import { privyAppId } from "./lib/privy-env";
 
 const PrivyApp = lazy(() => import("./privy-app"));
@@ -25,10 +26,11 @@ if (typeof window !== "undefined") {
 
 /** Fallback wagmi config used before Privy chunk mounts. */
 const fallbackWagmi = createConfig({
-  chains: [robinhoodTestnet],
+  chains: [robinhoodTestnet, ...FUNDING_CHAINS],
   connectors: [injected({ shimDisconnect: true })],
   transports: {
     [robinhoodTestnet.id]: http(robinhoodTestnet.rpcUrls.default.http[0]),
+    ...Object.fromEntries(FUNDING_CHAINS.map((chain) => [chain.id, http()])),
   },
   ssr: false,
 });

@@ -1,8 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { fetchCmcChart, slicePoints } from "../lib/cmc";
 import { fetchRhQuote } from "../lib/rh";
-import { extendedMarketStatsUrl, liveMarketFetch, parseMarketStats, type MarketStats } from "../lib/market-stats";
-import type { ListedMarket, RangeId } from "../lib/markets-board";
+import type { MarketStats } from "../lib/market-stats";
+import { marketStatsSnapshot, subscribeMarketStats } from "./use-market-stats";
+import { MARKET_RANGES, type ListedMarket, type RangeId } from "../lib/markets-board";
+
+export type BoardQuote = {
+  stats?: MarketStats;
+  closes: number[];
+};
 
 const RANGE_SECONDS: Record<RangeId, number> = {
   "1d": 86_400,
@@ -20,23 +26,9 @@ const CMC_RANGE: Record<RangeId, string> = {
   "1m": "1M",
 };
 
-export type BoardQuote = {
-  stats?: MarketStats;
-  closes: number[];
-};
+type Series = { closes: number[]; volume: number };
 
-async function fetchStats(extendedMarket: string): Promise<MarketStats | null> {
-  const res = await fetch(extendedMarketStatsUrl(extendedMarket), liveMarketFetch);
-  if (!res.ok) return null;
-  const body = (await res.json()) as {
-    status: string;
-    data?: { marketStats: Record<string, string | number> }[];
-  };
-  if (body.status !== "OK" || !body.data?.[0]?.marketStats) return null;
-  return parseMarketStats(body.data[0].marketStats);
-}
-
-async function fetchSeries(market: ListedMarket, range: RangeId) {
+async function fetchSeries(market: ListedMarket, range: RangeId): Promise<Series> {
   const points = slicePoints(await fetchCmcChart(market.cmcId, CMC_RANGE[range]), RANGE_SECONDS[range]);
   const closes = points.map((point) => point.price);
   const volume = points[points.length - 1]?.volume ?? 0;
@@ -63,26 +55,49 @@ function statsFromSeries(closes: number[], volume: number): MarketStats {
   };
 }
 
-/** Live Extended marks, funding, and range candles for the listed markets. */
+/** Markets with neither an Extended book nor a Robinhood quote: stats come from the chart. */
+const quoteOnly = (market: ListedMarket) => !market.extendedMarket && !market.rh;
+
+/**
+ * Live marks, funding, and range charts for the listed markets. Extended
+ * markets use the shared stats poll (use-market-stats); stocks use Robinhood
+ * quotes. Charts for every range are loaded up front (and refreshed together),
+ * so switching 1D / 2D / 7D / 2W / 1M on the heatmap is instant.
+ */
 export function useMarketsBoard(listed: ListedMarket[] | null, range: RangeId) {
-  const [quotes, setQuotes] = useState<Record<string, BoardQuote>>({});
+  const [stats, setStats] = useState<Record<string, MarketStats>>({});
+  const [series, setSeries] = useState<Partial<Record<RangeId, Record<string, Series>>>>({});
   const key = listed?.map((market) => market.key).join("|") ?? "";
 
+  // Extended markets: the same shared poll the Perps ticker and picker use.
   useEffect(() => {
-    if (!listed?.length) return;
-    let cancelled = false;
+    const extended = (listed ?? []).filter((market) => market.extendedMarket);
+    if (!extended.length) return;
+    const sync = () => {
+      setStats((prev) => {
+        const merged = { ...prev };
+        for (const market of extended) {
+          const data = marketStatsSnapshot(market.extendedMarket).data;
+          if (data) merged[market.key] = data;
+        }
+        return merged;
+      });
+    };
+    const unsubscribe = extended.map((market) => subscribeMarketStats(market.extendedMarket, 3_000, sync));
+    sync();
+    return () => unsubscribe.forEach((stop) => stop());
+  }, [key, listed]);
 
-    const loadStats = async () => {
+  // Stocks without an Extended book: Robinhood quotes.
+  useEffect(() => {
+    const quoted = (listed ?? []).filter((market) => !market.extendedMarket && market.rh);
+    if (!quoted.length) return;
+    let cancelled = false;
+    const load = async () => {
       const next: Record<string, MarketStats> = {};
       await Promise.all(
-        listed.map(async (market) => {
+        quoted.map(async (market) => {
           try {
-            if (market.extendedMarket) {
-              const stats = await fetchStats(market.extendedMarket);
-              if (stats) next[market.key] = stats;
-              return;
-            }
-            if (!market.rh) return;
             const quote = await fetchRhQuote(market.rh);
             if (quote.price == null) return;
             next[market.key] = statsFromSeries([quote.price, quote.price], quote.volume ?? 0);
@@ -91,59 +106,53 @@ export function useMarketsBoard(listed: ListedMarket[] | null, range: RangeId) {
           }
         }),
       );
-      if (cancelled) return;
-      setQuotes((prev) => {
-        const merged = { ...prev };
-        for (const [id, stats] of Object.entries(next)) {
-          merged[id] = { closes: prev[id]?.closes ?? [], stats };
-        }
-        return merged;
-      });
+      if (!cancelled) setStats((prev) => ({ ...prev, ...next }));
     };
-
-    void loadStats();
-    const id = window.setInterval(() => void loadStats(), 3_000);
+    void load();
+    const id = window.setInterval(() => void load(), 3_000);
     return () => {
       cancelled = true;
       window.clearInterval(id);
     };
   }, [key, listed]);
 
+  // Charts for every range; each range lands on its own as soon as it is in.
   useEffect(() => {
     if (!listed?.length) return;
     let cancelled = false;
-
-    const loadCandles = async () => {
-      const next: Record<string, { closes: number[]; volume: number; quoteOnly: boolean }> = {};
+    const loadRange = async (id: RangeId) => {
+      const next: Record<string, Series> = {};
       await Promise.all(
         listed.map(async (market) => {
           if (!market.cmcId) return;
           try {
-            const series = await fetchSeries(market, range);
-            next[market.key] = { ...series, quoteOnly: !market.extendedMarket && !market.rh };
+            next[market.key] = await fetchSeries(market, id);
           } catch {
-            next[market.key] = { closes: [], volume: 0, quoteOnly: !market.extendedMarket && !market.rh };
+            next[market.key] = { closes: [], volume: 0 };
           }
         }),
       );
-      if (cancelled) return;
-      setQuotes((prev) => {
-        const merged = { ...prev };
-        for (const [id, series] of Object.entries(next)) {
-          const stats = series.quoteOnly ? statsFromSeries(series.closes, series.volume) : prev[id]?.stats;
-          merged[id] = { stats, closes: series.closes };
-        }
-        return merged;
-      });
+      if (!cancelled) setSeries((prev) => ({ ...prev, [id]: next }));
     };
-
-    void loadCandles();
-    const id = window.setInterval(() => void loadCandles(), 20_000);
+    const loadAll = () => {
+      for (const item of MARKET_RANGES) void loadRange(item.id);
+    };
+    loadAll();
+    const id = window.setInterval(loadAll, 20_000);
     return () => {
       cancelled = true;
       window.clearInterval(id);
     };
-  }, [key, range, listed]);
+  }, [key, listed]);
 
-  return quotes;
+  return useMemo(() => {
+    const out: Record<string, BoardQuote> = {};
+    const current = series[range] ?? {};
+    for (const market of listed ?? []) {
+      const line = current[market.key];
+      const fromChart = quoteOnly(market) && line ? statsFromSeries(line.closes, line.volume) : undefined;
+      out[market.key] = { stats: fromChart ?? stats[market.key], closes: line?.closes ?? [] };
+    }
+    return out;
+  }, [listed, stats, series, range]);
 }

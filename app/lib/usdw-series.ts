@@ -15,6 +15,14 @@ const RANGE_DAYS: Record<string, number> = {
   All: 14,
 };
 
+/** How many days of transfer history a range reads (the widest covers them all). */
+export function historyDays(range: string): number {
+  return RANGE_DAYS[range] ?? 1;
+}
+
+/** The range whose history covers every other range's. */
+export const WIDEST_HISTORY = Object.entries(RANGE_DAYS).reduce((a, b) => (b[1] > a[1] ? b : a))[0];
+
 const CHUNK = 80_000n;
 const MAX_BLOCKS = 700_000n;
 
@@ -44,7 +52,16 @@ function isInternal(address: `0x${string}`) {
 }
 
 /** External USDW inflows and outflows. Shielding into the vault is not a portfolio loss. */
-export async function loadPrincipalSteps(address: `0x${string}`, range: string): Promise<CashStep[]> {
+/**
+ * USDW balance history as cash steps, one list per Portfolio balance view:
+ * - total: external inflows and outflows only (shielding moves USDW within the
+ *   portfolio, so it isn't a gain or loss);
+ * - wallet: every transfer in or out of the wallet, shielding included;
+ * - shielded: moves into the vault (shielding) and back out (unshielding).
+ */
+export type PrincipalSteps = { total: CashStep[]; wallet: CashStep[]; shielded: CashStep[] };
+
+export async function loadPrincipalSteps(address: `0x${string}`, range: string): Promise<PrincipalSteps> {
   const rpc = client();
   const latest = await rpc.getBlock({ blockTag: "latest" });
   const perDay = await blocksPerDay(rpc, latest.number, latest.timestamp);
@@ -94,8 +111,11 @@ export async function loadPrincipalSteps(address: `0x${string}`, range: string):
   }
 
   const me = address.toLowerCase();
+  const vault = addresses.vault.toLowerCase();
   const seen = new Set<string>();
-  const steps: CashStep[] = [];
+  const total: CashStep[] = [];
+  const wallet: CashStep[] = [];
+  const shielded: CashStep[] = [];
   for (const log of parts) {
     const id = `${log.blockNumber}:${log.from}:${log.to}:${log.value}`;
     if (seen.has(id)) continue;
@@ -103,11 +123,20 @@ export async function loadPrincipalSteps(address: `0x${string}`, range: string):
     const from = log.from.toLowerCase();
     const to = log.to.toLowerCase();
     const amount = Number(log.value) / 1e6;
+    const t = timeOf(log.blockNumber);
     let delta = 0;
     if (to === me && from !== me && !isInternal(log.from)) delta += amount;
     if (from === me && to !== me && !isInternal(log.to)) delta -= amount;
-    if (delta !== 0) steps.push({ t: timeOf(log.blockNumber), delta });
+    if (delta !== 0) total.push({ t, delta });
+    let walletDelta = 0;
+    if (to === me && from !== me) walletDelta += amount;
+    if (from === me && to !== me) walletDelta -= amount;
+    if (walletDelta !== 0) wallet.push({ t, delta: walletDelta });
+    let shieldDelta = 0;
+    if (from === me && to === vault) shieldDelta += amount;
+    if (from === vault && to === me) shieldDelta -= amount;
+    if (shieldDelta !== 0) shielded.push({ t, delta: shieldDelta });
   }
-  steps.sort((a, b) => a.t - b.t);
-  return steps;
+  const byTime = (a: CashStep, b: CashStep) => a.t - b.t;
+  return { total: total.sort(byTime), wallet: wallet.sort(byTime), shielded: shielded.sort(byTime) };
 }

@@ -1,18 +1,61 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef, type CSSProperties } from "react";
+import { createPortal } from "react-dom";
 import { useLocation, useNavigate } from "react-router";
 import { usePrivyStatus } from "../auth/privy-status";
 import { PrivyAddressSync } from "../../hooks/useSessionAddress";
 import { useTradeDesk } from "../../hooks/useTradeDesk";
+import { PageReadyProvider, usePageReadyGate } from "../../lib/page-ready";
+import { useTabActive } from "../../lib/tab-alive";
 import { useMediaQuery } from "../../lib/use-media-query";
+import { useOrderMotion } from "../../lib/order-motion";
 import { MarketTicker } from "./MarketTicker";
 import { MobileOrderSheet } from "./MobileOrderSheet";
-import { MobileTradeDock } from "./MobileTradeDock";
+import { useTradeDock } from "./MobileDockContext";
 import { OrderBook } from "./OrderBook";
 import { OrderForm } from "./OrderForm";
 import { PositionsPanel } from "./PositionsPanel";
+import { CardGlow, type GlowLayer } from "../CardGlow";
+import { PageBackdrop } from "../PageBackdrop";
+import { TradeFooter } from "./TradeFooter";
 import { TradeHeader } from "./TradeHeader";
+import { ResizeHandle, usePersistedNumber } from "./ResizeHandle";
 import { TradeSuccessModal } from "./TradeSuccessModal";
 import { TradingChart } from "./TradingChart";
+import {
+  BookSkeleton,
+  ChartSkeleton,
+  OrderFormSkeleton,
+  PaneTabsSkeleton,
+  PositionsSkeleton,
+  SkeletonCover,
+  TickerSkeleton,
+  TradesSkeleton,
+  skelHost,
+} from "./TradeSkeletons";
+
+/** Figma sizes the drag handles start from and return to on double-click. */
+const CHART_H = 566.94;
+const ORDER_W = 407;
+/** Smallest chart, positions area (its min-height), order panel and left column. */
+const CHART_MIN = 320;
+const POSITIONS_MIN = 344;
+const ORDER_MIN = 340;
+const ORDER_MAX = 640;
+const LEFT_MIN = 720;
+
+/**
+ * The market card's two Figma glows (card 1261 x 649.94 in Figma).
+ *
+ * The TradingView chart paints an opaque background, which would hide a glow
+ * placed behind it, so here the glow sits on top at 10%. Over the card's
+ * near-black background that looks the same as a glow behind it. (A screen
+ * blend doesn't reach into the chart's iframe in Chrome, so this uses normal
+ * blending.)
+ */
+const MARKET_GLOW: readonly GlowLayer[] = [
+  { left: "-63.8%", top: "3%", width: "220.8%", height: "52.59%", rotate: 37.2 },
+  { left: "7.0%", top: "-40.77%", width: "134.57%", height: "89.26%", rotate: 30.1 },
+];
 
 /** Book sits beside the chart only from this width (matches example/frontend). */
 const BOOK_BESIDE_CHART = "(min-width: 1280px)";
@@ -37,8 +80,17 @@ export function TradePage() {
   const bookBeside = useMediaQuery(BOOK_BESIDE_CHART);
   const desktop = useMediaQuery(DESKTOP);
   const bookHidden = bookBeside ? bookCollapsed : false;
-  const navActive =
-    location.hash === "#portfolio" ? "portfolio" : "perps";
+  // Figma "Drag" handles: the chart + book height and the order panel width
+  // can be dragged, and are remembered on this device.
+  const [chartH, setChartH] = usePersistedNumber("winx.layout.chartH", CHART_H);
+  const [orderW, setOrderW] = usePersistedNumber("winx.layout.orderW", ORDER_W);
+  const leftColRef = useRef<HTMLDivElement>(null);
+  // Every loading panel shows a shimmer skeleton, and Long / Short stay hidden,
+  // until the chart, books, ticker, wallet reads, auth, images and fonts are in.
+  const { phase, revealed, report } = usePageReadyGate(
+    privyStatus !== "loading" && !desk.loading,
+  );
+  const loading = !revealed;
 
   useEffect(() => {
     if (location.hash === "#portfolio") {
@@ -47,12 +99,40 @@ export function TradePage() {
   }, [location.hash, navigate]);
 
   const openSide = (long: boolean) => {
+    if (!revealed) return;
     desk.setIsLong(long);
     setOrderOpen(true);
   };
 
+  // Phones: the dock is shared with Markets and Portfolio (routes/dock-layout.tsx).
+  // Long / Short grow its bar into Figma's "Order flow" ticket, portalled in here.
+  // Perps stays mounted behind Markets and Portfolio (dock-layout.tsx); the
+  // ticket and the success popup wait there until you come back.
+  const tabActive = useTabActive();
+  // The desktop Place order button plays out its success first.
+  const orderMotion = useOrderMotion();
+  const holdOpenSuccess = orderMotion && desk.success?.kind === "open";
+  const flowOpen = orderOpen && !desktop && tabActive;
+  const flowHost = useTradeDock(
+    {
+      onLong: () => openSide(true),
+      onShort: () => openSide(false),
+      onDismissFlow: () => {
+        if (desk.busy) return;
+        // The ticket already showed "Order has been filled".
+        if (desk.success?.kind === "open") desk.dismissSuccess();
+        setOrderOpen(false);
+      },
+    },
+    flowOpen,
+    phase,
+  );
+
   return (
-    <div className="trade-desk relative flex h-dvh min-h-0 flex-col overflow-hidden text-paper lg:min-h-[780px]">
+    <PageReadyProvider value={report}>
+    <div className="trade-desk relative isolate flex h-dvh min-h-0 flex-col overflow-hidden text-paper">
+      {/* The page scrolls on desktop; the glows stay pinned to the window. */}
+      <PageBackdrop bottom fixed />
       <div className="noise opacity-[0.06]" />
       {privyStatus === "ready" ? <PrivyAddressSync onAddress={desk.onPrivyAddress} /> : null}
 
@@ -62,111 +142,206 @@ export function TradePage() {
         }}
       />
 
-      <div className="trade-shell relative z-10 mx-0 mb-0 min-h-0 flex-1 md:mx-2.5 md:mb-2.5 lg:mx-2">
+      {/* Desktop frame from Figma (1728 x 1117): content 25px from each side,
+          top at y 58 (1px under the 59px header), 23px above the 32px footer. */}
+      <div className="trade-shell relative z-10 mx-0 mb-0 min-h-0 flex-1 md:mx-2.5 md:mb-2.5 lg:mx-[25px] lg:-mt-px lg:mb-[23px]">
         <div className="trade-shell-inner relative z-[1] h-full min-h-0">
-          <div className="no-scrollbar flex h-full flex-col gap-4 overflow-x-hidden overflow-y-auto overscroll-x-none px-3 pt-3 pb-[148px] sm:px-6 lg:flex-row lg:gap-0 lg:overflow-hidden lg:p-0 lg:pb-0">
-            <div className="no-scrollbar max-lg:contents lg:min-w-0 lg:flex-1 lg:overflow-auto lg:pt-[22px] lg:pr-[11px] lg:pb-6 lg:pl-2">
-              <div className="max-lg:order-1">
-                <MarketTicker
-                  marketKey={desk.marketKey}
-                  onSelect={desk.selectMarket}
-                  markUsd={desk.markUsd}
-                  leverage={desk.leverage}
-                />
-              </div>
-
-              <div className="trade-mobile-panes max-lg:order-2 lg:hidden">
-                {(
-                  [
-                    ["chart", "Chart"],
-                    ["book", "Order book"],
-                    ["trades", "Trades"],
-                  ] as const
-                ).map(([id, label]) => (
-                  <button
-                    key={id}
-                    type="button"
-                    className={`trade-mobile-pane ${mobilePane === id ? "is-active" : ""}`}
-                    onClick={() => setMobilePane(id)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-
-              <div className="trade-chart-book max-lg:contents lg:mt-[26px] lg:flex lg:flex-col lg:items-stretch lg:gap-4 xl:flex-row xl:items-stretch xl:gap-2">
-                <div
-                  className={`flex min-w-0 max-lg:order-2 lg:min-w-0 lg:flex-1 ${
-                    mobilePane === "chart" ? "" : "max-lg:hidden"
-                  }`}
-                >
-                  <div className="trade-chart-wrap trade-chart-wrap-mobile w-full min-w-0">
-                    <TradingChart marketKey={desk.marketKey} />
-                  </div>
+          <div className="no-scrollbar flex h-full flex-col overflow-x-hidden overflow-y-auto overscroll-x-none px-5 pb-[138px] lg:flex-row lg:gap-0 lg:overflow-hidden lg:p-0 lg:pb-0">
+            {/* Figma left column: the market card (ticker, chart, book) and the
+                account panel under it, 10px apart. The account panel takes the
+                rest of the height; below ~1117px tall the column scrolls. */}
+            <div
+              ref={leftColRef}
+              className="no-scrollbar max-lg:contents lg:flex lg:min-w-0 lg:flex-1 lg:flex-col lg:overflow-y-auto"
+            >
+              {/* Figma market card: black 82% with two faint purple glows, a 1px
+                  white 7% inside stroke and 10px padding inside the stroke.
+                  z-[1] keeps the market dropdown above the account panel where
+                  it hangs past the card. Figma also gives the card a 40.95px
+                  backdrop blur; it's left off because the page behind is a
+                  flat colour (so it changes nothing) and a blur here would stop
+                  the dropdown's own blur reaching the account panel.
+                  Phones: Figma "Market header" card holding the pair row,
+                  the Chart / Order book / Trades tabs and the selected pane. */}
+              <div className="trade-market-card lg:relative lg:z-[1] lg:isolate lg:flex lg:shrink-0 lg:flex-col lg:gap-[15px] lg:bg-black/[0.82] lg:p-[11px] lg:shadow-[inset_0_0_0_1px_rgba(255,255,255,0.07)]">
+                <CardGlow layers={MARKET_GLOW} className="z-[5]" />
+                <div className={`lg:p-2.5 ${skelHost(phase)}`} aria-busy={loading}>
+                  <SkeletonCover phase={phase}>
+                    <TickerSkeleton />
+                  </SkeletonCover>
+                  <MarketTicker
+                    marketKey={desk.marketKey}
+                    onSelect={desk.selectMarket}
+                    markUsd={desk.markUsd}
+                    leverage={desk.leverage}
+                  />
                 </div>
 
-                <div className="shrink-0 max-lg:order-4 xl:self-stretch" id="markets">
+                <div className="trade-market-stage lg:contents">
+                  <div className={`trade-mobile-panes lg:hidden ${skelHost(phase)}`} aria-busy={loading}>
+                    <SkeletonCover phase={phase}>
+                      <PaneTabsSkeleton />
+                    </SkeletonCover>
+                    {(
+                      [
+                        ["chart", "Chart"],
+                        ["book", "Order book"],
+                        ["trades", "Trades"],
+                      ] as const
+                    ).map(([id, label]) => (
+                      <button
+                        key={id}
+                        type="button"
+                        className={`trade-mobile-pane ${mobilePane === id ? "is-active" : ""}`}
+                        onClick={() => setMobilePane(id)}
+                      >
+                        <span>{label}</span>
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Figma: chart (fills) beside the 342px book, 566.94px tall. Below
+                      1280px the book drops under the chart. */}
                   <div
-                    className={`lg:hidden ${
-                      mobilePane === "book" || mobilePane === "trades" ? "" : "hidden"
-                    }`}
+                    className="trade-chart-book lg:flex lg:flex-col lg:items-stretch lg:gap-2.5 xl:h-[var(--chart-h)] xl:flex-row xl:gap-0"
+                    style={{ "--chart-h": `${chartH}px` } as CSSProperties}
                   >
-                    <OrderBook
-                      marketKey={desk.marketKey}
-                      collapsed={false}
-                      collapsible={false}
-                      forcedTab={mobilePane === "trades" ? "trades" : "book"}
-                      hideTabs
-                    />
-                  </div>
+                    <div
+                      className={`flex min-w-0 lg:min-w-0 lg:flex-1 ${
+                        mobilePane === "chart" ? "" : "max-lg:hidden"
+                      }`}
+                    >
+                      <div
+                        className={`trade-chart-wrap trade-chart-wrap-mobile w-full min-w-0 ${skelHost(phase)}`}
+                        aria-busy={loading}
+                      >
+                        <SkeletonCover phase={phase}>
+                          <ChartSkeleton />
+                        </SkeletonCover>
+                        <TradingChart marketKey={desk.marketKey} divider={!bookHidden} />
+                      </div>
+                    </div>
 
-                  <div className="trade-book-desktop hidden h-full lg:block">
-                    <OrderBook
-                      marketKey={desk.marketKey}
-                      collapsed={bookHidden}
-                      collapsible={bookBeside}
-                      onToggle={() => setBookCollapsed((v) => !v)}
-                      onSelectPrice={desk.selectBookPrice}
-                    />
+                    <div className="shrink-0 xl:self-stretch" id="markets">
+                      <div
+                        className={`trade-book-mobile lg:hidden ${skelHost(phase)} ${
+                          mobilePane === "book" || mobilePane === "trades" ? "" : "hidden"
+                        }`}
+                        aria-busy={loading}
+                      >
+                        <SkeletonCover phase={phase}>
+                          {mobilePane === "trades" ? <TradesSkeleton /> : <BookSkeleton tabs={false} />}
+                        </SkeletonCover>
+                        <OrderBook
+                          marketKey={desk.marketKey}
+                          collapsed={false}
+                          collapsible={false}
+                          forcedTab={mobilePane === "trades" ? "trades" : "book"}
+                          onSelectPrice={desk.selectBookPrice}
+                          hideTabs
+                        />
+                      </div>
+
+                      <div
+                        className={`trade-book-desktop hidden h-full lg:block ${skelHost(phase)}`}
+                        aria-busy={loading}
+                      >
+                        <SkeletonCover phase={phase}>
+                          <BookSkeleton />
+                        </SkeletonCover>
+                        <OrderBook
+                          marketKey={desk.marketKey}
+                          collapsed={bookHidden}
+                          collapsible={bookBeside}
+                          onSelectPrice={desk.selectBookPrice}
+                        />
+                      </div>
+                    </div>
                   </div>
                 </div>
               </div>
 
-              <div className="max-lg:order-5 lg:mt-5" id="portfolio">
-                <PositionsPanel desk={desk} />
+              {/* Figma Drag (867:90806): the 10px gap, dragged to resize the
+                  chart and book (from 1280px, where the book sits beside it). */}
+              <div className="hidden h-2.5 shrink-0 lg:block xl:hidden" aria-hidden />
+              <ResizeHandle
+                axis="y"
+                className="hidden xl:flex"
+                label="Resize chart"
+                value={chartH}
+                onChange={setChartH}
+                fallback={CHART_H}
+                limits={() => {
+                  const below = document.getElementById("portfolio");
+                  const room = below ? below.getBoundingClientRect().height - POSITIONS_MIN : 0;
+                  // Below ~1117px tall the column scrolls and the positions panel
+                  // sits at its minimum, so always allow at least the Figma height.
+                  return [CHART_MIN, Math.max(CHART_H, chartH + Math.max(0, room))];
+                }}
+              />
+
+              <div
+                className={`lg:flex lg:min-h-[344px] lg:flex-1 lg:flex-col ${skelHost(phase)}`}
+                id="portfolio"
+                aria-busy={loading}
+              >
+                <SkeletonCover phase={phase}>
+                  <PositionsSkeleton />
+                </SkeletonCover>
+                <PositionsPanel
+                  desk={desk}
+                  // Traders panel = the order book beside the chart (from 1280px,
+                  // where it can fold away; below that it sits under the chart).
+                  tradersPanelOpen={!bookHidden}
+                  onToggleTradersPanel={
+                    bookBeside ? () => setBookCollapsed((v) => !v) : undefined
+                  }
+                />
               </div>
             </div>
 
-            <aside className="no-scrollbar hidden max-lg:contents lg:block lg:h-full lg:w-[420px] lg:shrink-0 lg:overflow-x-hidden lg:overflow-y-auto lg:border-l lg:border-white/10 xl:w-[460px]">
-              <div className="relative max-lg:contents lg:flex lg:h-full lg:w-full lg:flex-col lg:px-4 lg:pt-[27px] lg:pb-[27px]">
-                <div className="hidden h-full w-full lg:block">
-                  <OrderForm desk={desk} />
-                </div>
-              </div>
+            {/* Figma Drag (867:91300): the 10px gap, dragged to resize the
+                order panel. */}
+            <ResizeHandle
+              axis="x"
+              className="hidden lg:flex"
+              label="Resize order panel"
+              value={orderW}
+              onChange={setOrderW}
+              fallback={ORDER_W}
+              limits={() => {
+                const col = leftColRef.current;
+                const room = col ? col.getBoundingClientRect().width - LEFT_MIN : 0;
+                return [ORDER_MIN, Math.min(ORDER_MAX, orderW + Math.max(0, room))];
+              }}
+            />
+
+            {/* Figma: 407 x 1004 order panel (its width can be dragged). */}
+            <aside
+              className={`hidden lg:block lg:h-full lg:w-[var(--order-w)] lg:shrink-0 ${skelHost(phase)}`}
+              style={{ "--order-w": `${orderW}px` } as CSSProperties}
+              aria-busy={loading}
+              inert={loading}
+            >
+              <SkeletonCover phase={phase}>
+                <OrderFormSkeleton />
+              </SkeletonCover>
+              <OrderForm desk={desk} />
             </aside>
           </div>
         </div>
       </div>
 
-      <footer className="relative z-20 hidden h-7 shrink-0 items-center justify-between border-t border-white/[0.08] bg-black px-4 text-[10px] uppercase tracking-[0.14em] text-fog lg:flex">
-        <span className="inline-flex items-center gap-1.5 text-long">
-          <span className="inline-block h-1.5 w-1.5 rounded-full bg-long" />
-          Online
-        </span>
-        <span>Powered by Winx v1.0</span>
-      </footer>
+      <TradeFooter />
 
-      <MobileTradeDock
-        active={navActive}
-        onLong={() => openSide(true)}
-        onShort={() => openSide(false)}
-      />
+      {flowOpen && flowHost
+        ? createPortal(
+            <MobileOrderSheet desk={desk} onClose={() => setOrderOpen(false)} />,
+            flowHost,
+          )
+        : null}
 
-      {orderOpen && !desktop ? (
-        <MobileOrderSheet desk={desk} onClose={() => setOrderOpen(false)} />
-      ) : null}
-
-      {desk.success && (!orderOpen || desktop) ? (
+      {desk.success && tabActive && (!orderOpen || desktop) && !holdOpenSuccess ? (
         <TradeSuccessModal
           result={desk.success}
           onClose={desk.dismissSuccess}
@@ -184,5 +359,6 @@ export function TradePage() {
         />
       ) : null}
     </div>
+    </PageReadyProvider>
   );
 }

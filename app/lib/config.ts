@@ -4,6 +4,9 @@ export const robinhoodTestnet = defineChain({
   id: Number(import.meta.env.VITE_CHAIN_ID || 46630),
   name: "Robinhood Chain Testnet",
   nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
+  // Blocks land every ~250ms. Without this viem assumes 12s blocks and polls
+  // for receipts every 4s, adding seconds to every shield, open and close.
+  blockTime: 250,
   rpcUrls: {
     default: { http: [import.meta.env.VITE_RPC_URL || "https://rpc.testnet.chain.robinhood.com/rpc"] },
   },

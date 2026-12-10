@@ -1,10 +1,23 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { formatUnits, getAddress, isAddress, parseUnits } from "viem";
-import { usePublicClient, useWriteContract } from "wagmi";
-import { addresses, robinhoodTestnet } from "../../lib/config";
+import { formatEther, formatUnits, getAddress, isAddress, parseUnits } from "viem";
+import { usePublicClient, useSwitchChain, useWriteContract } from "wagmi";
+import { allowPrivyModal, blockPrivyModal } from "../../lib/dismiss-privy";
+import { chainClient } from "../../lib/hyperliquid/funding";
+import { useOperatingAddress } from "../../lib/operating-wallet";
+import {
+  parseEthInput,
+  quoteEthToUsdw,
+  USDW_SWAP,
+  USDW_SWAP_GAS_ETH,
+  usdwSwapAbi,
+} from "../../lib/usdw-swap";
+import { useLiveMark } from "../../hooks/use-live-mark";
+import type { MarketKey } from "../../hooks/useTradeDesk";
+import { addresses, markets, robinhoodTestnet } from "../../lib/config";
 import { useLinkedWallet } from "../../lib/operating-wallet";
-import { qrModules } from "../../lib/qr";
+import { demoAccount, demoActive } from "../../lib/demo-account";
+import { Popup, PopupRow } from "../Popup";
 
 const transferAbi = [
   {
@@ -19,8 +32,21 @@ const transferAbi = [
   },
 ] as const;
 
-type Mode = "deposit" | "withdraw";
+type Mode = "deposit" | "withdraw" | "swap";
 
+/** Figma writes addresses as 0xed5c...d586. */
+const short = (address: string) => `${address.slice(0, 6)}...${address.slice(-4)}`;
+const money = (value: number) =>
+  value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/**
+ * Figma "Deposit" (910:60868), "Withdraw" (910:60870) and
+ * "Swap" (910:60869). Deposit asks the testnet faucet for USDW to the
+ * trading wallet; Withdraw sends USDW from the trading wallet to the
+ * connected wallet or another address. Swap shows its Figma layout and a
+ * live quote. ETH → USDW uses the Winx pool on Robinhood testnet; other
+ * pairs stay disabled.
+ */
 export function PortfolioCashModal({
   mode,
   address,
@@ -37,34 +63,32 @@ export function PortfolioCashModal({
   const publicClient = usePublicClient({ chainId: robinhoodTestnet.id });
   const { writeContractAsync } = useWriteContract();
   const linked = useLinkedWallet();
-  const [amount, setAmount] = useState(mode === "deposit" ? "1000" : "");
+  const [amount, setAmount] = useState(mode === "withdraw" ? "" : "1000");
   const [dest, setDest] = useState<"linked" | "other">(linked ? "linked" : "other");
   const [wallet, setWallet] = useState("");
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const shown = address ? getAddress(address) : "";
   const destination = dest === "linked" && linked ? linked : wallet;
+  const title = mode === "deposit" ? "Deposit" : mode === "withdraw" ? "Withdraw" : "Swap";
+  const parsed = Number(amount.endsWith(".") ? amount.slice(0, -1) : amount) || 0;
 
   useEffect(() => {
     if (linked) setDest("linked");
   }, [linked]);
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !busy) onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [busy, onClose]);
-
   const submit = async () => {
     if (!address) throw new Error("Connect a wallet first.");
     const clean = amount.endsWith(".") ? amount.slice(0, -1) : amount;
-    const parsed = Number(clean);
     if (!Number.isFinite(parsed) || parsed <= 0) throw new Error("Enter an amount.");
     if (mode === "deposit") {
+      if (demoActive()) {
+        demoAccount.deposit(parsed);
+        setDone(`${clean} USDW was added to the demo trading account.`);
+        onDone();
+        return;
+      }
       const res = await fetch("/api/faucet", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -72,7 +96,7 @@ export function PortfolioCashModal({
       });
       const json = (await res.json()) as { ok?: boolean; error?: string; amount?: string };
       if (!res.ok || !json.ok) throw new Error(json.error || "Deposit failed");
-      setDone(`${json.amount ?? amount} USDW is on its way to your wallet.`);
+      setDone(`${json.amount ?? amount} USDW is on its way to your trading account.`);
       onDone();
       return;
     }
@@ -81,6 +105,12 @@ export function PortfolioCashModal({
       throw new Error("That is already the wallet holding this unshielded balance.");
     }
     if (parsed > unshielded + 1e-6) throw new Error("Amount is above your unshielded balance.");
+    if (demoActive()) {
+      demoAccount.withdraw(parsed);
+      setDone(`Demo account: ${clean} USDW left for ${short(destination)}. Nothing was sent.`);
+      onDone();
+      return;
+    }
     if (!publicClient) throw new Error("RPC not ready. Refresh and try again.");
     const units = parseUnits(clean, 6);
     const hash = await writeContractAsync({
@@ -92,247 +122,630 @@ export function PortfolioCashModal({
     });
     const receipt = await publicClient.waitForTransactionReceipt({ hash });
     if (receipt.status === "reverted") throw new Error("Withdraw reverted.");
-    setDone(`Sent ${formatUnits(units, 6)} USDW to ${destination.slice(0, 6)}…${destination.slice(-4)}.`);
+    setDone(`Sent ${formatUnits(units, 6)} USDW to ${short(destination)}.`);
     onDone();
   };
 
-  return createPortal(
-    <div className="portfolio-cash" role="presentation">
-      <button type="button" className="portfolio-cash-backdrop" aria-label="Close" onClick={busy ? undefined : onClose} />
-      <div className="portfolio-cash-card" role="dialog" aria-modal="true" aria-labelledby="portfolio-cash-title">
-        <div className="portfolio-cash-head">
-          <h2 id="portfolio-cash-title">{mode === "deposit" ? "Deposit" : "Withdraw"}</h2>
-          <button type="button" onClick={onClose} disabled={busy}>
-            Close
-          </button>
+  const run = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await submit();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Transaction failed");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (done) {
+    return (
+      <Popup title={title} soft onClose={onClose}>
+        <div className="fig-note">
+          <p>{done}</p>
         </div>
-        {done ? (
-          <p className="portfolio-cash-done">{done}</p>
-        ) : (
-          <>
-            <label className="portfolio-cash-field">
-              <span>Amount</span>
-              <input
-                inputMode="decimal"
-                value={amount}
-                onChange={(event) => setAmount(event.target.value.replace(/[^\d.]/g, ""))}
-                placeholder="0.00"
-              />
-              <b>USDW</b>
-            </label>
-            {mode === "deposit" ? (
-              <DepositAddress address={shown} copied={copied} onCopy={() => setCopied(true)} />
-            ) : (
-              <>
-                <p className="portfolio-cash-note">
-                  Unshielded balance <strong>{unshielded.toLocaleString("en-US", { maximumFractionDigits: 2 })} USDW</strong>
-                  <button type="button" onClick={() => setAmount(unshielded.toFixed(2))}>
-                    Max
-                  </button>
-                </p>
-                {linked ? (
-                  <div className="portfolio-cash-dest" role="group" aria-label="Withdraw to">
-                    <button
-                      type="button"
-                      className={dest === "linked" ? "is-active" : ""}
-                      onClick={() => setDest("linked")}
-                    >
-                      <span>Connected wallet</span>
-                      <b>{`${linked.slice(0, 6)}…${linked.slice(-4)}`}</b>
-                    </button>
-                    <button
-                      type="button"
-                      className={dest === "other" ? "is-active" : ""}
-                      onClick={() => setDest("other")}
-                    >
-                      <span>Another wallet</span>
-                      <b>New address</b>
-                    </button>
-                  </div>
-                ) : null}
-                {dest === "other" || !linked ? (
-                  <label className="portfolio-cash-field is-address">
-                    <span>Wallet</span>
-                    <input
-                      value={wallet}
-                      onChange={(event) => setWallet(event.target.value.trim())}
-                      placeholder="0x…"
-                      spellCheck={false}
-                    />
-                  </label>
-                ) : null}
-              </>
-            )}
-            {error ? <p className="portfolio-cash-error">{error}</p> : null}
-            <SwipeConfirm
-              busy={busy}
-              disabled={!address}
-              label={mode === "deposit" ? "Swipe to deposit" : "Swipe to withdraw"}
-              onConfirm={async () => {
-                setBusy(true);
-                setError(null);
-                try {
-                  await submit();
-                } catch (e) {
-                  setError(e instanceof Error ? e.message : "Transaction failed");
-                  throw e;
-                } finally {
-                  setBusy(false);
-                }
-              }}
-            />
-          </>
-        )}
-      </div>
-    </div>,
-    document.body,
-  );
-}
-
-function DepositAddress({
-  address,
-  copied,
-  onCopy,
-}: {
-  address: string;
-  copied: boolean;
-  onCopy: () => void;
-}) {
-  if (!address) {
-    return <p className="portfolio-cash-note">Preparing your trading wallet.</p>;
+        <button type="button" className="fig-btn" onClick={onClose}>
+          <span>Done</span>
+        </button>
+      </Popup>
+    );
   }
+
+  if (mode === "swap") {
+    return (
+      <Popup title={title} soft onClose={onClose}>
+        <SwapBody unshielded={unshielded} onClose={onClose} />
+      </Popup>
+    );
+  }
+
+  const trading = address ? getAddress(address) : "";
+
   return (
-    <div className="portfolio-cash-receive">
-      <WalletQr value={address} />
-      <p className="portfolio-cash-note">Send USDW on Robinhood testnet to this trading wallet</p>
-      <button
-        type="button"
-        className="portfolio-cash-address"
-        onClick={() => {
-          void navigator.clipboard?.writeText(address).then(onCopy).catch(() => undefined);
-        }}
-      >
-        <span>{address}</span>
-        <b>{copied ? "Copied" : "Copy"}</b>
+    <Popup title={title} busy={busy} soft onClose={onClose}>
+      <div className="fig-body">
+        <AmountBox
+          label={mode === "deposit" ? "You deposit" : "You withdraw"}
+          value={amount}
+          onChange={setAmount}
+          token="USDW"
+          icon={USDW_ICON}
+          hint={
+            mode === "deposit"
+              ? `Wallet balance ${money(unshielded)} USDW`
+              : `Available ${money(unshielded)} USDW`
+          }
+          onHint={
+            mode === "withdraw"
+              ? () => setAmount((Math.floor(unshielded * 100) / 100).toFixed(2))
+              : undefined
+          }
+        />
+        {mode === "withdraw" && (dest === "other" || !linked) ? (
+          <label className="fig-field">
+            <span>Wallet</span>
+            <input
+              value={wallet}
+              onChange={(event) => setWallet(event.target.value.trim())}
+              placeholder="0x…"
+              spellCheck={false}
+              aria-label="Wallet that receives the USDW"
+            />
+          </label>
+        ) : null}
+        <div className="fig-rows">
+          {mode === "deposit" ? (
+            <>
+              <PopupRow label="From wallet">Testnet faucet</PopupRow>
+              <PopupRow label="Deposit to">
+                {trading ? (
+                  <button
+                    type="button"
+                    className="fig-row-link"
+                    title="Copy the trading account address"
+                    onClick={() => {
+                      void navigator.clipboard
+                        ?.writeText(trading)
+                        .then(() => setCopied(true))
+                        .catch(() => undefined);
+                    }}
+                  >
+                    {copied ? "Copied" : "Trading account"}
+                  </button>
+                ) : (
+                  "Trading account"
+                )}
+              </PopupRow>
+              <PopupRow label="Network fee">Free</PopupRow>
+            </>
+          ) : (
+            <>
+              <PopupRow label="To wallet">
+                {linked ? (
+                  <button
+                    type="button"
+                    className="fig-row-link"
+                    onClick={() => setDest((d) => (d === "linked" ? "other" : "linked"))}
+                  >
+                    {dest === "linked" ? <span className="fig-addr">{short(linked)}</span> : "Another wallet"}
+                  </button>
+                ) : isAddress(wallet) ? (
+                  <span className="fig-addr">{short(wallet)}</span>
+                ) : (
+                  "—"
+                )}
+              </PopupRow>
+              <PopupRow label="You receive approx.">{`${money(parsed)} USDW`}</PopupRow>
+              <PopupRow label="Withdrawal fee">Gas only (ETH)</PopupRow>
+            </>
+          )}
+        </div>
+      </div>
+      {error ? <p className="fig-error">{error}</p> : null}
+      <button type="button" className="fig-btn" disabled={!address || busy} onClick={() => void run()}>
+        <span>{busy ? (mode === "deposit" ? "Depositing…" : "Withdrawing…") : title}</span>
       </button>
-    </div>
+    </Popup>
   );
 }
 
-function WalletQr({ value }: { value: string }) {
-  const modules = qrModules(value);
-  const size = modules.length;
-  const cells: string[] = [];
-  modules.forEach((row, y) => {
-    row.forEach((dark, x) => {
-      if (dark) cells.push(`${x},${y}`);
-    });
-  });
-  return (
-    <svg className="portfolio-cash-qr" viewBox={`-2 -2 ${size + 4} ${size + 4}`} role="img" aria-label={value}>
-      <rect x="-2" y="-2" width={size + 4} height={size + 4} fill="#fff" />
-      {cells.map((cell) => {
-        const [x, y] = cell.split(",");
-        return <rect key={cell} x={x} y={y} width="1" height="1" fill="#000" />;
-      })}
-    </svg>
-  );
-}
+const USDW_ICON = "/assets/usdw.svg";
 
-function SwipeConfirm({
+export type TokenOption = { token: string; icon: string; soon?: boolean };
+
+const COIN_OPTIONS: TokenOption[] = (Object.keys(markets) as MarketKey[]).map((key) => ({
+  token: markets[key].label.split("-")[0]!,
+  icon: markets[key].icon,
+}));
+
+/** Deposit and Withdraw move USDW only; the coins are listed but not yet open. */
+const CASH_OPTIONS: TokenOption[] = [
+  { token: "USDW", icon: USDW_ICON },
+  ...COIN_OPTIONS.map((option) => ({ ...option, soon: true })),
+];
+
+/**
+ * Figma "Token" chip: white 10%, 40px tall, the 24px logo, the symbol and a
+ * caret. It opens a token list under it. The list is portalled so the Swap
+ * box's overflow and the popup's scroll don't clip it, and sits above the
+ * popup (z 80).
+ */
+function TokenChip({
+  token,
+  icon,
   label,
-  busy,
-  disabled,
-  onConfirm,
+  options,
+  onSelect,
 }: {
+  token: string;
+  icon: string;
   label: string;
-  busy: boolean;
-  disabled: boolean;
-  onConfirm: () => Promise<void>;
+  options: TokenOption[];
+  onSelect?: (token: string) => void;
 }) {
-  const trackRef = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ x: number; start: number } | null>(null);
-  const swipeRef = useRef(0);
-  const [swipePx, setSwipePx] = useState(0);
-  const [dragging, setDragging] = useState(false);
-
-  const travel = () => {
-    const track = trackRef.current;
-    if (!track) return 120;
-    return Math.max(40, track.clientWidth - 8 - 36);
-  };
-
-  const move = (px: number) => {
-    const next = Math.min(travel(), Math.max(0, px));
-    swipeRef.current = next;
-    setSwipePx(next);
-  };
+  const chipRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  const [rect, setRect] = useState<{ left: number; top: number; width: number } | null>(null);
+  const menuId = useId();
 
   useEffect(() => {
-    if (!dragging) return;
-    const onMove = (event: PointerEvent) => {
-      if (!drag.current) return;
-      move(drag.current.start + event.clientX - drag.current.x);
+    if (!open) return;
+    const place = () => {
+      const box = chipRef.current?.getBoundingClientRect();
+      if (box) setRect({ left: box.left, top: box.bottom + 6, width: box.width });
     };
-    const onUp = (event: PointerEvent) => {
-      const dx = drag.current ? event.clientX - drag.current.x : 0;
-      const start = drag.current?.start ?? 0;
-      drag.current = null;
-      setDragging(false);
-      const next = Math.min(travel(), Math.max(0, start + dx));
-      move(next);
-      if (next > travel() * 0.75) {
-        move(travel());
-        void onConfirm().catch(() => move(0));
-        return;
-      }
-      move(0);
+    place();
+    const onPointer = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (chipRef.current?.contains(target) || menuRef.current?.contains(target)) return;
+      setOpen(false);
     };
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
-    window.addEventListener("pointercancel", onUp);
+    // Capture, so Escape closes the list without also closing the popup.
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.stopImmediatePropagation();
+      setOpen(false);
+      chipRef.current?.focus();
+    };
+    const onScroll = (event: Event) => {
+      if (menuRef.current?.contains(event.target as Node)) return;
+      setOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointer);
+    window.addEventListener("keydown", onKey, true);
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", onScroll, true);
     return () => {
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-      window.removeEventListener("pointercancel", onUp);
+      document.removeEventListener("pointerdown", onPointer);
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", onScroll, true);
     };
-  }, [dragging, onConfirm]);
+  }, [open]);
 
   return (
-    <div
-      ref={trackRef}
-      className={`sheet-swipe ${busy ? "is-busy" : ""} ${dragging ? "is-dragging" : ""}`}
-    >
+    <>
       <button
+        ref={chipRef}
         type="button"
-        className="sheet-swipe-handle"
-        style={{ width: busy ? "100%" : `${36 + swipePx}px` }}
-        disabled={disabled || busy}
-        aria-label={label}
-        onPointerDown={(event) => {
-          if (disabled || busy) return;
-          drag.current = { x: event.clientX, start: swipeRef.current };
-          setDragging(true);
-          try {
-            event.currentTarget.setPointerCapture(event.pointerId);
-          } catch {
-            /* window listeners follow the pointer */
-          }
-        }}
+        className={`fig-token ${open ? "is-open" : ""}`}
+        aria-label={`${label}: ${token}. Change token`}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={open ? menuId : undefined}
+        onClick={() => setOpen((o) => !o)}
       >
-        <span className="sheet-swipe-knob">
-          {busy ? <span className="sheet-spinner" /> : <DoubleCaret />}
+        <span className="fig-token-name">
+          <img src={icon} alt="" width={24} height={24} />
+          <span>{token}</span>
         </span>
+        <img className="fig-token-caret" src="/icons/caret-down-16.svg" alt="" width={16} height={16} />
       </button>
-      <span className="sheet-swipe-label">{busy ? "Confirming" : label}</span>
+      {open && rect
+        ? createPortal(
+            <div
+              ref={menuRef}
+              id={menuId}
+              role="listbox"
+              aria-label={`${label} token`}
+              className="fig-token-menu"
+              style={{ left: rect.left, top: rect.top, minWidth: Math.max(rect.width, 160) }}
+            >
+              {options.map((option) => {
+                const selected = option.token === token;
+                return (
+                  <button
+                    key={option.token}
+                    type="button"
+                    role="option"
+                    aria-selected={selected}
+                    disabled={option.soon}
+                    className={`fig-token-option ${selected ? "is-selected" : ""}`}
+                    onClick={() => {
+                      setOpen(false);
+                      chipRef.current?.focus();
+                      if (!selected) onSelect?.(option.token);
+                    }}
+                  >
+                    <span className="fig-token-name">
+                      <img src={option.icon} alt="" width={24} height={24} />
+                      <span>{option.token}</span>
+                    </span>
+                    {option.soon ? (
+                      <span className="fig-token-soon">Soon</span>
+                    ) : selected ? (
+                      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden>
+                        <path d="M3 8.5l3 3 7-7" stroke="#fff" strokeWidth="1.5" />
+                      </svg>
+                    ) : null}
+                  </button>
+                );
+              })}
+            </div>,
+            document.body,
+          )
+        : null}
+    </>
+  );
+}
+
+/**
+ * Figma amount box (Deposit 896:60757): 20px padding, the label and balance
+ * on top, then the token chip and the amount 16px below.
+ */
+export function AmountBox({
+  label,
+  value,
+  onChange,
+  token,
+  icon,
+  options = CASH_OPTIONS,
+  onToken,
+  hint,
+  onHint,
+  className = "",
+  children,
+}: {
+  label: string;
+  value: string;
+  /** Without it the value is read-only (Swap's receive side). */
+  onChange?: (value: string) => void;
+  token: string;
+  icon: string;
+  options?: TokenOption[];
+  onToken?: (token: string) => void;
+  hint: string;
+  onHint?: () => void;
+  className?: string;
+  children?: ReactNode;
+}) {
+  return (
+    <div className={`fig-amount ${className}`}>
+      {children}
+      <div className="fig-amount-head">
+        <span className="fig-amount-label">{label}</span>
+        {onHint ? (
+          <button type="button" className="fig-amount-hint" onClick={onHint}>
+            {hint}
+          </button>
+        ) : (
+          <span className="fig-amount-hint">{hint}</span>
+        )}
+      </div>
+      <div className="fig-amount-row">
+        <TokenChip token={token} icon={icon} label={label} options={options} onSelect={onToken} />
+        <input
+          value={value}
+          readOnly={!onChange}
+          inputMode="decimal"
+          placeholder="0.00"
+          aria-label={label}
+          onChange={(event) => onChange?.(event.target.value.replace(/[^\d.]/g, ""))}
+        />
+      </div>
     </div>
   );
 }
 
-function DoubleCaret() {
+/** How long the swap button's flip animation runs (ms). */
+const SWAP_MS = 480;
+
+/**
+ * Figma "Swap" (894:62136): You pay and You receive in one box, split by two
+ * dividers around the round flip button, with a lavender glow under it.
+ * ETH → USDW is the Winx pool. Other pairs have no venue, so the button stays disabled.
+ */
+function SwapBody({ unshielded, onClose }: { unshielded: number; onClose: () => void }) {
+  const user = useOperatingAddress();
+  const { switchChainAsync } = useSwitchChain();
+  const { writeContractAsync } = useWriteContract();
+  const publicClient = usePublicClient({ chainId: robinhoodTestnet.id });
+  const [amount, setAmount] = useState("");
+  const [ethBal, setEthBal] = useState(0);
+  const [quoted, setQuoted] = useState(0n);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState<string | null>(null);
+  type Pair = { pay: string; get: string };
+  const [pair, setPair] = useState<Pair>({ pay: "ETH", get: "USDW" });
+  /** Toggles on each animated swap of the two sides (the flip button, or
+   * picking the token the other box already has). */
+  const [flipped, setFlipped] = useState(false);
+  const [shownPair, setShownPair] = useState<Pair>(pair);
+  const btcPx = useLiveMark(markets.btc.extendedMarket);
+  const ethPx = useLiveMark(markets.eth.extendedMarket);
+  const marks: Partial<Record<MarketKey, number | null>> = { btc: btcPx, eth: ethPx };
+  const pay = Number(amount) || 0;
+  const keys = Object.keys(markets) as MarketKey[];
+  const keyOf = (token: string) => keys.find((key) => markets[key].label.startsWith(`${token}-`));
+  const priceOf = (token: string) => {
+    const key = keyOf(token);
+    return key ? marks[key] : 1;
+  };
+  const options: TokenOption[] = [{ token: "USDW", icon: USDW_ICON }, ...COIN_OPTIONS];
+  const iconOf = (token: string) => options.find((o) => o.token === token)?.icon ?? USDW_ICON;
+
+  const swapSides = () => {
+    // What the boxes show until they cross halfway through the slide.
+    setShownPair(pair);
+    setPair((p) => ({ pay: p.get, get: p.pay }));
+    setFlipped((f) => !f);
+  };
+  // Picking the token the other box already has trades the two sides, with
+  // the swap animation. Any other token just replaces this side, in place.
+  const pick = (side: keyof Pair) => (token: string) => {
+    const other = side === "pay" ? pair.get : pair.pay;
+    if (token === other) swapSides();
+    else setPair((p) => ({ ...p, [side]: token }));
+  };
+  const paySide = { token: pair.pay, icon: iconOf(pair.pay), options, onToken: pick("pay") };
+  const getSide = { token: pair.get, icon: iconOf(pair.get), options, onToken: pick("get") };
+
+  // The words and numbers in each box (label, balance, amount) and the
+  // You receive approx. row switch halfway through the swap, when the boxes
+  // cross; until then each box keeps the text it had where it started.
+  const [shownFlipped, setShownFlipped] = useState(flipped);
+  useEffect(() => {
+    if (shownFlipped === flipped) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const timer = window.setTimeout(() => setShownFlipped(flipped), reduce ? 0 : SWAP_MS / 2);
+    return () => window.clearTimeout(timer);
+  }, [flipped, shownFlipped]);
+  const midSwap = shownFlipped !== flipped;
+  const ethToUsdw = pair.pay === "ETH" && pair.get === "USDW";
+  const hintFor = (token: string) =>
+    token === "USDW"
+      ? `Balance ${money(unshielded)} USDW`
+      : token === "ETH"
+        ? `Balance ${ethBal.toFixed(6)} ETH`
+        : `Balance 0.0000 ${token}`;
+  const textFor = (side: "pay" | "receive", p: Pair) => {
+    const payPx = priceOf(p.pay);
+    const getPx = priceOf(p.get);
+    const pool = p.pay === "ETH" && p.get === "USDW";
+    const got = pool ? Number(quoted) / 1e6 : payPx && getPx ? (pay * payPx) / getPx : 0;
+    return side === "pay"
+      ? { label: "You pay", value: amount, hint: hintFor(p.pay) }
+      : {
+          label: "You receive",
+          value: got ? (p.get === "USDW" ? money(got) : got.toFixed(6)) : "0",
+          hint: hintFor(p.get),
+        };
+  };
+  useEffect(() => {
+    if (!user) return;
+    let cancelled = false;
+    const load = () =>
+      chainClient(robinhoodTestnet)
+        .getBalance({ address: user })
+        .then((bal) => {
+          if (!cancelled) setEthBal(Number(formatEther(bal)));
+        })
+        .catch(() => undefined);
+    void load();
+    const timer = window.setInterval(() => void load(), 8_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [user]);
+  useEffect(() => {
+    if (!ethToUsdw) return;
+    const wei = parseEthInput(amount);
+    if (!wei || wei <= 0n) {
+      setQuoted(0n);
+      return;
+    }
+    let cancelled = false;
+    quoteEthToUsdw(wei)
+      .then((out) => {
+        if (!cancelled) setQuoted(out);
+      })
+      .catch(() => {
+        if (!cancelled) setQuoted(0n);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [ethToUsdw, amount]);
+  const wei = parseEthInput(amount);
+  const problem = !ethToUsdw
+    ? null
+    : !user
+      ? "Connect your wallet first."
+      : !wei || wei <= 0n
+        ? null
+        : pay + USDW_SWAP_GAS_ETH > ethBal + 1e-12
+          ? "Not enough ETH on Robinhood testnet. Leave a little for gas."
+          : quoted === 0n
+            ? "Amount is too small."
+            : null;
+  const run = async () => {
+    if (!user || !ethToUsdw || !wei || wei <= 0n || problem) return;
+    setBusy(true);
+    setError(null);
+    allowPrivyModal();
+    try {
+      await switchChainAsync({ chainId: robinhoodTestnet.id });
+      const fresh = await quoteEthToUsdw(wei);
+      if (fresh <= 0n) throw new Error("Amount is too small.");
+      const hash = await writeContractAsync({
+        address: USDW_SWAP,
+        abi: usdwSwapAbi,
+        functionName: "swap",
+        value: wei,
+        chainId: robinhoodTestnet.id,
+      });
+      if (publicClient) {
+        const receipt = await publicClient.waitForTransactionReceipt({ hash });
+        if (receipt.status === "reverted") throw new Error("Swap reverted. Nothing was taken.");
+      }
+      setDone(`Swapped ${amount} ETH for ${money(Number(fresh) / 1e6)} USDW.`);
+    } catch (e) {
+      const text = e instanceof Error ? e.message : "Swap failed";
+      setError(/user rejected|denied|rejected the request/i.test(text) ? "Cancelled in the wallet." : text.split("\n")[0].slice(0, 220));
+    } finally {
+      blockPrivyModal();
+      setBusy(false);
+    }
+  };
+  // Before the halfway point the boxes still show the sides they started as.
+  const before: Pair = midSwap ? shownPair : pair;
+  const topText = midSwap ? textFor("receive", before) : textFor("pay", pair);
+  const bottomText = midSwap ? textFor("pay", before) : textFor("receive", pair);
+  const shownGot = textFor("receive", before);
+  const shownGetToken = before.get;
+
+  // When the sides swap, each box's contents slide from the other box's
+  // place to their own, blurring on the way, so the two visibly trade places.
+  // Meanwhile the track holding both is masked as in Figma's "Gradient Mask"
+  // (911:161070): solid at the top and bottom, see-through at the seam.
+  const swapRef = useRef<HTMLDivElement>(null);
+  const flipIcon = useRef<HTMLImageElement>(null);
+  const lastFlipped = useRef(flipped);
+  useLayoutEffect(() => {
+    if (lastFlipped.current === flipped) return;
+    lastFlipped.current = flipped;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const track = swapRef.current?.querySelector<HTMLElement>(".fig-swap-track");
+    const boxes = track?.querySelectorAll<HTMLElement>(":scope > .fig-amount");
+    if (!track || !boxes || boxes.length !== 2) return;
+    const [top, bottom] = boxes;
+    const distance = bottom.offsetTop - top.offsetTop;
+    const timing = { duration: SWAP_MS, easing: "cubic-bezier(0.65, 0, 0.35, 1)" };
+    const slide = (el: HTMLElement, from: number) =>
+      el.animate(
+        [
+          { transform: `translateY(${from}px)`, filter: "blur(0px)" },
+          { filter: "blur(6px)", offset: 0.5 },
+          { transform: "translateY(0)", filter: "blur(0px)" },
+        ],
+        timing,
+      );
+    slide(top, distance);
+    slide(bottom, -distance);
+    // The mask eases in, holds while the boxes cross the seam, and eases out,
+    // and is taken off at rest so it never clips the token menus.
+    track.classList.add("is-swapping");
+    const mask = track.animate(
+      [
+        { "--swap-mask": 0 },
+        { "--swap-mask": 1, offset: 0.3 },
+        { "--swap-mask": 1, offset: 0.7 },
+        { "--swap-mask": 0 },
+      ],
+      { duration: timing.duration },
+    );
+    const unmask = () => {
+      if (!track.getAnimations().some((a) => a !== mask && a.playState === "running")) {
+        track.classList.remove("is-swapping");
+      }
+    };
+    mask.onfinish = unmask;
+    mask.oncancel = unmask;
+    flipIcon.current?.animate([{ transform: "rotate(0deg)" }, { transform: "rotate(360deg)" }], {
+      duration: SWAP_MS,
+      easing: "cubic-bezier(0.65, 0, 0.35, 1)",
+    });
+  }, [flipped]);
+
+  if (done) {
+    return (
+      <>
+        <div className="fig-body">
+          <div className="fig-note">
+            <p className="is-up">Swap complete</p>
+            <span>{done}</span>
+          </div>
+        </div>
+        <button type="button" className="fig-btn" onClick={onClose}>
+          <span>Done</span>
+        </button>
+      </>
+    );
+  }
+
   return (
-    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-      <path d="M4 4l4 4-4 4M8.5 4l4 4-4 4" fill="none" stroke="black" strokeWidth="1.4" />
-    </svg>
+    <>
+      <div className="fig-body">
+        <div ref={swapRef} className="fig-swap">
+          <div className="fig-swap-track">
+            <AmountBox
+              {...paySide}
+              label={topText.label}
+              value={topText.value}
+              onChange={midSwap || busy ? undefined : setAmount}
+              hint={topText.hint}
+              onHint={
+                !midSwap && ethToUsdw && ethBal > USDW_SWAP_GAS_ETH && !busy
+                  ? () => setAmount((Math.floor((ethBal - USDW_SWAP_GAS_ETH) * 1e6) / 1e6).toFixed(6))
+                  : undefined
+              }
+            />
+            <div className="fig-swap-divider" aria-hidden>
+              <span />
+              <span />
+            </div>
+            <AmountBox
+              className="is-receive"
+              {...getSide}
+              label={bottomText.label}
+              value={bottomText.value}
+              hint={bottomText.hint}
+            />
+          </div>
+          {/* The glow belongs to the box, not to a side: it stays put while
+              the two amount boxes slide past each other. */}
+          <span className="fig-swap-glow" aria-hidden />
+          <button
+            type="button"
+            className="fig-swap-flip"
+            aria-label="Swap pay and receive"
+            onClick={swapSides}
+            disabled={busy}
+          >
+            <img ref={flipIcon} src="/icons/arrows-clockwise-16.svg" alt="" width={16} height={16} />
+          </button>
+        </div>
+        <div className="fig-rows">
+          <PopupRow label="You receive approx.">
+            {shownGot.value !== "0" ? `${shownGot.value} ${shownGetToken}` : "—"}
+          </PopupRow>
+          <PopupRow label="Order routing">{ethToUsdw ? "Winx pool · Robinhood testnet" : "—"}</PopupRow>
+          <PopupRow label="Estimated fee">{ethToUsdw ? "Gas only" : "—"}</PopupRow>
+          <PopupRow label="Slippage">{ethToUsdw ? "None — pool price" : "—"}</PopupRow>
+        </div>
+      </div>
+      {error || (ethToUsdw && problem) ? <p className="fig-error">{error ?? problem}</p> : null}
+      <button
+        type="button"
+        className="fig-btn"
+        disabled={!ethToUsdw || busy || !wei || Boolean(problem)}
+        onClick={() => void run()}
+      >
+        <span>{busy ? "Swapping…" : ethToUsdw ? (pay > 0 ? `Swap ${amount} ETH for USDW` : "Enter an amount") : "Coming soon"}</span>
+      </button>
+    </>
   );
 }

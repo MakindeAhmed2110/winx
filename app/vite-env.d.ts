@@ -40,6 +40,12 @@ interface ImportMetaEnv {
   readonly VITE_CHAINLINK_NVDA_USD?: string;
   readonly VITE_KEEPER_URL?: string;
   readonly VITE_KEEPER_TOKEN?: string;
+  /** "1" reads Hyperliquid testnet prices instead of mainnet (read-only). */
+  readonly VITE_HL_TESTNET?: string;
+  /** "1" sends orders to Hyperliquid testnet. Mainnet (real money) otherwise. */
+  readonly VITE_HL_TRADE_TESTNET?: string;
+  /** "private" trades on the ZK engine instead of Hyperliquid. */
+  readonly VITE_VENUE?: string;
 }
 
 interface ImportMeta {

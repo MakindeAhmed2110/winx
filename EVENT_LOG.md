@@ -1,0 +1,274 @@
+# Event log
+
+Backend and integration changes, newest first.
+
+## 2026-12-10 — Swap ETH to USDW; USDW icon on Portfolio
+
+Portfolio on Hyperliquid showed USDC, ETH and BTC, with no way to receive USDW.
+- Portfolio chips: a USDW chip with `/assets/usdw.svg` (16px, same as ETH and BTC)
+  shows the wallet's USDW on Robinhood testnet. Shielded hides it, same as ETH,
+  because that balance sits in the wallet. The USDC chip is unchanged.
+- Swap (Hyperliquid funds window and the private cash window): picking USDW
+  swaps ETH → USDW through the Winx pool (`addresses.swap` on Robinhood
+  testnet). `quote(uint256)` sets the receive amount; `swap()` is payable.
+  The wallet switches to Robinhood testnet. A little ETH is left for gas.
+  The pool does not swap USDW back to ETH. Other Hyperliquid spot pairs are unchanged.
+
+## 2026-12-10 — Portfolio Deposit / Withdraw / Swap work; dev port 5174
+
+Portfolio's buttons still opened the old testnet USDW cash window.
+- On Hyperliquid, Deposit, Withdraw and Swap now open the real funds window
+  (`HlFundsModal`) on the matching tab. `openHlFunds(tab)` takes the tab;
+  the order form's deposit prompt passes none (Deposit).
+- New **Swap** tab: swaps USDC ↔ HYPE, BTC (UBTC), ETH (UETH) or SOL (USOL)
+  on Hyperliquid's own spot markets, inside the user's account. Market order
+  (IOC, 1% price limit), signed with the existing trading key (one wallet
+  approval the first time if none). Buying never spends more than the USDC
+  entered. Live price every 5 s; $10 minimum; fee estimate 0.07%.
+- Fix: pages stay mounted (hidden) after a visit, so every visited page's
+  header opened its own copy of the window, stacked, and the token menus
+  didn't work. Only the header on screen answers now.
+- Portfolio's gear opens the same Settings menu as the header
+  (`SettingsMenu` takes a `className`).
+- `vite.config.ts`: dev server port 5174 with `strictPort` (fails instead of
+  moving to another port). `.claude/launch.json` "winx-dev" uses 5174.
+
+Checked in the browser (signed out): each button opens its tab, one window
+only, Swap shows a live quote (20 USDC ≈ 0.3187 HYPE), token menu opens,
+gear menu opens. Not checked: a real swap with funds.
+
+## 2026-12-10 — Deposit networks trimmed to four
+
+At the user's request Deposit offers only Robinhood Chain, Ethereum,
+Arbitrum and BNB Chain. Base, Optimism and Polygon are removed from
+`FUNDING_SOURCES` and `FUNDING_CHAINS` (`app/lib/venue.ts`). Sign-in and
+Privy's default network are pinned to Arbitrum (`SIGN_IN_CHAIN`) instead of
+the first funding network, since not every wallet knows Robinhood Chain
+yet. Window and order-form wording name the four networks.
+
+Checked: the token list shows only those four networks' tokens; typecheck
+clean.
+
+## 2026-12-10 — Deposit from Robinhood Chain
+
+Most users hold funds on Robinhood Chain, which Deposit didn't offer.
+- `app/lib/venue.ts`: Robinhood Chain **mainnet** (chain 4663, RPC
+  rpc.mainnet.chain.robinhood.com, explorer robin.etherscan.io) added first
+  to the funding networks (wagmi and Privy know it too). Separate from the
+  testnet the private engine uses.
+- `app/lib/hyperliquid/funding.ts`: Robinhood Chain USDG
+  (`0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168`, 6 decimals) and ETH, listed
+  first. Routed by LI.FI through Relay straight into Hyperliquid perp USDC.
+  The other token there named "Paxos USDG" (`0x0A3B…954F`) has no route, so
+  it's left out. Robinhood Chain has no USDC.
+- Order form: when a signed-in Hyperliquid account has nothing deposited, a
+  "Deposit to start trading — from Robinhood Chain or any network" button
+  appears under Available and opens the Deposit window (`openHlFunds`
+  event; the header owns the window). Desk flag `needsDeposit`.
+- Deposit window: lists the networks (Robinhood first) even before a wallet
+  is connected, instead of "Loading…".
+
+Checked: Robinhood Chain balances read over its RPC; live quotes 10 USDG ->
+9.95 USDC and 0.005 ETH -> 7.47 USDC, ~1 s each; the window lists Robinhood
+first; typecheck clean. Not checked: a real deposit from Robinhood Chain,
+and the prompt with a signed-in empty account.
+
+## 2026-12-10 — Side and leverage on every position row
+
+Positions tables (trade page `PositionsPanel.tsx`, `PortfolioPage.tsx`) now
+show "Long 20x" / "Short 15x" beside the pair, green or red, so separate
+trades on one coin can be told apart. Checked with the demo account.
+
+## 2026-12-10 — Separate trades on Hyperliquid
+
+Hyperliquid keeps one position per coin per account and merges new trades
+into it. Winx now tracks each trade on its own.
+- New `app/lib/hyperliquid/lots.ts`. Every Winx order carries a client
+  order id (cloid): "WIN" | kind (open, close, tp, sl) | 10-byte trade id |
+  2-byte nonce. Trades are rebuilt from the account's fill history since the
+  position last started from flat, then matched to the live size (missing
+  history becomes one "untracked" trade at the entry that keeps the
+  average right). Orders placed outside Winx each become their own trade.
+  Open orders' oid -> trade is remembered so triggered TP/SLs still match.
+- `account.ts` also fetches `userFills` (newest 2000) when a position changes
+  or every 30 s.
+- `useHyperliquidDesk.ts`: one row per trade (own entry, size, margin share,
+  TP/SL). Close sends a reduce-only order for that trade's size only (the
+  coin's last trade closes everything) and cancels that trade's TP/SL. TP/SL
+  edits replace only that trade's triggers, sized to it. TP/SL at open are
+  tagged to the new trade.
+- Guards: opening the opposite side of a coin you hold is refused (it would
+  close the existing trade), and so is a different leverage (Hyperliquid has
+  one leverage per coin).
+
+Checked: rebuild logic with sample fills (two longs; close first; TP on the
+second; partly missing history); the cloid round-trips; the trade page loads
+cleanly. Not checked: real orders. Closing an "untracked" or outside-Winx
+trade reduces the oldest tracked trade in the rebuilt list.
+
+## 2026-12-10 — Read unified-account balances; USDC on Portfolio
+
+- Found the user's first deposit (9 USDC from Arbitrum via Winx Deposit)
+  as 7.7775 USDC in the account's **spot** balance. The account is a
+  Hyperliquid "unified account", which keeps USDC in spot and uses it as
+  margin, so the perps balance (all Winx read) showed 0. Hyperliquid took
+  $1 for the first transfer into a new account; the bridge ~$0.22.
+- `app/lib/hyperliquid/account.ts`: also polls `spotClearinghouseState`;
+  new `hlBalances()` = perps withdrawable + spot USDC available (available)
+  and perps account value + spot USDC total (value). Used by the desk and
+  the Withdraw tab.
+- Deposit window: on a never-funded account it notes the $1 opening fee and
+  takes it out of "You receive" and the minimum check.
+- Portfolio: on the Hyperliquid venue the first chip under the total shows
+  the Hyperliquid USDC with a USDC icon (`public/assets/usdc.svg`) instead
+  of USDW.
+
+Checked: with this account's live numbers `hlBalances` gives 7.7775
+available; Portfolio renders with the USDC chip. Not checked: whether a
+unified account's perps value double-counts spot once a position is open,
+and a withdrawal from a unified account.
+
+## 2026-12-10 — Deposit from any network, withdraw, and the user's own wallet
+
+**Deposit (any network, standard).** New `app/lib/hyperliquid/funding.ts` and
+`app/components/trade/HlFundsModal.tsx`. The header's Faucet slot becomes
+**Deposit** on the Hyperliquid venue.
+- Sources: USDC, USDT and the native coin on Arbitrum, Base, Ethereum,
+  Optimism, Polygon and BNB Chain (addresses checked against LI.FI's list).
+  Balances are read straight from each network.
+- Routing: LI.FI (`li.quest`, no API key), destination HyperCore perp USDC
+  (LI.FI chain 1337), recipient = the user's own address. Fastest route;
+  usually Relay, about 1 second and roughly 0.25-0.5% in fees.
+- Flow: switch network, fresh quote, ERC-20 approval for the exact amount
+  (Ethereum USDT reset to 0 first), send, wait for the receipt, then poll
+  LI.FI's status until it lands, then refresh the balance.
+- Guards: minimum ~$6 received (Hyperliquid loses deposits under 5 USDC);
+  blocks when there isn't enough native coin for gas.
+- Relay's own API was rejected: its current quote endpoint needs an API key.
+
+**Withdraw.** `withdraw3` signed by the user's wallet; USDC to the same
+address on Arbitrum, Hyperliquid's flat $1 fee.
+
+**Wallet.** On the Hyperliquid venue Winx now trades with the wallet the
+user connects (OKX, MetaMask…), not a Privy embedded wallet
+(`isDirectWallet` returns true there; `app/lib/venue.ts`). Email logins
+still use the embedded wallet. The Robinhood-chain guard, the "Switch to RH
+testnet" button and the forced network switch at sign-in are off on this
+venue. wagmi and Privy now know the six funding networks.
+
+Checked: balances for all 15 sources load in ~0.7 s, LI.FI quotes for Base
+and Arbitrum USDC, the Deposit window opens. Not checked: a real deposit or
+withdrawal (needs a signed-in wallet with funds).
+
+## 2026-12-09 — Hyperliquid trading switched to MAINNET
+
+At the user's request, orders now go to Hyperliquid mainnet with real
+money from each user's own Hyperliquid account.
+- `app/lib/hyperliquid/client.ts`: mainnet is the default;
+  `VITE_HL_TRADE_TESTNET=1` sends orders to testnet. (Replaces
+  `VITE_HL_TRADE_MAINNET`.)
+- Trading keys are stored per network, so a testnet approval doesn't carry
+  over; the first mainnet order asks the wallet to approve once.
+- Markets follow Hyperliquid mainnet: XRP, TRX and ZEC become tradable;
+  stocks stay price-only.
+
+Checked: the page only calls api.hyperliquid.xyz, XRP is tradable at 20x,
+no console errors. Not yet checked: a real filled order (no order has been
+placed on any network so far). No builder fee yet, so Winx earns nothing.
+
+## 2026-12-09 — Trade on Hyperliquid (testnet)
+
+Team decision: no liquidity of our own yet, so Hyperliquid is the venue and
+Winx is the front-end. Users trade from their own Hyperliquid account; Winx
+holds no funds.
+
+- `app/lib/hyperliquid/client.ts`: venue switch (`VITE_VENUE`, default
+  `hyperliquid`; `private` brings back the ZK engine), trading network
+  (testnet unless `VITE_HL_TRADE_MAINNET=1`), market list loaded from
+  Hyperliquid at runtime, price/size rounding to Hyperliquid's rules, and the
+  one-time trading key: the user's wallet approves a key kept in the browser
+  (`approveAgent`) that signs orders without pop-ups and cannot withdraw.
+- `app/lib/hyperliquid/account.ts`: one shared 3s poll per user of
+  positions, margin, open orders and prices.
+- `app/hooks/useHyperliquidDesk.ts`: wraps the desk like demo mode does.
+  Market orders (IOC, 3% slippage cap), limit orders (GTC), isolated
+  leverage, TP/SL at open and per position, close, cancel. Positions and
+  resting orders are mapped into the existing shapes, so the order form,
+  positions panel and portfolio need no changes.
+- Order form and phone sheet say USDC instead of USDW in this mode.
+- Position P&L uses Hyperliquid's trading-network prices.
+- Markets not on Hyperliquid testnet (XRP, TRX, ZEC, all stocks) show
+  "Price only".
+
+Checked: page loads with no errors, USDC labels, BTC capped at 40x, XRP is
+price-only. Signed approve / leverage / order+TP requests reach Hyperliquid
+testnet and are rejected only because the test account had no deposit.
+Not yet checked: a real fill (needs a wallet with testnet USDC).
+
+Not done yet: deposit/withdraw (users use Hyperliquid's site for now),
+order and trade history, builder fee, hiding private-only UI (Notes tab,
+shield/unshield, USDW faucet and swap).
+
+## 2026-12-09 — Read Hyperliquid prices (read-only)
+
+First Hyperliquid integration, display only:
+- Added the TypeScript SDK `@nktkas/hyperliquid` (0.33.3).
+- `app/hooks/useHyperliquidMid.ts`: one shared `allMids` request every 5s
+  while something is watching, straight from the browser (Hyperliquid allows
+  it). Nothing signs, trades or needs an account.
+- Trade ticker: new "Hyperliquid" stat next to Oracle for crypto markets.
+  Like Oracle it is dropped first when the ticker is narrow (shown at 1920px,
+  hidden at 1440px).
+- Reads Hyperliquid **mainnet** data by default, since its testnet prices are
+  not real (e.g. ZEC 138 vs 776). `VITE_HL_TESTNET=1` switches to testnet.
+  Anything that signs or trades must stay on testnet until mainnet is decided.
+- Stocks are skipped: Hyperliquid's stock perps live on builder markets under
+  other names.
+
+## 2026-12-09 — Undo the trade-speed changes
+
+Opening and closing positions is back to its earlier pace:
+- `app/lib/config.ts`: removed `blockTime: 250` from the chain, so viem goes
+  back to its default receipt polling (about every 4s) for shield, open and
+  close transactions.
+- `app/hooks/useDemoDesk.ts`: the demo open waits 1.4s again and the demo
+  close 1.1s.
+- `app/lib/demo-account.ts`: `demoMark` fetches the mark from Extended every
+  time again instead of reusing the shared stats poll.
+
+Checked: a demo open on the merged branch takes about 2.5s.
+
+## 2026-12-09 — Merge `main` into `Main-v2` (branch `merge/main-v2-with-main`)
+
+Main-v2 (new Figma UI) + main (backend features). Main-v2's UI was kept in every
+conflict; main's logic was wired into it.
+
+Brought in from main:
+- Limit orders (private, proven in the browser, filled by relayer): order form
+  Limit tab with USD/% price, click a book row to set the price, "Open orders"
+  and "Order history" tabs in the positions panel.
+- Private TP/SL: per-position editor (the row's settings button now opens it;
+  the "Position settings, coming soon" popup is gone), TP/SL fields in the
+  order form and the phone order sheet.
+- Stock and extra crypto markets: Robinhood quotes (`rh`), CoinMarketCap quotes
+  and charts (`cmc`), `market.book` venue, `MarketIcon`, candle chart from the
+  Extended book for markets with no TradingView symbol, "Price only" for
+  markets that can't be traded yet.
+- Docs page (`/docs`), faucet gas-only (ETH) claim, quiet "Close all",
+  relayed open, server mark sync, `api/*` and `server/*` endpoints.
+
+Fixes made during the merge:
+- `useLiveMark` / `useRhQuote` tag their value with the market, so the old
+  market's price is never shown for one render after a switch (the limit price
+  kept BTC's price after switching to a stock).
+- Token supply (MCAP/FDV) covers every crypto market; stocks show "—".
+- Portfolio swap marks typed for the full market list.
+- Close all (trade page and portfolio) closes quietly and stops at the first
+  failed close.
+
+Main-v2's trade-speed changes came along in the merge; they are undone in
+the next entry.
+
+Known type errors that came from main as-is (not from the merge):
+`server/*.ts` `.ts` import paths, `app/lib/syncMarks.ts`, and
+`app/hooks/useTradeDesk.ts` around the relayed-open code.

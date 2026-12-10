@@ -1,5 +1,6 @@
 import type { ConnectedWallet } from "@privy-io/react-auth";
 import { useSyncExternalStore } from "react";
+import { HL_VENUE } from "./venue";
 
 /** Existing positions live on these wallets. They trade directly and never get a pegged wallet. */
 export const DIRECT_WALLETS = [
@@ -29,8 +30,15 @@ function emit() {
   for (const listener of listeners) listener();
 }
 
+/**
+ * On Hyperliquid every external wallet is direct: the Hyperliquid account
+ * belongs to the wallet the user connects (OKX, MetaMask…), not to a Privy
+ * embedded wallet they can't see elsewhere. Email logins still use the
+ * embedded wallet, since it is their only one.
+ */
 export function isDirectWallet(address: string | null | undefined) {
   if (!address) return false;
+  if (HL_VENUE) return true;
   const id = address.toLowerCase();
   return DIRECT_WALLETS.some((wallet) => wallet === id);
 }
