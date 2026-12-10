@@ -1,3 +1,4 @@
+import { openHlFunds } from "./HlFundsModal";
 import {
   Fragment,
   useEffect,
@@ -340,6 +341,14 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
                   num
                   menu={{ label: "Balance", options: BALANCE_VIEWS, value: balance, onChange: setBalance, pickKey: true }}
                 />
+                {desk.needsDeposit ? (
+                  // Hyperliquid, nothing deposited yet: one click to fund it,
+                  // from Robinhood Chain or any other network.
+                  <button type="button" className="order-deposit-prompt" onClick={openHlFunds}>
+                    <span>Deposit to start trading</span>
+                    <span>From Robinhood Chain or any network</span>
+                  </button>
+                ) : null}
                 <Row
                   k="Current position"
                   v={held ? `${netBase.toLocaleString(undefined, { maximumFractionDigits: 4 })} ${base}` : "—"}

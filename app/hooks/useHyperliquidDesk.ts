@@ -515,6 +515,8 @@ export function useHyperliquidDesk<T extends DeskInput>(real: T): T {
     venue: "hyperliquid" as const,
     markUsd: (coin && midOf(coin)) ?? (real as { markUsd?: number | null }).markUsd ?? null,
     status: shownStatus,
+    /** Signed in but nothing on Hyperliquid yet: the order form offers Deposit. */
+    needsDeposit: Boolean(user && noAccount),
     success,
     dismissSuccess,
     notes: [],

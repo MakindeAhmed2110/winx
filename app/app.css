@@ -11279,3 +11279,29 @@ html.is-resizing-x * {
   letter-spacing: -0.24px;
   opacity: 0.7;
 }
+
+/* Hyperliquid: shown under Available until the account has funds. */
+.order-deposit-prompt {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid rgba(var(--color-long-rgb, 47, 214, 167), 0.4);
+  background: rgba(47, 214, 167, 0.08);
+  font-size: 12px;
+  letter-spacing: -0.24px;
+  text-transform: uppercase;
+  text-align: left;
+  cursor: pointer;
+}
+
+.order-deposit-prompt span:last-child {
+  opacity: 0.6;
+  text-transform: none;
+}
+
+.order-deposit-prompt:hover {
+  background: rgba(47, 214, 167, 0.14);
+}

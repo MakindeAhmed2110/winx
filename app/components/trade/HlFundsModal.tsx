@@ -9,6 +9,7 @@ import { hlErrorText, hlTransport } from "../../lib/hyperliquid/client";
 import {
   chainClient,
   depositStatus,
+  FUNDING_SOURCES,
   fromRaw,
   isNative,
   loadSourceBalances,
@@ -24,6 +25,16 @@ import { AmountBox } from "../portfolio/PortfolioCashModal";
 import { Popup, PopupRow } from "../Popup";
 
 type Tab = "deposit" | "withdraw";
+
+/** Opens the Deposit window from anywhere (the header owns it). */
+const OPEN_EVENT = "winx:open-funds";
+export function openHlFunds() {
+  window.dispatchEvent(new Event(OPEN_EVENT));
+}
+export function onOpenHlFunds(open: () => void) {
+  window.addEventListener(OPEN_EVENT, open);
+  return () => window.removeEventListener(OPEN_EVENT, open);
+}
 
 const usd = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const usdc = (n: number) => `${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDC`;
@@ -119,7 +130,12 @@ function DepositBody({ onBusy, onClose }: { onBusy: (busy: boolean) => void; onC
   }, []);
 
   useEffect(() => {
-    if (!user) return;
+    if (!user) {
+      // Not signed in: still list the networks, starting with Robinhood Chain.
+      setBalances(FUNDING_SOURCES.map((s) => ({ ...s, raw: null, amount: 0, usd: 0 })));
+      setSourceId((id) => id ?? FUNDING_SOURCES[0].id);
+      return;
+    }
     let cancelled = false;
     loadSourceBalances(user).then((list) => {
       if (cancelled) return;
@@ -298,7 +314,7 @@ function DepositBody({ onBusy, onClose }: { onBusy: (busy: boolean) => void; onC
     <>
       <div className="fig-body">
         <div className="fig-note">
-          <p>Add funds from any network. They arrive as USDC in your Hyperliquid account.</p>
+          <p>Add funds from Robinhood Chain or any other network. They arrive as USDC in your Hyperliquid account.</p>
           <span>
             {newAccount
               ? "First deposit: Hyperliquid charges $1 to open your account. "

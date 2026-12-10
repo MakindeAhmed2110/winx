@@ -2,6 +2,30 @@
 
 Backend and integration changes, newest first.
 
+## 2026-12-10 — Deposit from Robinhood Chain
+
+Most users hold funds on Robinhood Chain, which Deposit didn't offer.
+- `app/lib/venue.ts`: Robinhood Chain **mainnet** (chain 4663, RPC
+  rpc.mainnet.chain.robinhood.com, explorer robin.etherscan.io) added first
+  to the funding networks (wagmi and Privy know it too). Separate from the
+  testnet the private engine uses.
+- `app/lib/hyperliquid/funding.ts`: Robinhood Chain USDG
+  (`0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168`, 6 decimals) and ETH, listed
+  first. Routed by LI.FI through Relay straight into Hyperliquid perp USDC.
+  The other token there named "Paxos USDG" (`0x0A3B…954F`) has no route, so
+  it's left out. Robinhood Chain has no USDC.
+- Order form: when a signed-in Hyperliquid account has nothing deposited, a
+  "Deposit to start trading — from Robinhood Chain or any network" button
+  appears under Available and opens the Deposit window (`openHlFunds`
+  event; the header owns the window). Desk flag `needsDeposit`.
+- Deposit window: lists the networks (Robinhood first) even before a wallet
+  is connected, instead of "Loading…".
+
+Checked: Robinhood Chain balances read over its RPC; live quotes 10 USDG ->
+9.95 USDC and 0.005 ETH -> 7.47 USDC, ~1 s each; the window lists Robinhood
+first; typecheck clean. Not checked: a real deposit from Robinhood Chain,
+and the prompt with a signed-in empty account.
+
 ## 2026-12-10 — Side and leverage on every position row
 
 Positions tables (trade page `PositionsPanel.tsx`, `PortfolioPage.tsx`) now

@@ -2294,6 +2294,8 @@ export function useTradeDesk() {
     /** Collateral shown in the order form ("USDC" on Hyperliquid). */
     collateralSymbol: "USDW" as string,
     venue: "private" as "private" | "hyperliquid",
+    /** Hyperliquid only: signed in with nothing deposited yet. */
+    needsDeposit: false,
   };
   // `?demo=1` on the dev server swaps in the pretend account (lib/demo-account);
   // otherwise trading goes to Hyperliquid unless VITE_VENUE=private.

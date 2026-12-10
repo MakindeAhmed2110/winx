@@ -1,5 +1,6 @@
 import { createPublicClient, erc20Abi, http, type Address, type Chain } from "viem";
 import { arbitrum, base, bsc, mainnet, optimism, polygon } from "viem/chains";
+import { robinhoodChain } from "../venue";
 
 /**
  * Deposits into the user's Hyperliquid trading account from any supported
@@ -57,6 +58,10 @@ const src = (
 
 /** Addresses checked against LI.FI's token list. */
 export const FUNDING_SOURCES: FundingSource[] = [
+  // Robinhood Chain first: most users come from there. Its stablecoin is
+  // USDG (Global Dollar); the "Paxos USDG" token there has no route yet.
+  src(robinhoodChain, "Robinhood", "robinhood", "USDG", "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168", 6, true),
+  src(robinhoodChain, "Robinhood", "robinhood", "ETH", NATIVE, 18, false),
   src(arbitrum, "Arbitrum", "arbitrum", "USDC", "0xaf88d065e77c8cC2239327C5EDb3A432268e5831", 6, true),
   src(arbitrum, "Arbitrum", "arbitrum", "ETH", NATIVE, 18, false),
   src(base, "Base", "base", "USDC", "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", 6, true),

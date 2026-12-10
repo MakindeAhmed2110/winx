@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, NavLink } from "react-router";
 import { useAccount } from "wagmi";
 import { ConnectButton } from "../ConnectButton";
@@ -7,7 +7,7 @@ import { DEMO_ADDRESS, demoActive } from "../../lib/demo-account";
 import { isDirectWallet, useOperatingAddress } from "../../lib/operating-wallet";
 import { HL_VENUE } from "../../lib/venue";
 import { FaucetModal } from "./FaucetModal";
-import { HlFundsModal } from "./HlFundsModal";
+import { HlFundsModal, onOpenHlFunds } from "./HlFundsModal";
 import { SettingsMenu } from "./SettingsMenu";
 
 export function TradeHeader({ onFaucetClaimed }: { onFaucetClaimed?: () => void }) {
@@ -19,6 +19,8 @@ export function TradeHeader({ onFaucetClaimed }: { onFaucetClaimed?: () => void 
   const address = demoActive()
     ? DEMO_ADDRESS
     : (operating ?? (isDirectWallet(wagmiAddress) ? wagmiAddress : undefined));
+  // The order form's "Deposit" prompt opens the same window.
+  useEffect(() => (HL_VENUE ? onOpenHlFunds(() => setDepositOpen(true)) : undefined), []);
 
   return (
     // Figma "Header" (Device=Desktop): 59px tall, 25px side padding, no fill
