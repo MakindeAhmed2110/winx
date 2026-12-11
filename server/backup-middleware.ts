@@ -1,7 +1,14 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { isAddress, recoverMessageAddress } from "viem";
-import { backupAuthMessage } from "../app/lib/privacy/backup-auth.ts";
-import { readBackup, readPeg, readPegByEmbedded, writeBackup } from "./backup-db.ts";
+import { backupAuthMessage, isMainnetScope, MAINNET_VAULT } from "../app/lib/privacy/backup-auth.ts";
+import {
+  readBackup,
+  readPeg,
+  readPegByEmbedded,
+  readScopedBackup,
+  writeBackup,
+  writeScopedBackup,
+} from "./backup-db.ts";
 
 function json(res: ServerResponse, status: number, body: unknown) {
   res.statusCode = status;
@@ -20,10 +27,9 @@ function readBody(req: IncomingMessage): Promise<string> {
   });
 }
 
-function addressFromUrl(url: string | undefined) {
-  if (!url) return "";
-  const q = url.includes("?") ? url.slice(url.indexOf("?") + 1) : "";
-  return new URLSearchParams(q).get("address") || "";
+function queryOf(url: string | undefined) {
+  if (!url || !url.includes("?")) return new URLSearchParams();
+  return new URLSearchParams(url.slice(url.indexOf("?") + 1));
 }
 
 async function payloadOf(req: IncomingMessage): Promise<unknown> {
@@ -56,12 +62,14 @@ export async function handleBackupRequest(req: IncomingMessage, res: ServerRespo
 
   try {
     if (method === "GET") {
-      const address = addressFromUrl(req.url);
+      const query = queryOf(req.url);
+      const address = query.get("address") || "";
+      const scope = (query.get("scope") || "").toLowerCase();
       if (!isAddress(address)) {
         json(res, 400, { error: "Address required" });
         return;
       }
-      const row = await readBackup(address);
+      const row = isMainnetScope(scope) ? await readScopedBackup(address, MAINNET_VAULT) : await readBackup(address);
       json(res, 200, row ?? { version: 0, nonce: "", ciphertext: "" });
       return;
     }
@@ -73,6 +81,7 @@ export async function handleBackupRequest(req: IncomingMessage, res: ServerRespo
 
     const body = (await payloadOf(req)) as {
       address?: string;
+      scope?: string;
       externalAddress?: string;
       version?: number;
       nonce?: string;
@@ -80,6 +89,8 @@ export async function handleBackupRequest(req: IncomingMessage, res: ServerRespo
       signature?: `0x${string}`;
     };
     const address = typeof body.address === "string" ? body.address : "";
+    const scope = typeof body.scope === "string" ? body.scope.toLowerCase() : "";
+    const mainnet = isMainnetScope(scope);
     const externalAddress = typeof body.externalAddress === "string" ? body.externalAddress : "";
     const version = Number(body.version);
     const nonce = typeof body.nonce === "string" ? body.nonce : "";
@@ -94,7 +105,7 @@ export async function handleBackupRequest(req: IncomingMessage, res: ServerRespo
       return;
     }
 
-    const current = await readBackup(address);
+    const current = mainnet ? await readScopedBackup(address, MAINNET_VAULT) : await readBackup(address);
     const expected = current ? current.version + 1 : 1;
     if (version !== expected) {
       json(res, 409, current ?? { version: 0, nonce: "", ciphertext: "" });
@@ -103,7 +114,7 @@ export async function handleBackupRequest(req: IncomingMessage, res: ServerRespo
 
     const digest = await sha256Hex(ciphertext);
     const signer = await recoverMessageAddress({
-      message: backupAuthMessage(address, version, digest),
+      message: backupAuthMessage(address, version, digest, mainnet ? MAINNET_VAULT : undefined),
       signature,
     });
     if (signer.toLowerCase() !== address.toLowerCase()) {
@@ -130,7 +141,8 @@ export async function handleBackupRequest(req: IncomingMessage, res: ServerRespo
       linked = externalAddress.toLowerCase();
     }
 
-    await writeBackup(address, { version, nonce, ciphertext }, linked);
+    if (mainnet) await writeScopedBackup(address, MAINNET_VAULT, { version, nonce, ciphertext }, linked);
+    else await writeBackup(address, { version, nonce, ciphertext }, linked);
     json(res, 200, { ok: true, version });
   } catch (err) {
     console.error("[backup]", err instanceof Error ? err.message : "failed");

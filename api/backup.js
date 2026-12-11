@@ -3475,7 +3475,18 @@ async function recoverMessageAddress({ message, signature }) {
 init_isAddress();
 
 // app/lib/privacy/backup-auth.ts
-function backupAuthMessage(address, version2, ciphertextSha256) {
+var MAINNET_VAULT = "0xbb15002623e2986b4b8a3483e6c9ceb3f10680cf";
+function isMainnetScope(scope) {
+  return (scope || "").toLowerCase() === MAINNET_VAULT;
+}
+function backupAuthMessage(address, version2, ciphertextSha256, scope) {
+  if (isMainnetScope(scope)) {
+    return `Winx mainnet backup auth
+${address.toLowerCase()}
+${MAINNET_VAULT}
+${version2}
+${ciphertextSha256}`;
+  }
   return `Winx testnet backup auth
 ${address.toLowerCase()}
 ${version2}
@@ -3537,6 +3548,18 @@ function ensureSchema() {
         alter table note_backups add column if not exists external_address text
       `);
       await client.query(`
+        create table if not exists note_backups_scoped (
+          address text not null,
+          scope text not null,
+          version bigint not null,
+          nonce text not null,
+          ciphertext text not null,
+          external_address text,
+          updated_at timestamptz not null default now(),
+          primary key (address, scope)
+        )
+      `);
+      await client.query(`
         create table if not exists wallet_pegs (
           external_address text primary key,
           embedded_address text not null unique,
@@ -3564,6 +3587,45 @@ async function readBackup(address) {
       nonce: row.nonce,
       ciphertext: row.ciphertext
     };
+  });
+}
+async function readScopedBackup(address, scope) {
+  await ensureSchema();
+  return withClient(async (client) => {
+    const result = await client.query(
+      "select version, nonce, ciphertext from note_backups_scoped where address = $1 and scope = $2",
+      [address.toLowerCase(), scope.toLowerCase()]
+    );
+    const row = result.rows[0];
+    if (!row) return null;
+    return {
+      version: Number(row.version),
+      nonce: row.nonce,
+      ciphertext: row.ciphertext
+    };
+  });
+}
+async function writeScopedBackup(address, scope, row, externalAddress) {
+  await ensureSchema();
+  await withClient(async (client) => {
+    await client.query(
+      `insert into note_backups_scoped (address, scope, version, nonce, ciphertext, external_address, updated_at)
+       values ($1, $2, $3, $4, $5, $6, now())
+       on conflict (address, scope) do update
+         set version = excluded.version,
+             nonce = excluded.nonce,
+             ciphertext = excluded.ciphertext,
+             external_address = coalesce(excluded.external_address, note_backups_scoped.external_address),
+             updated_at = now()`,
+      [
+        address.toLowerCase(),
+        scope.toLowerCase(),
+        row.version,
+        row.nonce,
+        row.ciphertext,
+        externalAddress?.toLowerCase() ?? null
+      ]
+    );
   });
 }
 async function writeBackup(address, row, externalAddress) {
@@ -3623,10 +3685,9 @@ function readBody(req) {
     req.on("error", reject);
   });
 }
-function addressFromUrl(url) {
-  if (!url) return "";
-  const q = url.includes("?") ? url.slice(url.indexOf("?") + 1) : "";
-  return new URLSearchParams(q).get("address") || "";
+function queryOf(url) {
+  if (!url || !url.includes("?")) return new URLSearchParams();
+  return new URLSearchParams(url.slice(url.indexOf("?") + 1));
 }
 async function payloadOf(req) {
   const preset = req.body;
@@ -3655,12 +3716,14 @@ async function handleBackupRequest(req, res) {
   }
   try {
     if (method === "GET") {
-      const address2 = addressFromUrl(req.url);
+      const query = queryOf(req.url);
+      const address2 = query.get("address") || "";
+      const scope2 = (query.get("scope") || "").toLowerCase();
       if (!isAddress(address2)) {
         json(res, 400, { error: "Address required" });
         return;
       }
-      const row = await readBackup(address2);
+      const row = isMainnetScope(scope2) ? await readScopedBackup(address2, MAINNET_VAULT) : await readBackup(address2);
       json(res, 200, row ?? { version: 0, nonce: "", ciphertext: "" });
       return;
     }
@@ -3670,6 +3733,8 @@ async function handleBackupRequest(req, res) {
     }
     const body = await payloadOf(req);
     const address = typeof body.address === "string" ? body.address : "";
+    const scope = typeof body.scope === "string" ? body.scope.toLowerCase() : "";
+    const mainnet = isMainnetScope(scope);
     const externalAddress = typeof body.externalAddress === "string" ? body.externalAddress : "";
     const version2 = Number(body.version);
     const nonce = typeof body.nonce === "string" ? body.nonce : "";
@@ -3683,7 +3748,7 @@ async function handleBackupRequest(req, res) {
       json(res, 400, { error: "Invalid backup" });
       return;
     }
-    const current = await readBackup(address);
+    const current = mainnet ? await readScopedBackup(address, MAINNET_VAULT) : await readBackup(address);
     const expected = current ? current.version + 1 : 1;
     if (version2 !== expected) {
       json(res, 409, current ?? { version: 0, nonce: "", ciphertext: "" });
@@ -3691,7 +3756,7 @@ async function handleBackupRequest(req, res) {
     }
     const digest = await sha256Hex(ciphertext);
     const signer = await recoverMessageAddress({
-      message: backupAuthMessage(address, version2, digest),
+      message: backupAuthMessage(address, version2, digest, mainnet ? MAINNET_VAULT : void 0),
       signature
     });
     if (signer.toLowerCase() !== address.toLowerCase()) {
@@ -3716,7 +3781,8 @@ async function handleBackupRequest(req, res) {
       }
       linked = externalAddress.toLowerCase();
     }
-    await writeBackup(address, { version: version2, nonce, ciphertext }, linked);
+    if (mainnet) await writeScopedBackup(address, MAINNET_VAULT, { version: version2, nonce, ciphertext }, linked);
+    else await writeBackup(address, { version: version2, nonce, ciphertext }, linked);
     json(res, 200, { ok: true, version: version2 });
   } catch (err) {
     console.error("[backup]", err instanceof Error ? err.message : "failed");

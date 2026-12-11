@@ -1,4 +1,12 @@
-const KEY = "winx.notes.v1";
+import { addresses } from "../config";
+
+function noteKey() {
+  return `winx.notes.v1.${addresses.vault.toLowerCase()}`;
+}
+
+function payoutKey() {
+  return `winx.payout-backup.v1.${addresses.vault.toLowerCase()}`;
+}
 
 export type NoteSpendReason = "withdraw" | "trade";
 
@@ -73,7 +81,7 @@ function empty(): Store {
 export function loadStore(): Store {
   if (typeof window === "undefined") return empty();
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = localStorage.getItem(noteKey());
     if (!raw) return empty();
     const store = { ...empty(), ...JSON.parse(raw) } as Store;
     return backfillSpentBy(store);
@@ -99,7 +107,7 @@ function backfillSpentBy(store: Store): Store {
 }
 
 function save(store: Store) {
-  localStorage.setItem(KEY, JSON.stringify(store));
+  localStorage.setItem(noteKey(), JSON.stringify(store));
 }
 
 export function addNote(note: LocalNote) {
@@ -127,20 +135,18 @@ export function addNote(note: LocalNote) {
   return store;
 }
 
-const PAYOUT_BACKUP_KEY = "winx.payout-backup.v1";
-
 /** Extra copy of close/open payout notes (blinding + amount) for recovery. */
 export function backupPayoutNote(note: LocalNote) {
   if (typeof window === "undefined" || note.spent) return;
   try {
-    const raw = localStorage.getItem(PAYOUT_BACKUP_KEY);
+    const raw = localStorage.getItem(payoutKey());
     const list: LocalNote[] = raw ? (JSON.parse(raw) as LocalNote[]) : [];
     const i = list.findIndex(
       (n) => n.commitment.toLowerCase() === note.commitment.toLowerCase(),
     );
     if (i >= 0) list[i] = note;
     else list.unshift(note);
-    localStorage.setItem(PAYOUT_BACKUP_KEY, JSON.stringify(list.slice(0, 50)));
+    localStorage.setItem(payoutKey(), JSON.stringify(list.slice(0, 50)));
   } catch {
     // ignore quota / private mode
   }
@@ -150,7 +156,7 @@ export function backupPayoutNote(note: LocalNote) {
 export function restorePayoutBackups(): number {
   if (typeof window === "undefined") return 0;
   try {
-    const raw = localStorage.getItem(PAYOUT_BACKUP_KEY);
+    const raw = localStorage.getItem(payoutKey());
     if (!raw) return 0;
     const list = JSON.parse(raw) as LocalNote[];
     if (!Array.isArray(list) || list.length === 0) return 0;

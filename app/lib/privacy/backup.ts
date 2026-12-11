@@ -1,7 +1,7 @@
 import type { PublicClient } from "viem";
 import { engineAbi } from "../abis";
 import { addresses } from "../config";
-import { BACKUP_KEY_MESSAGE, backupAuthMessage } from "./backup-auth";
+import { backupAuthMessage, backupKeyMessage, isMainnetScope } from "./backup-auth";
 import {
   loadStore,
   replaceNotesAndPositions,
@@ -25,6 +25,10 @@ export type BackupSyncResult = {
 };
 
 const keys = new Map<string, CryptoKey>();
+
+function backupScope() {
+  return addresses.vault.toLowerCase();
+}
 let queue: Promise<unknown> = Promise.resolve();
 
 export class BackupSignatureDenied extends Error {
@@ -65,13 +69,13 @@ async function deriveKey(signature: `0x${string}`) {
   return crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]);
 }
 
-async function keyFor(address: string, signMessage: SignMessage) {
-  const id = address.toLowerCase();
+async function keyFor(address: string, signMessage: SignMessage, scope: string) {
+  const id = `${address.toLowerCase()}:${scope}`;
   const cached = keys.get(id);
   if (cached) return cached;
   let signature: `0x${string}`;
   try {
-    signature = await signMessage(BACKUP_KEY_MESSAGE);
+    signature = await signMessage(backupKeyMessage(scope));
   } catch {
     throw new BackupSignatureDenied();
   }
@@ -200,8 +204,9 @@ function sameRecords(
   return pack(a) === pack(b);
 }
 
-async function fetchRemote(address: string): Promise<RemoteBackup | "unconfigured"> {
-  const res = await fetch(`/api/backup?address=${address}`);
+async function fetchRemote(address: string, scope: string): Promise<RemoteBackup | "unconfigured"> {
+  const scopeQuery = isMainnetScope(scope) ? `&scope=${scope}` : "";
+  const res = await fetch(`/api/backup?address=${address}${scopeQuery}`);
   if (res.status === 503) return "unconfigured";
   if (!res.ok) throw new Error("Could not read the backup");
   return (await res.json()) as RemoteBackup;
@@ -213,10 +218,11 @@ async function syncOnce(args: {
   publicClient: PublicClient;
   externalAddress?: `0x${string}`;
 }): Promise<BackupSyncResult> {
-  const remote = await fetchRemote(args.address);
+  const scope = backupScope();
+  const remote = await fetchRemote(args.address, scope);
   if (remote === "unconfigured") return { uploaded: false, restored: false, skipped: true };
 
-  const key = await keyFor(args.address, args.signMessage);
+  const key = await keyFor(args.address, args.signMessage, scope);
   const local = loadStore();
   const remoteRecords =
     remote.version > 0 && remote.ciphertext
@@ -252,7 +258,7 @@ async function syncOnce(args: {
   const digest = await sha256Hex(packed.ciphertext);
   let signature: `0x${string}`;
   try {
-    signature = await args.signMessage(backupAuthMessage(args.address, version, digest));
+    signature = await args.signMessage(backupAuthMessage(args.address, version, digest, scope));
   } catch {
     throw new BackupSignatureDenied();
   }
@@ -261,6 +267,7 @@ async function syncOnce(args: {
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
       address: args.address,
+      scope,
       externalAddress: args.externalAddress,
       version,
       nonce: packed.nonce,

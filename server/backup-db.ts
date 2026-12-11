@@ -63,6 +63,18 @@ function ensureSchema() {
         alter table note_backups add column if not exists external_address text
       `);
       await client.query(`
+        create table if not exists note_backups_scoped (
+          address text not null,
+          scope text not null,
+          version bigint not null,
+          nonce text not null,
+          ciphertext text not null,
+          external_address text,
+          updated_at timestamptz not null default now(),
+          primary key (address, scope)
+        )
+      `);
+      await client.query(`
         create table if not exists wallet_pegs (
           external_address text primary key,
           embedded_address text not null unique,
@@ -91,6 +103,52 @@ export async function readBackup(address: string): Promise<BackupRow | null> {
       nonce: row.nonce,
       ciphertext: row.ciphertext,
     };
+  });
+}
+
+export async function readScopedBackup(address: string, scope: string): Promise<BackupRow | null> {
+  await ensureSchema();
+  return withClient(async (client) => {
+    const result = await client.query<BackupRow>(
+      "select version, nonce, ciphertext from note_backups_scoped where address = $1 and scope = $2",
+      [address.toLowerCase(), scope.toLowerCase()],
+    );
+    const row = result.rows[0];
+    if (!row) return null;
+    return {
+      version: Number(row.version),
+      nonce: row.nonce,
+      ciphertext: row.ciphertext,
+    };
+  });
+}
+
+export async function writeScopedBackup(
+  address: string,
+  scope: string,
+  row: BackupRow,
+  externalAddress?: string | null,
+): Promise<void> {
+  await ensureSchema();
+  await withClient(async (client) => {
+    await client.query(
+      `insert into note_backups_scoped (address, scope, version, nonce, ciphertext, external_address, updated_at)
+       values ($1, $2, $3, $4, $5, $6, now())
+       on conflict (address, scope) do update
+         set version = excluded.version,
+             nonce = excluded.nonce,
+             ciphertext = excluded.ciphertext,
+             external_address = coalesce(excluded.external_address, note_backups_scoped.external_address),
+             updated_at = now()`,
+      [
+        address.toLowerCase(),
+        scope.toLowerCase(),
+        row.version,
+        row.nonce,
+        row.ciphertext,
+        externalAddress?.toLowerCase() ?? null,
+      ],
+    );
   });
 }
 

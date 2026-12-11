@@ -560,7 +560,7 @@ export function useTradeDesk() {
     } catch {
       setStatus({
         kind: "err",
-        text: "Switch MetaMask to Robinhood Chain Testnet (46630), then retry.",
+        text: `Switch MetaMask to ${robinhoodTestnet.name} (${robinhoodTestnet.id}), then retry.`,
       });
       return false;
     }

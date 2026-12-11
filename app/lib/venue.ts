@@ -12,8 +12,8 @@ export const VENUE: "hyperliquid" | "private" =
 export const HL_VENUE = VENUE === "hyperliquid";
 
 /**
- * Robinhood Chain mainnet, where most Winx users hold funds (ETH and USDG).
- * Not the testnet the private engine runs on.
+ * Robinhood Chain mainnet, where users hold ETH and USDG.
+ * The private engine uses this same chain when the app is pointed at chain 4663.
  */
 export const robinhoodChain = defineChain({
   id: 4663,

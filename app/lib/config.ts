@@ -1,8 +1,28 @@
 import { defineChain } from "viem";
 
+/** Global Dollar on Robinhood mainnet. 6 decimals. Vault collateral id 1. */
+export const USDG = "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168" as const;
+
+export const robinhoodMainnet = defineChain({
+  id: 4663,
+  name: "Robinhood Chain",
+  nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
+  rpcUrls: {
+    default: { http: ["https://rpc.mainnet.chain.robinhood.com"] },
+  },
+  blockExplorers: {
+    default: {
+      name: "Explorer",
+      url: "https://robinhoodchain.blockscout.com",
+    },
+  },
+});
+
+const configuredChainId = Number(import.meta.env.VITE_CHAIN_ID || 46630);
+
 export const robinhoodTestnet = defineChain({
-  id: Number(import.meta.env.VITE_CHAIN_ID || 46630),
-  name: "Robinhood Chain Testnet",
+  id: configuredChainId,
+  name: configuredChainId === 4663 ? "Robinhood Chain" : "Robinhood Chain Testnet",
   nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
   // Blocks land every ~250ms. Without this viem assumes 12s blocks and polls
   // for receipts every 4s, adding seconds to every shield, open and close.
@@ -13,7 +33,11 @@ export const robinhoodTestnet = defineChain({
   blockExplorers: {
     default: {
       name: "Explorer",
-      url: import.meta.env.VITE_EXPLORER_URL || "https://explorer.testnet.chain.robinhood.com",
+      url:
+        import.meta.env.VITE_EXPLORER_URL ||
+        (configuredChainId === 4663
+          ? "https://robinhoodchain.blockscout.com"
+          : "https://explorer.testnet.chain.robinhood.com"),
     },
   },
 });
