@@ -3069,6 +3069,8 @@ html:not(.winx-privy-open) [data-privy-dialog] {
 .markets-grid {
   overflow-x: auto;
   scrollbar-width: none;
+  /* The columns below give way to the table's own width, not the window's. */
+  container-type: inline-size;
 }
 
 .markets-grid::-webkit-scrollbar {
@@ -3137,6 +3139,80 @@ html:not(.winx-privy-open) [data-privy-dialog] {
 .markets-grid-head > :nth-child(11),
 .markets-grid-row > :nth-child(11) {
   width: 70px;
+}
+
+/* Narrower than the full 1348px table, the columns that matter least drop
+   out one at a time, so it fits without scrolling and Trade stays in view:
+   premium, oracle price, PnL, chart, open interest, then funding. Market,
+   mark price, change and volume always show. Each step's min-width is what
+   is left. */
+@container (max-width: 1347.98px) {
+  .markets-grid-inner {
+    min-width: 1258px;
+  }
+  .markets-grid-head > :nth-child(4),
+  .markets-grid-row > :nth-child(4) {
+    display: none;
+  }
+}
+@container (max-width: 1257.98px) {
+  .markets-grid-inner {
+    min-width: 1148px;
+  }
+  .markets-grid-head > :nth-child(3),
+  .markets-grid-row > :nth-child(3) {
+    display: none;
+  }
+}
+@container (max-width: 1147.98px) {
+  .markets-grid-inner {
+    min-width: 1078px;
+  }
+  .markets-grid-head > :nth-child(10),
+  .markets-grid-row > :nth-child(10) {
+    display: none;
+  }
+}
+@container (max-width: 1077.98px) {
+  .markets-grid-inner {
+    min-width: 968px;
+  }
+  .markets-grid-head > :nth-child(6),
+  .markets-grid-row > :nth-child(6) {
+    display: none;
+  }
+}
+@container (max-width: 967.98px) {
+  .markets-grid-inner {
+    min-width: 844px;
+  }
+  .markets-grid-head > :nth-child(8),
+  .markets-grid-row > :nth-child(8) {
+    display: none;
+  }
+}
+@container (max-width: 843.98px) {
+  .markets-grid-inner {
+    min-width: 714px;
+  }
+  .markets-grid-head > :nth-child(7),
+  .markets-grid-row > :nth-child(7) {
+    display: none;
+  }
+}
+/* Narrower still, nothing more drops out: the market column gives up its
+   width instead (its name is cut off), so the row never runs past the
+   table's edge and Trade is always whole. */
+@container (max-width: 713.98px) {
+  .markets-grid-inner {
+    min-width: 0;
+  }
+  .markets-grid-head > :nth-child(1),
+  .markets-grid-row > :nth-child(1) {
+    flex: 1 1 0;
+    width: auto;
+    overflow: hidden;
+  }
 }
 
 /* Figma header cell: label at 50%; sortable columns add the caret-up-down
@@ -9277,6 +9353,136 @@ button.fig-token.is-open {
   .fig-popup-card {
     animation: none;
   }
+}
+
+/* TP / SL popup (PositionsPanel): two price boxes in the amount-box style,
+   each with its ROI presets as a segmented row underneath. */
+.tpsl-box {
+  display: flex;
+  flex-direction: column;
+  background: rgba(255, 255, 255, 0.05);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+  transition: box-shadow 0.2s cubic-bezier(0, 0, 0.58, 1);
+}
+
+.tpsl-box:focus-within {
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+
+.tpsl-main {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 14px 14px 12px;
+  cursor: text;
+}
+
+.tpsl-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  white-space: nowrap;
+}
+
+.tpsl-label,
+.tpsl-est {
+  font-size: 11px;
+  letter-spacing: -0.22px;
+  text-transform: uppercase;
+  text-box: trim-both cap alphabetic;
+}
+
+.tpsl-est {
+  color: rgba(255, 255, 255, 0.5);
+  font-variant-numeric: tabular-nums;
+}
+
+.tpsl-est.is-up {
+  color: #10edbf;
+}
+
+.tpsl-est.is-down {
+  color: #f63d6d;
+}
+
+.tpsl-input {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.tpsl-input input {
+  min-width: 0;
+  flex: 1 1 auto;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #fff;
+  font-family: var(--font-sans);
+  font-size: 20px;
+  letter-spacing: -0.4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tpsl-input input::placeholder {
+  color: rgba(255, 255, 255, 0.3);
+}
+
+.tpsl-input > span {
+  flex-shrink: 0;
+  font-size: 11px;
+  letter-spacing: -0.22px;
+  opacity: 0.5;
+}
+
+.tpsl-presets {
+  display: flex;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.tpsl-presets button {
+  display: flex;
+  height: 28px;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.5);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  letter-spacing: -0.22px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition:
+    color 0.2s cubic-bezier(0, 0, 0.58, 1),
+    background-color 0.2s cubic-bezier(0, 0, 0.58, 1);
+}
+
+.tpsl-presets button + button {
+  box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.05);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .tpsl-presets button:hover {
+    background: rgba(255, 255, 255, 0.05);
+    color: #fff;
+  }
+}
+
+.tpsl-presets button:active {
+  opacity: 0.6;
+}
+
+.tpsl-note {
+  margin: 0;
+  color: rgba(255, 255, 255, 0.5);
+  font-size: 11px;
+  letter-spacing: -0.22px;
+  line-height: 1.45;
 }
 
 /* Figma "Cancel" in the Close all popups: white 10% glass, white text. */

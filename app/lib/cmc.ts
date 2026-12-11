@@ -9,6 +9,8 @@ export type CmcQuote = {
   change: number | null;
   changePct: number | null;
   volume: number | null;
+  /** Market cap in USD (the quotes endpoint only; charts don't carry it). */
+  marketCap?: number | null;
 };
 
 const EMPTY: CmcQuote = { price: null, change: null, changePct: null, volume: null };
@@ -47,7 +49,11 @@ type CmcUsdQuote = {
   price?: number | null;
   volume_24h?: number | null;
   percent_change_24h?: number | null;
+  market_cap?: number | null;
 };
+
+let quotesPausedUntil = 0;
+let quotesPauseMs = 60_000;
 
 /** Latest CoinMarketCap quotes, including the official 24h percent change. */
 export function fetchCmcQuotes(ids: number[]): Promise<Map<number, CmcQuote>> {
@@ -56,12 +62,25 @@ export function fetchCmcQuotes(ids: number[]): Promise<Map<number, CmcQuote>> {
   const key = unique.join(",");
   const hit = quoteCache.get(key);
   if (hit && Date.now() - hit.at < TTL_MS) return Promise.resolve(hit.quotes);
+  // Refused lately (429): no new asks until the pause ends; the last quotes stand.
+  if (Date.now() < quotesPausedUntil) {
+    return hit ? Promise.resolve(hit.quotes) : Promise.reject(new Error("CoinMarketCap 429"));
+  }
   const pending = quoteInflight.get(key);
   if (pending) return pending;
   const run = loadQuotes(unique)
     .then((quotes) => {
       quoteCache.set(key, { at: Date.now(), quotes });
+      quotesPauseMs = 60_000;
       return quotes;
+    })
+    .catch((error: unknown) => {
+      if (error instanceof Error && error.message === "CoinMarketCap 429" && Date.now() >= quotesPausedUntil) {
+        quotesPausedUntil = Date.now() + quotesPauseMs;
+        quotesPauseMs = Math.min(quotesPauseMs * 2, 10 * 60_000);
+      }
+      if (hit) return hit.quotes;
+      throw error;
     })
     .finally(() => {
       quoteInflight.delete(key);
@@ -92,6 +111,7 @@ async function loadQuotes(ids: number[]): Promise<Map<number, CmcQuote>> {
       changePct,
       change: price != null && changePct != null ? changeFromPct(price, changePct) : null,
       volume,
+      marketCap: finiteOrNull(usd.market_cap),
     });
   }
   return out;
@@ -102,16 +122,97 @@ function finiteOrNull(value: number | null | undefined): number | null {
 }
 
 /** Public CoinMarketCap chart. Same payload the site uses, through our proxy. */
+/*
+ * Charts are asked for gently: CoinMarketCap answers a burst (every market
+ * times every range at once) with 429 and then refuses the whole address for
+ * a while. So a chart is reused for CHART_TTL_MS, kept in localStorage so a
+ * reload paints at once without asking again, at most CHART_AT_ONCE are in
+ * flight, and a 429 pauses every chart request, longer each time. While
+ * refused or failing, the last good chart is served (up to CHART_KEEP_MS old)
+ * rather than none.
+ */
+const CHART_TTL_MS = 5 * 60_000;
+const CHART_KEEP_MS = 6 * 60 * 60_000;
+const CHART_AT_ONCE = 3;
+const CHART_STORE = "winx:cmc-chart:";
+const PAUSE_FIRST_MS = 60_000;
+const PAUSE_MOST_MS = 10 * 60_000;
+let pausedUntil = 0;
+let pauseMs = PAUSE_FIRST_MS;
+
+class CmcRefused extends Error {
+  constructor(readonly status: number) {
+    super(`CoinMarketCap ${status}`);
+  }
+}
+
+function storedChart(key: string): { at: number; points: CmcPoint[] } | null {
+  try {
+    const raw = window.localStorage.getItem(CHART_STORE + key);
+    if (!raw) return null;
+    const saved = JSON.parse(raw) as { at: number; points: CmcPoint[] };
+    if (!Number.isFinite(saved.at) || Date.now() - saved.at > CHART_KEEP_MS) return null;
+    return Array.isArray(saved.points) ? saved : null;
+  } catch {
+    return null;
+  }
+}
+
+function storeChart(key: string, entry: { at: number; points: CmcPoint[] }) {
+  try {
+    // A sparkline needs nowhere near CoinMarketCap's full resolution.
+    const points = downsample(entry.points, 200);
+    window.localStorage.setItem(CHART_STORE + key, JSON.stringify({ at: entry.at, points }));
+  } catch {
+    // storage full or blocked: memory still has it
+  }
+}
+
+let live = 0;
+const waiting: (() => void)[] = [];
+async function oneAtATime<T>(task: () => Promise<T>): Promise<T> {
+  if (live >= CHART_AT_ONCE) await new Promise<void>((resolve) => waiting.push(resolve));
+  live += 1;
+  try {
+    return await task();
+  } finally {
+    live -= 1;
+    waiting.shift()?.();
+  }
+}
+
 export function fetchCmcChart(id: number, range: string): Promise<CmcPoint[]> {
   const key = `${id}:${range}`;
-  const hit = cache.get(key);
-  if (hit && Date.now() - hit.at < TTL_MS) return Promise.resolve(hit.points);
+  let hit = cache.get(key);
+  if (!hit && typeof window !== "undefined") {
+    const saved = storedChart(key);
+    if (saved) {
+      hit = saved;
+      cache.set(key, saved);
+    }
+  }
+  if (hit && Date.now() - hit.at < CHART_TTL_MS) return Promise.resolve(hit.points);
+  if (Date.now() < pausedUntil) {
+    return hit ? Promise.resolve(hit.points) : Promise.reject(new CmcRefused(429));
+  }
   const pending = inflight.get(key);
   if (pending) return pending;
-  const run = load(id, range)
+  const last = hit;
+  const run = oneAtATime(() => (Date.now() < pausedUntil ? Promise.reject(new CmcRefused(429)) : load(id, range)))
     .then((points) => {
-      cache.set(key, { at: Date.now(), points });
+      const entry = { at: Date.now(), points };
+      cache.set(key, entry);
+      storeChart(key, entry);
+      pauseMs = PAUSE_FIRST_MS;
       return points;
+    })
+    .catch((error: unknown) => {
+      if (error instanceof CmcRefused && error.status === 429 && Date.now() >= pausedUntil) {
+        pausedUntil = Date.now() + pauseMs;
+        pauseMs = Math.min(pauseMs * 2, PAUSE_MOST_MS);
+      }
+      if (last) return last.points;
+      throw error;
     })
     .finally(() => {
       inflight.delete(key);
@@ -125,7 +226,7 @@ async function load(id: number, range: string): Promise<CmcPoint[]> {
     `/cmc/data-api/v3/cryptocurrency/detail/chart?id=${id}&range=${encodeURIComponent(range)}`,
     { headers: { Accept: "application/json" } },
   );
-  if (!res.ok) throw new Error(`CoinMarketCap ${res.status}`);
+  if (!res.ok) throw new CmcRefused(res.status);
   const body = (await res.json()) as {
     data?: { points?: Record<string, { v?: number[] }> };
   };

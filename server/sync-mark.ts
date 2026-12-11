@@ -144,6 +144,20 @@ async function robinhoodAnswer(symbol: string): Promise<bigint> {
   return BigInt(Math.round(mid * 1e8));
 }
 
+export function testnetFeed(marketId: number): `0x${string}` | null {
+  return PAIRS.find((row) => row.marketId === marketId)?.testnet ?? null;
+}
+
+export async function liveMark1e8(marketId: number): Promise<bigint | null> {
+  const pair = PAIRS.find((row) => row.marketId === marketId);
+  if (!pair) return null;
+  try {
+    return await liveAnswer(pair);
+  } catch {
+    return null;
+  }
+}
+
 async function liveAnswer(pair: Pair): Promise<bigint> {
   if (pair.rh) return robinhoodAnswer(pair.rh);
   if (pair.mainnet) {
@@ -158,7 +172,7 @@ async function liveAnswer(pair: Pair): Promise<bigint> {
  * Publish one market's live mark with the feed owner key.
  * The trading wallet cannot call setAnswer, so opens were reverting on new markets.
  */
-export async function refreshOwnedMark(marketId: number) {
+export async function refreshOwnedMark(marketId: number, opts?: { force?: boolean }) {
   const pair = PAIRS.find((row) => row.marketId === marketId);
   if (!pair) throw new Error("Unknown market");
   const key = loadFaucetPrivateKey();
@@ -175,7 +189,7 @@ export async function refreshOwnedMark(marketId: number) {
   const current = BigInt(round[1]);
   const updatedAt = BigInt(round[3]);
   const block = await publicClient.getBlock();
-  if (current > 0n && block.timestamp - updatedAt < FRESH_S) {
+  if (!opts?.force && current > 0n && block.timestamp - updatedAt < FRESH_S) {
     return { ok: true as const, skipped: true, answer: current.toString(), updatedAt: updatedAt.toString() };
   }
 

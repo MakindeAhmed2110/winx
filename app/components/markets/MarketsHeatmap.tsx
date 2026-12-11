@@ -13,7 +13,16 @@ type Props = {
   moves: Record<string, number | null>;
   /** The timeframe selector, shown at the right of the header row. */
   ranges?: ReactNode;
+  /** Market cap in USD by market key (CoinMarketCap), which sizes the tiles. */
+  caps?: Record<string, number | null | undefined>;
 };
+
+/**
+ * Smallest share of the map a tile gets. Tiles are sized by market cap, like
+ * TradingView's heatmap, so BTC takes most of it; tokenized stocks' caps are
+ * tiny, and this keeps them as small squares rather than specks.
+ */
+const MIN_TILE_SHARE = 0.006;
 
 /** Figma legend: seven 40px steps, a 10px label over a 3px bar. */
 const LEGEND = [
@@ -74,7 +83,7 @@ function bookUsd(value: number): string {
  * legend in the middle, the timeframe on the right) over a 1px white 20%
  * divider, then a 611px treemap with 2px between tiles.
  */
-export function MarketsHeatmap({ listed, quotes, moves, ranges }: Props) {
+export function MarketsHeatmap({ listed, quotes, moves, ranges, caps = {} }: Props) {
   const mapRef = useRef<HTMLDivElement>(null);
   const [mapSize, setMapSize] = useState({ w: 1348, h: 611 });
 
@@ -89,11 +98,15 @@ export function MarketsHeatmap({ listed, quotes, moves, ranges }: Props) {
     return () => observer.disconnect();
   }, []);
 
+  // Market cap when CoinMarketCap has it; until then (or without one) open
+  // interest, so the map still has a shape while the caps load.
+  const haveCaps = listed.some((market) => (caps[market.key] ?? 0) > 0);
   const weights = listed.map((market) => {
+    if (haveCaps) return caps[market.key] ?? 0;
     const stats = quotes[market.key]?.stats;
     return stats?.openInterest || stats?.dailyVolume || 1;
   });
-  const tiles = treemap(weights);
+  const tiles = treemap(weights, mapSize.w / Math.max(1, mapSize.h), MIN_TILE_SHARE);
   let notional = 0;
   let weighted = 0;
   for (const market of listed) {

@@ -35,7 +35,7 @@ type RowModel = ListedMarket & {
 
 type Props = {
   listed: ListedMarket[];
-  quotes: Record<string, { stats?: MarketStats; closes: number[] }>;
+  quotes: Record<string, { stats?: MarketStats; closes: number[]; dayMove?: { change: number; changePct: number } }>;
   range: RangeId;
   query: string;
   watchOnly: boolean;
@@ -156,7 +156,7 @@ export function MarketsTable({
           range === "1d"
             ? cmcMove?.changePct != null
               ? { change: cmcMove.change, changePct: cmcMove.changePct }
-              : { change: null, changePct: null }
+              : (quote?.dayMove ?? { change: null, changePct: null })
             : rangeMove(closes, stats, range);
         const premium =
           stats && stats.indexPrice > 0

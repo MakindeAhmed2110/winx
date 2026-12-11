@@ -46,11 +46,10 @@ export function MarketTicker({ marketKey, onSelect, markUsd, leverage }: Props) 
   const now = useNow();
 
   // Figma's layout is one row: the pair and price on the left, the stats on
-  // the right (up to 813px). It's kept at as many widths as possible: when
-  // the stats don't fit beside the pair, the least important go first, MCAP
-  // and FDV (tier 1), then Oracle (tier 2). Only if they still don't fit do
-  // the stats take their own row under the pair, again dropping tiers if
-  // needed. Each stat's width is remembered from the last time it showed, so
+  // the right (up to 813px). When the stats don't fit beside the pair, MCAP
+  // and FDV (tier 1) go first; if that isn't enough, the stats take their own
+  // row under the pair rather than losing Oracle and Hyperliquid too. On
+  // that row tiers drop again only if they still don't fit. Each stat's width is remembered from the last time it showed, so
   // hidden ones still count when checking whether they'd fit again.
   const tickerRef = useRef<HTMLDivElement>(null);
   const pairRef = useRef<HTMLDivElement>(null);
@@ -84,13 +83,19 @@ export function MarketTicker({ marketKey, onSelect, markUsd, leverage }: Props) 
       const pairWidth =
         pairParts.reduce((total, el) => total + el.offsetWidth, 0) + pairGap * Math.max(0, pairParts.length - 1);
       const beside = Math.min(813, ticker.clientWidth - pairWidth - 18);
-      for (let tier = 0; tier <= 2; tier += 1) {
+      // Beside the pair only MCAP and FDV may go. If Oracle and Hyperliquid
+      // would have to go too, the stats take their own row instead, so a
+      // wider window never shows fewer stats than a narrower one.
+      for (let tier = 0; tier <= 1; tier += 1) {
         if (widthAt(tier) <= beside) {
           setLayout({ inline: true, dropped: tier });
           return;
         }
       }
-      let tier = 0;
+      // MCAP and FDV stay out here too: all nine never fit beside the pair,
+      // so showing them only on the stacked row would mean a narrower window
+      // showing more than a wider one.
+      let tier = 1;
       while (tier < 2 && widthAt(tier) > ticker.clientWidth) tier += 1;
       setLayout({ inline: false, dropped: tier });
     };

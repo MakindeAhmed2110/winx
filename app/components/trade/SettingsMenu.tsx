@@ -1,9 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { demoActive, exitDemo } from "../../lib/demo-account";
 
 const MOTION_KEY = "winx.reduceMotion";
 const MOTION_CLASS = "winx-reduce-motion";
-const GITHUB_URL = "https://github.com/MakindeAhmed2110/winx";
 
 function readMotion(): boolean {
   try {
@@ -20,16 +18,13 @@ export function appReducesMotion(): boolean {
 
 /**
  * The header gear's dropdown: Reduce motion (stops the app's animations,
- * remembered on this device), the demo account switch on the dev server, and
- * a link to the code. Same glass as the other menus; closes on a click
- * outside or Escape.
+ * remembered on this device). Same glass as the other menus; closes on a
+ * click outside or Escape.
  */
 export function SettingsMenu({ className = "" }: { className?: string } = {}) {
   const [open, setOpen] = useState(false);
   const [reduceMotion, setReduceMotion] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
-  const dev = import.meta.env.DEV;
-  const demo = demoActive();
 
   // Apply the saved setting on load (the header is on every app page).
   useEffect(() => {
@@ -65,16 +60,6 @@ export function SettingsMenu({ className = "" }: { className?: string } = {}) {
     }
   };
 
-  const toggleDemo = () => {
-    if (demo) {
-      exitDemo();
-      return;
-    }
-    const url = new URL(window.location.href);
-    url.searchParams.set("demo", "1");
-    window.location.assign(url.toString());
-  };
-
   return (
     <div ref={rootRef} className={`settings ${className}`}>
       <button
@@ -97,31 +82,6 @@ export function SettingsMenu({ className = "" }: { className?: string } = {}) {
           onToggle={toggleMotion}
           tabbable={open}
         />
-        {dev ? (
-          <>
-            <p className="settings-heading">Developer</p>
-            <SettingSwitch
-              label="Demo account"
-              hint="A pretend account; nothing is sent"
-              on={demo}
-              onToggle={toggleDemo}
-              tabbable={open}
-            />
-          </>
-        ) : null}
-        <div className="settings-divider" aria-hidden />
-        <a
-          className="settings-item"
-          role="menuitem"
-          href={GITHUB_URL}
-          target="_blank"
-          rel="noreferrer"
-          tabIndex={open ? 0 : -1}
-          onClick={() => setOpen(false)}
-        >
-          <span>GitHub</span>
-          <span aria-hidden>↗</span>
-        </a>
       </div>
     </div>
   );

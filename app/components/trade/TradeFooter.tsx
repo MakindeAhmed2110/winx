@@ -1,6 +1,8 @@
+import { Link } from "react-router";
+
 /**
  * Figma "Footer": 32px tall, #121315, 25px side padding, 8px top and 6px
- * bottom. Two status badges on the left, the version on the right. Desktop
+ * bottom. Two status badges on the left, Docs and the version on the right. Desktop
  * only; phones have the bottom dock instead.
  *
  * Fixed to the bottom of the window, so it stays put however tall the page
@@ -19,9 +21,17 @@ export function TradeFooter() {
             Private settlement
           </FooterBadge>
         </div>
-        <span className="text-[12px] uppercase leading-normal tracking-[-0.24px] text-white opacity-50 [text-box:trim-both_cap_alphabetic]">
-          Powered by Winx v1.0
-        </span>
+        <div className="flex items-center gap-5">
+          <Link
+            to="/docs"
+            className="text-[12px] uppercase leading-normal tracking-[-0.24px] text-white no-underline opacity-50 outline-none transition-opacity duration-150 ease-out [text-box:trim-both_cap_alphabetic] hover:opacity-80 focus-visible:opacity-100"
+          >
+            Docs
+          </Link>
+          <span className="text-[12px] uppercase leading-normal tracking-[-0.24px] text-white opacity-50 [text-box:trim-both_cap_alphabetic]">
+            Powered by Winx v1.1
+          </span>
+        </div>
       </footer>
     </>
   );

@@ -58,62 +58,102 @@ export function rangeSpec(id: RangeId) {
   return MARKET_RANGES.find((range) => range.id === id) ?? MARKET_RANGES[0];
 }
 
-/** Slice-and-dice treemap. Coordinates are percentages of the parent box. */
-export function treemap(weights: number[]): { x: number; y: number; w: number; h: number }[] {
+/** Squarified treemap. Coordinates are percentages of the parent box. */
+export function treemap(
+  weights: number[],
+  /** The map's width / height, so tiles come out near-square on screen. */
+  aspect = 1,
+  /** Smallest share of the map a tile gets, so tiny weights still show. */
+  minShare = 0,
+): { x: number; y: number; w: number; h: number }[] {
   const count = weights.length;
   if (count === 0) return [];
-  const positive = weights.map((weight) => (weight > 0 ? weight : 0));
+  const positive = weights.map((weight) => (Number.isFinite(weight) && weight > 0 ? weight : 0));
   const sum = positive.reduce((total, weight) => total + weight, 0);
   const shares = sum > 0 ? positive.map((weight) => weight / sum) : weights.map(() => 1 / count);
-  const floored = shares.map((share) => Math.max(share, count > 1 ? 0.12 : 1));
+  const floored = shares.map((share) => Math.max(share, minShare));
   const floorSum = floored.reduce((total, share) => total + share, 0);
-  const items = floored.map((share, index) => ({
-    index,
-    area: (share / floorSum) * 10_000,
-  }));
-  items.sort((a, b) => b.area - a.area);
+  // Lay out in a box with the map's proportions, then hand back percentages.
+  const W = 100 * Math.max(0.1, aspect);
+  const H = 100;
+  const items = floored
+    .map((share, index) => ({ index, area: (share / floorSum) * W * H }))
+    .sort((x, y) => y.area - x.area);
   const placed: { index: number; x: number; y: number; w: number; h: number }[] = [];
-  split(
-    items,
-    { x: 0, y: 0, w: 100, h: 100 },
-    placed,
-  );
+  squarify(items, { x: 0, y: 0, w: W, h: H }, placed);
   return weights.map((_, index) => {
     const tile = placed.find((item) => item.index === index);
-    return tile ?? { x: 0, y: 0, w: 0, h: 0 };
+    return tile
+      ? { x: (tile.x / W) * 100, y: tile.y, w: (tile.w / W) * 100, h: tile.h }
+      : { x: 0, y: 0, w: 0, h: 0 };
   });
 }
 
-function split(
+/**
+ * Squarified treemap (Bruls, Huizing & van Wijk), as TradingView's heatmap
+ * lays out: biggest first, each row along the box's shorter side, grown while
+ * that keeps its tiles closer to square, then the rest fills what's left.
+ */
+function squarify(
   items: { index: number; area: number }[],
   box: { x: number; y: number; w: number; h: number },
   out: { index: number; x: number; y: number; w: number; h: number }[],
 ) {
-  if (items.length === 0 || box.w <= 0 || box.h <= 0) return;
-  if (items.length === 1) {
-    out.push({ index: items[0]!.index, ...box });
-    return;
+  let rest = items;
+  let free = { ...box };
+  while (rest.length > 0 && free.w > 0 && free.h > 0) {
+    const side = Math.min(free.w, free.h);
+    const worst = (row: { area: number }[]) => {
+      const total = row.reduce((t, item) => t + item.area, 0);
+      const max = Math.max(...row.map((item) => item.area));
+      const min = Math.min(...row.map((item) => item.area));
+      return Math.max((side * side * max) / (total * total), (total * total) / (side * side * min));
+    };
+    let row = [rest[0]!];
+    let i = 1;
+    while (i < rest.length && worst([...row, rest[i]!]) <= worst(row)) {
+      row = [...row, rest[i]!];
+      i += 1;
+    }
+    rest = rest.slice(i);
+    const total = row.reduce((t, item) => t + item.area, 0);
+    if (rest.length === 0) {
+      // Last row: fill the box exactly so rounding leaves no gap.
+      layRow(row, total, free, free.w >= free.h, out);
+      break;
+    }
+    const thick = total / side;
+    if (free.w >= free.h) {
+      // A column on the left.
+      layRow(row, total, { x: free.x, y: free.y, w: thick, h: free.h }, true, out);
+      free = { x: free.x + thick, y: free.y, w: free.w - thick, h: free.h };
+    } else {
+      // A row along the top.
+      layRow(row, total, { x: free.x, y: free.y, w: free.w, h: thick }, false, out);
+      free = { x: free.x, y: free.y + thick, w: free.w, h: free.h - thick };
+    }
   }
-  const total = items.reduce((sum, item) => sum + item.area, 0) || 1;
+}
+
+function layRow(
+  row: { index: number; area: number }[],
+  total: number,
+  box: { x: number; y: number; w: number; h: number },
+  column: boolean,
+  out: { index: number; x: number; y: number; w: number; h: number }[],
+) {
   let cursor = 0;
-  let cut = 1;
-  for (; cut < items.length; cut += 1) {
-    cursor += items[cut - 1]!.area;
-    if (cursor >= total / 2) break;
-  }
-  // A tile bigger than everything before it would otherwise leave an empty side and recurse forever.
-  if (cut >= items.length) cut = items.length - 1;
-  const left = items.slice(0, cut);
-  const right = items.slice(cut);
-  const leftShare = left.reduce((sum, item) => sum + item.area, 0) / total;
-  if (box.w >= box.h) {
-    const width = box.w * leftShare;
-    split(left, { x: box.x, y: box.y, w: width, h: box.h }, out);
-    split(right, { x: box.x + width, y: box.y, w: box.w - width, h: box.h }, out);
-  } else {
-    const height = box.h * leftShare;
-    split(left, { x: box.x, y: box.y, w: box.w, h: height }, out);
-    split(right, { x: box.x, y: box.y + height, w: box.w, h: box.h - height }, out);
+  for (const item of row) {
+    const share = total > 0 ? item.area / total : 1 / row.length;
+    if (column) {
+      const h = box.h * share;
+      out.push({ index: item.index, x: box.x, y: box.y + cursor, w: box.w, h });
+      cursor += h;
+    } else {
+      const w = box.w * share;
+      out.push({ index: item.index, x: box.x + cursor, y: box.y, w, h: box.h });
+      cursor += w;
+    }
   }
 }
 

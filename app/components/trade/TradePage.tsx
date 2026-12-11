@@ -144,7 +144,7 @@ export function TradePage() {
 
       {/* Desktop frame from Figma (1728 x 1117): content 25px from each side,
           top at y 58 (1px under the 59px header), 23px above the 32px footer. */}
-      <div className="trade-shell relative z-10 mx-0 mb-0 min-h-0 flex-1 md:mx-2.5 md:mb-2.5 lg:mx-[25px] lg:-mt-px lg:mb-[23px]">
+      <div className="trade-shell relative z-10 mx-0 mb-0 min-h-0 flex-1 md:mx-2.5 md:mb-2.5 lg:mx-[25px] lg:mb-[23px]">
         <div className="trade-shell-inner relative z-[1] h-full min-h-0">
           <div className="no-scrollbar flex h-full flex-col overflow-x-hidden overflow-y-auto overscroll-x-none px-5 pb-[138px] lg:flex-row lg:gap-0 lg:overflow-hidden lg:p-0 lg:pb-0">
             {/* Figma left column: the market card (ticker, chart, book) and the

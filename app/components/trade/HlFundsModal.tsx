@@ -30,7 +30,7 @@ import {
   USDW_SWAP_GAS_ETH,
   usdwSwapAbi,
 } from "../../lib/usdw-swap";
-import { AmountBox } from "../portfolio/PortfolioCashModal";
+import { AmountBox, useSwapMotion } from "../portfolio/PortfolioCashModal";
 import { Popup, PopupRow } from "../Popup";
 
 export type FundsTab = "deposit" | "withdraw" | "swap";
@@ -83,12 +83,17 @@ function userText(err: unknown) {
 export function HlFundsModal({
   open,
   initialTab = "deposit",
+  tabs = false,
   onClose,
 }: {
   open: boolean;
   initialTab?: Tab;
+  /** Show the Deposit / Withdraw / Swap tab row (the navbar's Deposit). */
+  tabs?: boolean;
   onClose: () => void;
 }) {
+  // Portfolio's buttons open one window per action, like the USDW cash
+  // popups; only the navbar's Deposit adds the tab row to switch between them.
   const [tab, setTab] = useState<Tab>(initialTab);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -97,21 +102,23 @@ export function HlFundsModal({
   if (!open) return null;
   return (
     <Popup title={TABS.find((t) => t.id === tab)!.label} busy={busy} soft onClose={onClose}>
-      <div className="fig-tabs" role="tablist">
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            role="tab"
-            aria-selected={tab === t.id}
-            className={tab === t.id ? "is-active" : ""}
-            disabled={busy}
-            onClick={() => setTab(t.id)}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+      {tabs ? (
+        <div className="fig-tabs" role="tablist">
+          {TABS.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={tab === t.id}
+              className={tab === t.id ? "is-active" : ""}
+              disabled={busy}
+              onClick={() => setTab(t.id)}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+      ) : null}
       {tab === "deposit" ? (
         <DepositBody onBusy={setBusy} onClose={onClose} />
       ) : tab === "withdraw" ? (
@@ -670,9 +677,17 @@ function SwapBody({ onBusy, onClose }: { onBusy: (busy: boolean) => void; onClos
     ...SWAP_COINS.map((c) => ({ token: c.symbol, icon: c.icon })),
   ];
   const iconOf = (symbol: string) => options.find((o) => o.token === symbol)?.icon ?? USDC_ICON;
+  // What each box showed when the sides last swapped: the boxes keep it
+  // until they cross halfway through the slide (useSwapMotion).
+  type BoxText = { label: string; value: string; token: string; hint: string };
+  const [flipped, setFlipped] = useState(false);
+  const [before, setBefore] = useState<{ top: BoxText; bottom: BoxText } | null>(null);
+  const { swapRef, flipIcon, midSwap } = useSwapMotion(flipped);
   const flip = () => {
+    setBefore({ top: payText, bottom: getText });
     setSide((s) => ({ pay: s.get, get: s.pay }));
     setAmount("");
+    setFlipped((f) => !f);
   };
   // Spot: one side is always USDC. USDW is the testnet pool (ETH in only).
   const pick = (which: "pay" | "get") => (token: string) => {
@@ -850,22 +865,37 @@ function SwapBody({ onBusy, onClose }: { onBusy: (busy: boolean) => void; onClos
   const fmt = (symbol: string, n: number) =>
     symbol === "USDC" || symbol === "USDW" ? n.toFixed(2) : n.toFixed(6).replace(/\.?0+$/, "") || "0";
   const receiveText = toUsdw ? (quoted > 0n ? (Number(quoted) / 1e6).toFixed(2) : "0") : receive ? fmt(side.get, receive) : "0";
+  const payText: BoxText = {
+    label: "You pay",
+    value: amount,
+    token: side.pay,
+    hint: `Balance ${fmt(side.pay, balanceOf(side.pay))} ${side.pay}`,
+  };
+  const getText: BoxText = {
+    label: "You receive",
+    value: receiveText,
+    token: side.get,
+    hint: `Balance ${fmt(side.get, balanceOf(side.get))} ${side.get}`,
+  };
+  // Mid-swap, the top box still shows what the bottom one had, and back.
+  const top = midSwap && before ? before.bottom : payText;
+  const bottom = midSwap && before ? before.top : getText;
   return (
     <>
       <div className="fig-body">
-        <div className="fig-swap">
+        <div ref={swapRef} className="fig-swap">
           <div className="fig-swap-track">
             <AmountBox
-              label="You pay"
-              value={amount}
-              onChange={working ? undefined : setAmount}
-              token={side.pay}
-              icon={iconOf(side.pay)}
+              label={top.label}
+              value={top.value}
+              onChange={working || midSwap ? undefined : setAmount}
+              token={top.token}
+              icon={iconOf(top.token)}
               options={options}
               onToken={pick("pay")}
-              hint={`Balance ${fmt(side.pay, balanceOf(side.pay))} ${side.pay}`}
+              hint={top.hint}
               onHint={
-                balanceOf(side.pay) > 0 && !working
+                balanceOf(side.pay) > 0 && !working && !midSwap
                   ? () =>
                       setAmount(
                         toUsdw
@@ -883,18 +913,18 @@ function SwapBody({ onBusy, onClose }: { onBusy: (busy: boolean) => void; onClos
             </div>
             <AmountBox
               className="is-receive"
-              label="You receive"
-              value={receiveText}
-              token={side.get}
-              icon={iconOf(side.get)}
+              label={bottom.label}
+              value={bottom.value}
+              token={bottom.token}
+              icon={iconOf(bottom.token)}
               options={options}
               onToken={pick("get")}
-              hint={`Balance ${fmt(side.get, balanceOf(side.get))} ${side.get}`}
+              hint={bottom.hint}
             />
           </div>
           <span className="fig-swap-glow" aria-hidden />
           <button type="button" className="fig-swap-flip" aria-label="Swap pay and receive" onClick={flip} disabled={Boolean(working)}>
-            <img src="/icons/arrows-clockwise-16.svg" alt="" width={16} height={16} />
+            <img ref={flipIcon} src="/icons/arrows-clockwise-16.svg" alt="" width={16} height={16} />
           </button>
         </div>
         <div className="fig-rows">
