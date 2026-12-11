@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { usePrivy } from "@privy-io/react-auth";
 import { formatUnits } from "viem";
 import { explorerTx, marketById } from "../../lib/config";
+import { openEmbeddedSend } from "../../lib/embedded-send";
+import { embeddedWalletAddress, externalWalletAddress } from "../../lib/operating-wallet";
 import { formatUsdw } from "../../lib/format";
 import { markets } from "../../lib/config";
 import { CloseAllPopup, Popup, PopupRow } from "../Popup";
@@ -86,6 +89,19 @@ function EmptyRow({ children }: { children: string }) {
     <div className="flex h-[38.41px] items-center justify-center px-5">
       <span className="text-[12px] leading-normal tracking-[-0.24px] text-white/50">{children}</span>
     </div>
+  );
+}
+
+/** Opens the send window from the embedded account to the connected wallet. */
+function EmbeddedSendLink() {
+  const { user, authenticated } = usePrivy();
+  const from = authenticated ? embeddedWalletAddress(user) : undefined;
+  const to = authenticated ? externalWalletAddress(user) : undefined;
+  if (!from || !to) return null;
+  return (
+    <button type="button" className="pos-info-withdraw" onClick={() => openEmbeddedSend()}>
+      Send from embedded
+    </button>
   );
 }
 
@@ -582,6 +598,7 @@ export function PositionsPanel({
                 Unshield
               </button>
             )}
+            <EmbeddedSendLink />
           </div>
         )}
 
@@ -612,6 +629,9 @@ export function PositionsPanel({
                 cells={["ETH", ethDisplay, <span key="eth" className="opacity-50">—</span>]}
                 action={null}
               />
+            </div>
+            <div className="flex justify-end px-5 pt-3">
+              <EmbeddedSendLink />
             </div>
           </div>
         )}

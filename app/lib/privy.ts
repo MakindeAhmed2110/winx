@@ -51,7 +51,7 @@ export const privyConfig: PrivyClientConfig = {
   },
   embeddedWallets: {
     ethereum: {
-      createOnLogin: "all-users",
+      createOnLogin: "users-without-wallets",
     },
     showWalletUIs: false,
   },

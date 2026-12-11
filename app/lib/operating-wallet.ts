@@ -1,12 +1,5 @@
 import type { ConnectedWallet } from "@privy-io/react-auth";
 import { useSyncExternalStore } from "react";
-import { HL_VENUE } from "./venue";
-
-/** Existing positions live on these wallets. They trade directly and never get a pegged wallet. */
-export const DIRECT_WALLETS = [
-  "0xd1f3a43d8ff4185f6845a25d74cbe4b6c1922ea8",
-  "0x03f0fa2451873bf8d5bee24f3e61e8dca9f34788",
-] as const;
 
 export type WalletLink = {
   type?: string;
@@ -33,16 +26,12 @@ function emit() {
 }
 
 /**
- * On Hyperliquid every external wallet is direct: the Hyperliquid account
- * belongs to the wallet the user connects (OKX, MetaMask…), not to a Privy
- * embedded wallet they can't see elsewhere. Email logins still use the
- * embedded wallet, since it is their only one.
+ * True when this address is a wallet the user connected.
+ * That wallet trades itself. Email login passes no external address, so this
+ * stays false and the embedded wallet is the account.
  */
 export function isDirectWallet(address: string | null | undefined) {
-  if (!address) return false;
-  if (HL_VENUE) return true;
-  const id = address.toLowerCase();
-  return DIRECT_WALLETS.some((wallet) => wallet === id);
+  return Boolean(address);
 }
 
 export function isEmbeddedWallet(wallet: { walletClientType?: string } | null | undefined) {
@@ -57,9 +46,7 @@ export function linkedWallets(user: { linkedAccounts?: WalletLink[] } | null | u
 export function externalWalletAddress(
   user: { linkedAccounts?: WalletLink[] } | null | undefined,
 ): `0x${string}` | undefined {
-  const wallets = linkedWallets(user).filter((wallet) => !isEmbeddedWallet(wallet));
-  const direct = wallets.find((wallet) => isDirectWallet(wallet.address));
-  const address = (direct ?? wallets[0])?.address;
+  const address = linkedWallets(user).find((wallet) => !isEmbeddedWallet(wallet))?.address;
   return address ? (address as `0x${string}`) : undefined;
 }
 
@@ -70,14 +57,12 @@ export function embeddedWalletAddress(
   return address ? (address as `0x${string}`) : undefined;
 }
 
-/** Email users get an embedded wallet. External users do too, except the direct wallets above. */
+/** Email login has no wallet yet, so it gets an embedded one. A connected wallet does not. */
 export function shouldCreateEmbedded(user: { linkedAccounts?: WalletLink[] } | null | undefined) {
-  const external = externalWalletAddress(user);
-  if (!external) return true;
-  return !isDirectWallet(external);
+  return !externalWalletAddress(user);
 }
 
-/** Orders sign from the embedded wallet. A direct wallet with no embedded account signs itself. */
+/** Connected wallet trades itself. Email login trades from the embedded wallet. */
 export function tradingWalletForWagmi({
   wallets,
   user,
@@ -85,11 +70,12 @@ export function tradingWalletForWagmi({
   wallets: ConnectedWallet[];
   user: { linkedAccounts?: WalletLink[] } | null;
 }): ConnectedWallet | undefined {
-  const embedded = wallets.find((wallet) => isEmbeddedWallet(wallet));
-  if (embedded) return embedded;
   const external = externalWalletAddress(user);
-  if (!external) return undefined;
-  return wallets.find((wallet) => wallet.address.toLowerCase() === external.toLowerCase());
+  if (external) {
+    const match = wallets.find((wallet) => wallet.address.toLowerCase() === external.toLowerCase());
+    if (match) return match;
+  }
+  return wallets.find((wallet) => isEmbeddedWallet(wallet));
 }
 
 export function pegMessage(external: string, embedded: string) {

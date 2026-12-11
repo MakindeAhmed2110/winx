@@ -65,10 +65,10 @@ export function PrivyAddressSync({
   const external = authenticated ? externalWalletAddress(user) : undefined;
   const embedded = authenticated ? embeddedWalletAddress(user) : undefined;
   const direct = isDirectWallet(external);
-  // Orders sign from the embedded wallet. Direct wallets have no embedded account.
+  // Connected wallet trades itself. Email login has only the embedded wallet.
   const desired: `0x${string}` | undefined = !authenticated
     ? undefined
-    : embedded ?? external ?? (user?.wallet?.address as `0x${string}` | undefined);
+    : external ?? embedded ?? (user?.wallet?.address as `0x${string}` | undefined);
 
   const userId = user?.id;
   const shouldCreate = Boolean(user && shouldCreateEmbedded(user) && !embedded);
@@ -141,7 +141,14 @@ export function PrivyAddressSync({
   }, [authenticated, external, embedded, wallets]);
 
   useEffect(() => {
-    const signingAddress = desired && !isDirectWallet(desired) ? desired : undefined;
+    // Privy signs only the embedded wallet. A connected wallet signs through wagmi.
+    const signingAddress =
+      desired &&
+      wallets.some(
+        (wallet) => isEmbeddedWallet(wallet) && wallet.address.toLowerCase() === desired.toLowerCase(),
+      )
+        ? desired
+        : undefined;
     if (!authenticated || !signingAddress) {
       setPrivyTransactionSigner(null);
       return;
@@ -170,7 +177,7 @@ export function PrivyAddressSync({
       }
     });
     return () => setPrivyTransactionSigner(null);
-  }, [authenticated, desired, signTransaction]);
+  }, [authenticated, desired, signTransaction, wallets]);
 
   return null;
 }

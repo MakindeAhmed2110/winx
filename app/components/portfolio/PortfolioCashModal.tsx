@@ -129,8 +129,8 @@ export function PortfolioCashModal({
   const tradingWallet = useTradingAddress();
   const embedded = user ? embeddedWalletAddress(user) : undefined;
   const external = user ? externalWalletAddress(user) : undefined;
-  // Funds leave the wallet they connected. They land in the embedded trading account.
-  const depositTo = embedded ?? tradingWallet ?? address;
+  // A connected wallet is the trading account. Email login deposits into its embedded wallet.
+  const depositTo = external ?? embedded ?? tradingWallet ?? address;
   const source =
     mode === "deposit"
       ? [external, linked, signer].find(
@@ -297,6 +297,10 @@ export function PortfolioCashModal({
         return;
       }
       if (!depositTo) throw new Error("Trading account is not ready yet.");
+      if (external && depositTo.toLowerCase() === external.toLowerCase()) {
+        setDone("This connected wallet is the trading account. USDG already in it is what the order uses.");
+        return;
+      }
       if (!source) throw new Error("Connect the wallet that holds the USDG, then click Deposit again.");
       if (!publicClient) throw new Error("RPC not ready. Refresh and try again.");
       if (depositToken === "ETH") {
@@ -704,6 +708,225 @@ export function AmountBox({
         />
       </div>
     </div>
+  );
+}
+
+/**
+ * Sends USDG or ETH from the email embedded account to the connected wallet.
+ * The embedded wallet signs. Trading stays on the connected wallet.
+ */
+export function EmbeddedSendModal({
+  onClose,
+  onDone,
+}: {
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const { user } = usePrivy();
+  const { wallets } = useWallets();
+  const publicClient = usePublicClient({ chainId: robinhoodTestnet.id });
+  const from = user ? embeddedWalletAddress(user) : undefined;
+  const to = user ? externalWalletAddress(user) : undefined;
+  const [token, setToken] = useState<DepositToken>("USDG");
+  const [amount, setAmount] = useState("");
+  const [usdg, setUsdg] = useState<bigint | null>(null);
+  const [eth, setEth] = useState<bigint | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState<string | null>(null);
+  const parsed = Number(amount.endsWith(".") ? amount.slice(0, -1) : amount) || 0;
+  const balance = token === "ETH" ? eth : usdg;
+
+  useEffect(() => {
+    if (!from || !publicClient) return;
+    let cancelled = false;
+    const load = async () => {
+      try {
+        const [usdgBal, ethBal] = await Promise.all([
+          publicClient.readContract({
+            address: addresses.usdw,
+            abi: transferAbi,
+            functionName: "balanceOf",
+            args: [from],
+          }),
+          publicClient.getBalance({ address: from }),
+        ]);
+        if (cancelled) return;
+        setUsdg(usdgBal);
+        setEth(ethBal);
+      } catch {
+        if (!cancelled) {
+          setUsdg(null);
+          setEth(null);
+        }
+      }
+    };
+    void load();
+    const timer = window.setInterval(() => void load(), 8_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [from, publicClient]);
+
+  const hint =
+    balance == null
+      ? "Embedded balance …"
+      : token === "ETH"
+        ? `Embedded ${ethText(balance)} ETH`
+        : `Embedded ${money(Number(formatUnits(balance, 6)))} USDG`;
+
+  const fillMax = () => {
+    if (balance == null || balance <= 0n) return;
+    if (token === "ETH") {
+      if (balance <= ETH_GAS_RESERVE) return;
+      setAmount(ethInput(balance - ETH_GAS_RESERVE));
+      return;
+    }
+    const usd = Number(formatUnits(balance, 6));
+    setAmount((Math.floor(usd * 100) / 100).toFixed(2));
+  };
+
+  const submit = async () => {
+    if (!from || !to) throw new Error("Connect the wallet that should receive the funds.");
+    const clean = amount.endsWith(".") ? amount.slice(0, -1) : amount;
+    if (!Number.isFinite(parsed) || parsed <= 0) throw new Error("Enter an amount.");
+    if (!publicClient) throw new Error("RPC not ready. Refresh and try again.");
+    if (token === "ETH") {
+      const value = parseEther(clean);
+      if (eth != null && value + ETH_GAS_RESERVE > eth) {
+        throw new Error("Leave a little ETH in the embedded account for gas.");
+      }
+    } else if (usdg != null && parseUnits(clean, 6) > usdg) {
+      throw new Error("Amount is above the embedded account's USDG.");
+    }
+
+    const wallet = wallets.find(
+      (item) => item.address.toLowerCase() === from.toLowerCase() && isEmbeddedWallet(item),
+    );
+    const provider = (wallet ? await wallet.getEthereumProvider() : undefined) as Eip1193 | undefined;
+    if (!provider?.request) {
+      throw new Error("The embedded account is not ready. Refresh and try again.");
+    }
+
+    allowPrivyModal();
+    try {
+      const wanted = numberToHex(robinhoodTestnet.id);
+      const current = await provider.request({ method: "eth_chainId" }).catch(() => null);
+      let sameChain = false;
+      try {
+        sameChain = current != null && BigInt(current as string) === BigInt(wanted);
+      } catch {
+        sameChain = false;
+      }
+      if (!sameChain) {
+        await provider.request({
+          method: "wallet_switchEthereumChain",
+          params: [{ chainId: wanted }],
+        });
+      }
+
+      const block = await publicClient.getBlock();
+      const base = block.baseFeePerGas ?? 20_000_000n;
+      const maxPriorityFeePerGas = 50_000_000n;
+      const maxFeePerGas = base * 2n + maxPriorityFeePerGas;
+      const gas = token === "ETH" ? 21_000n : 80_000n;
+      const tx: Record<string, string> = {
+        from,
+        to: token === "ETH" ? to : addresses.usdw,
+        value: token === "ETH" ? numberToHex(parseEther(clean)) : "0x0",
+        gas: numberToHex(gas),
+        maxFeePerGas: numberToHex(maxFeePerGas),
+        maxPriorityFeePerGas: numberToHex(maxPriorityFeePerGas),
+      };
+      if (token === "USDG") {
+        tx.data = encodeFunctionData({
+          abi: transferAbi,
+          functionName: "transfer",
+          args: [to, parseUnits(clean, 6)],
+        });
+      }
+      const hash = (await provider.request({
+        method: "eth_sendTransaction",
+        params: [tx],
+      })) as `0x${string}`;
+      const receipt = await publicClient.waitForTransactionReceipt({ hash });
+      if (receipt.status === "reverted") throw new Error("Send reverted.");
+      const sent = token === "ETH" ? `${clean} ETH` : `${formatUnits(parseUnits(clean, 6), 6)} USDG`;
+      setDone(`Sent ${sent} from the embedded account to ${short(to)}.`);
+      onDone();
+    } finally {
+      blockPrivyModal();
+    }
+  };
+
+  const run = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await submit();
+    } catch (e) {
+      const text = e instanceof Error ? e.message : "Transaction failed";
+      setError(
+        /user rejected|denied|rejected the request/i.test(text)
+          ? "Cancelled in the wallet."
+          : text.split("\n")[0].slice(0, 220),
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (done) {
+    return (
+      <Popup title="Send" soft onClose={onClose}>
+        <div className="fig-note">
+          <p>{done}</p>
+        </div>
+        <button type="button" className="fig-btn" onClick={onClose}>
+          <span>Done</span>
+        </button>
+      </Popup>
+    );
+  }
+
+  return (
+    <Popup title="Send" busy={busy} soft onClose={onClose}>
+      <div className="fig-body">
+        <AmountBox
+          label="You send"
+          value={amount}
+          onChange={setAmount}
+          token={token}
+          icon={token === "ETH" ? "/assets/eth.svg" : "/assets/usdg.png"}
+          options={DEPOSIT_OPTIONS}
+          onToken={(next) => {
+            if (next !== "USDG" && next !== "ETH") return;
+            setToken(next);
+            setAmount("");
+          }}
+          hint={hint}
+          onHint={balance != null && balance > 0n ? fillMax : undefined}
+        />
+        <div className="fig-rows">
+          <PopupRow label="From">
+            {from ? <span className="fig-addr">{short(from)}</span> : "Embedded account"}
+          </PopupRow>
+          <PopupRow label="To">
+            {to ? <span className="fig-addr">{short(to)}</span> : "Connected wallet"}
+          </PopupRow>
+          <PopupRow label="Embedded USDG">
+            {usdg == null ? "…" : money(Number(formatUnits(usdg, 6)))}
+          </PopupRow>
+          <PopupRow label="Embedded ETH">{eth == null ? "…" : ethText(eth)}</PopupRow>
+          <PopupRow label="Network">Robinhood Chain</PopupRow>
+        </div>
+      </div>
+      {error ? <p className="fig-error">{error}</p> : null}
+      <button type="button" className="fig-btn" disabled={busy || !from || !to} onClick={() => void run()}>
+        <span>{busy ? "Sending…" : "Send"}</span>
+      </button>
+    </Popup>
   );
 }
 

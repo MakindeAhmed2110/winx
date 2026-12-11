@@ -71,7 +71,7 @@ import {
   type LocalNote,
   type LocalPosition,
 } from "../lib/privacy/notes";
-import { backupExternalFor, useLinkedWallet, useTradingAddress } from "../lib/operating-wallet";
+import { backupExternalFor, useTradingAddress } from "../lib/operating-wallet";
 import { USDG_MAX_LEVERAGE, USDG_MAX_MARGIN } from "../lib/usdg-cap";
 import { BackupSignatureDenied, syncPrivateBackup, type BackupSyncResult } from "../lib/privacy/backup";
 import { addressToOwner, createHasher, toHex32 } from "../lib/privacy/commitments";
@@ -137,12 +137,12 @@ function txError(e: unknown): string {
   const msg = e instanceof Error ? e.message : String(e);
   if (/insufficient funds|total cost \(gas/i.test(msg)) {
     if (robinhoodTestnet.id === 4663) {
-      return "The embedded wallet needs ETH for gas. Deposit ETH, then place the order again.";
+      return "This wallet needs ETH for gas. Deposit ETH, then place the order again.";
     }
     return "This wallet needs ETH for gas. Tap Faucet, then swipe again.";
   }
   if (/exceeds the balance/i.test(msg)) {
-    return "The embedded wallet doesn't have enough USDG for this order.";
+    return "This wallet doesn't have enough USDG for this order.";
   }
   return msg;
 }
@@ -222,6 +222,7 @@ function startCloseClock() {
 async function findLiveMarginNote(
   publicClient: PublicClient,
   amount: bigint,
+  owner: string,
 ): Promise<LocalNote | null> {
   const want = amount.toString();
   const store = loadStore();
@@ -233,7 +234,8 @@ async function findLiveMarginNote(
       n.amount === want &&
       n.blinding &&
       n.blinding !== "0" &&
-      n.commitment,
+      n.commitment &&
+      (!n.owner || n.owner === owner),
   );
   for (const note of candidates) {
     try {
@@ -411,7 +413,8 @@ export function useTradeDesk() {
   const { writeContractAsync } = useWriteContract();
 
   const [privyAddress, setPrivyAddress] = useState<`0x${string}` | undefined>();
-  // The embedded wallet signs. Wagmi switches to it before the order is sent.
+  // Wagmi switches to the trading wallet before the order is sent.
+  // Connected wallet, or the embedded wallet for an email login.
   const address = privyAddress ?? (isConnected ? wagmiAddress : undefined);
   // Header shows this wallet before wagmi adopts it. Balance reads use it;
   // signing still waits until `address` matches the active account.
@@ -600,51 +603,33 @@ export function useTradeDesk() {
     };
   }, [publicClient, refreshLocal]);
 
-  // The connected wallet holds the USDG. The embedded wallet is often empty,
-  // so the read checks every wallet on the session and keeps the one with funds.
-  const linkedWallet = useLinkedWallet();
-  const usdgHolders = useMemo(() => {
-    const list = [linkedWallet, wagmiAddress, tradingAddress, address].filter(
-      (holder): holder is `0x${string}` => Boolean(holder),
-    );
-    const seen = new Set<string>();
-    return list.filter((holder) => {
-      const id = holder.toLowerCase();
-      if (seen.has(id)) return false;
-      seen.add(id);
-      return true;
-    });
-  }, [linkedWallet, wagmiAddress, tradingAddress, address]);
+  // Available USDG is the wallet that signs the order, not some other wallet on the session.
   const [usdwBal, setUsdwBal] = useState<bigint | undefined>();
   const [usdwLoading, setUsdwLoading] = useState(false);
   const refetchUsdw = useCallback(async () => {
-    if (usdgHolders.length === 0) return { data: undefined as bigint | undefined };
+    const holder = balanceAccount;
+    if (!holder) return { data: undefined as bigint | undefined };
     const client = createPublicClient({
       chain: robinhoodTestnet,
       transport: http(robinhoodTestnet.rpcUrls.default.http[0], { timeout: 8_000 }),
     });
-    const rows = await Promise.all(
-      usdgHolders.map(async (holder) => {
-        try {
-          const value = await client.readContract({
-            address: addresses.usdw,
-            abi: erc20Abi,
-            functionName: "balanceOf",
-            args: [holder],
-          });
-          return value;
-        } catch {
-          return 0n;
-        }
-      }),
-    );
-    const value = rows.reduce((best, row) => (row > best ? row : best), 0n);
-    setUsdwBal(value);
-    return { data: value };
-  }, [usdgHolders]);
+    try {
+      const value = await client.readContract({
+        address: addresses.usdw,
+        abi: erc20Abi,
+        functionName: "balanceOf",
+        args: [holder],
+      });
+      setUsdwBal(value);
+      return { data: value };
+    } catch {
+      setUsdwBal(undefined);
+      return { data: undefined as bigint | undefined };
+    }
+  }, [balanceAccount]);
 
   useEffect(() => {
-    if (usdgHolders.length === 0) {
+    if (!balanceAccount) {
       setUsdwBal(undefined);
       setUsdwLoading(false);
       return;
@@ -666,7 +651,7 @@ export function useTradeDesk() {
       cancelled = true;
       window.clearInterval(id);
     };
-  }, [usdgHolders, refetchUsdw]);
+  }, [balanceAccount, refetchUsdw]);
 
   const { data: mark } = useReadContract({
     address: addresses.oracle,
@@ -704,6 +689,14 @@ export function useTradeDesk() {
     };
   }, [address, publicClient, status.kind]);
 
+  const ownerId = address ? addressToOwner(address).toString() : "";
+  const sameOwner = (owner: string | undefined) => !ownerId || !owner || owner === ownerId;
+  // Notes stay visible so a shielded balance on the embedded wallet can be unshielded
+  // into the wallet that now trades. Positions stay with the wallet that opened them.
+  const visiblePositions = useMemo(() => {
+    const byNote = new Map(notes.map((note) => [note.commitment.toLowerCase(), note.owner]));
+    return positions.filter((position) => sameOwner(byNote.get(position.noteCommitment.toLowerCase())));
+  }, [positions, notes, ownerId]);
   const live = useMemo(() => liveNotes(), [notes]);
   const reservedNotes = useMemo(() => reservedNoteCommitments(), [limitOrders]);
   const openLimitOrders = useMemo(
@@ -1495,7 +1488,7 @@ export function useTradeDesk() {
       const noteAmount = parseUnits(sizeUsd || "0", 6);
       if (noteAmount <= 0n) throw new Error("Enter a size greater than 0");
 
-      const reusable = await findLiveMarginNote(publicClient, noteAmount);
+      const reusable = await findLiveMarginNote(publicClient, noteAmount, addressToOwner(address).toString());
       let openCommitment: `0x${string}`;
 
       const lev = orderLeverage(leverage, market.maxLeverage);
@@ -1882,7 +1875,7 @@ export function useTradeDesk() {
       const lev = orderLeverage(leverage, market.maxLeverage);
       const size = noteAmount * lev;
       assertUsdgCap(noteAmount);
-      const reusable = await findLiveMarginNote(publicClient, noteAmount);
+      const reusable = await findLiveMarginNote(publicClient, noteAmount, addressToOwner(address).toString());
 
       if (!reusable && usdwBal !== undefined && usdwBal < noteAmount) {
         throw new Error(
@@ -2440,6 +2433,10 @@ export function useTradeDesk() {
     if (closingTpslRef.current.size > 0) return;
     const now = Date.now();
     for (const pos of positions) {
+      const note = notes.find(
+        (item) => item.commitment.toLowerCase() === pos.noteCommitment.toLowerCase(),
+      );
+      if (ownerId && note?.owner && note.owner !== ownerId) continue;
       if (!pos.takeProfitPrice && !pos.stopLossPrice) continue;
       const key = pos.commitment.toLowerCase();
       const retryAt = tpslRetryRef.current.get(key) ?? 0;
@@ -2471,7 +2468,7 @@ export function useTradeDesk() {
         });
       break;
     }
-  }, [address, publicClient, positions, liveMarkByMarket, onClosePosition]);
+  }, [address, ownerId, notes, publicClient, positions, liveMarkByMarket, onClosePosition]);
 
   const onUpdatePositionTpSl = useCallback(
     (
@@ -2586,7 +2583,7 @@ export function useTradeDesk() {
     success,
     dismissSuccess,
     notes,
-    positions,
+    positions: visiblePositions,
     limitOrders,
     openLimitOrders,
     reservedNotes,

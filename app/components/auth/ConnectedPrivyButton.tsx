@@ -68,7 +68,7 @@ export default function ConnectedPrivyButton() {
   const embedded = authenticated ? embeddedWalletAddress(user) : undefined;
   const external = authenticated ? externalWalletAddress(user) : undefined;
   const direct = isDirectWallet(external);
-  const trading = address ?? (direct ? external : embedded);
+  const trading = external ?? embedded ?? address;
   const display = trading ?? user?.email?.address ?? null;
 
   if (!ready) {
@@ -163,7 +163,7 @@ export default function ConnectedPrivyButton() {
           <div className="winx-account-menu" role="menu">
             {display ? (
               <div className="winx-account-menu-addr" title={display}>
-                <span>{direct ? "Direct wallet" : "Embedded wallet"}</span>
+                <span>{external ? "Connected wallet" : "Embedded wallet"}</span>
                 {display.startsWith("0x")
                   ? `${display.slice(0, 10)}…${display.slice(-8)}`
                   : display}

@@ -36,6 +36,7 @@ const PORTFOLIO_GLOW: readonly GlowLayer[] = [
 import { TradeSuccessModal } from "../trade/TradeSuccessModal";
 import { useUsdwSeries } from "../../hooks/useUsdwSeries";
 import { PortfolioCashModal } from "./PortfolioCashModal";
+import { openEmbeddedSend } from "../../lib/embedded-send";
 import { PortfolioChart } from "./PortfolioChart";
 
 type WorthView = "all" | "shielded" | "unshielded";
@@ -102,10 +103,11 @@ export function PortfolioPage() {
   const embedded = authenticated ? embeddedWalletAddress(user) : undefined;
   const direct = isDirectWallet(external);
   const showWalletSwitch = Boolean(embedded && external && !direct);
+  const canSendEmbedded = Boolean(embedded && external && direct);
   const [hold, setHold] = useState<"embedded" | "external">("external");
   const walletBals = useSplitBalances(
-    showWalletSwitch ? embedded : undefined,
-    showWalletSwitch ? external : undefined,
+    showWalletSwitch || canSendEmbedded ? embedded : undefined,
+    showWalletSwitch || canSendEmbedded ? external : undefined,
   );
   const picked = showWalletSwitch ? walletBals[hold] : undefined;
   const wallet = picked
@@ -214,12 +216,46 @@ export function PortfolioPage() {
                 <span>{mode === "deposit" ? "Deposit" : mode === "withdraw" ? "Withdraw" : "Swap"}</span>
               </button>
             ))}
+            {canSendEmbedded ? (
+              <button type="button" onClick={() => openEmbeddedSend()}>
+                <span>Send</span>
+              </button>
+            ) : null}
             <SettingsMenu className="portfolio-gear" />
           </div>
         </header>
 
         {desk.status.kind === "work" || desk.status.kind === "err" || desk.status.kind === "ok" ? (
           <p className={`portfolio-status is-${desk.status.kind}`}>{desk.status.text}</p>
+        ) : null}
+
+        {canSendEmbedded ? (
+          <div className="portfolio-embedded">
+            <div>
+              <p>Embedded account</p>
+              <strong>
+                {walletBals.embedded
+                  ? `${money(walletBals.embedded.usdg)} USDG · ${walletBals.embedded.eth.toFixed(6)} ETH`
+                  : "…"}
+                {desk.shieldedBal > 0n ? ` · Shielded ${desk.shieldedDisplay} USDG` : ""}
+              </strong>
+            </div>
+            <div className="portfolio-embedded-actions">
+              <button type="button" onClick={() => openEmbeddedSend()}>
+                Send to wallet
+              </button>
+              {desk.shieldedBal > 0n ? (
+                <button
+                  type="button"
+                  className="is-ghost"
+                  disabled={desk.busy || !connected}
+                  onClick={() => void desk.onWithdraw()}
+                >
+                  Unshield
+                </button>
+              ) : null}
+            </div>
+          </div>
         ) : null}
 
         <div className="portfolio-mobile-switch" role="tablist" aria-label="Portfolio">
@@ -365,9 +401,21 @@ export function PortfolioPage() {
               .map(([key, label, value, up]) => (
               <div key={key} className={`portfolio-stat is-${key}`}>
                 <span className={key === "volume" ? "is-dotted" : undefined}>{label}</span>
-                <b className={key === "pnl" ? (up ? "is-up" : "is-down") : undefined}>
-                  {value}
-                </b>
+                <span className="portfolio-stat-end">
+                  <b className={key === "pnl" ? (up ? "is-up" : "is-down") : undefined}>
+                    {value}
+                  </b>
+                  {key === "shielded" && desk.shieldedBal > 0n ? (
+                    <button
+                      type="button"
+                      className="portfolio-unshield"
+                      disabled={desk.busy || !connected}
+                      onClick={() => void desk.onWithdraw()}
+                    >
+                      Unshield
+                    </button>
+                  ) : null}
+                </span>
               </div>
             ))}
             </MorphStage>

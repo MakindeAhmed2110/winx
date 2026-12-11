@@ -2,15 +2,17 @@ import { useEffect, useRef, useState } from "react";
 import { Link, NavLink } from "react-router";
 import { useAccount } from "wagmi";
 import { ConnectButton } from "../ConnectButton";
-import { PortfolioCashModal } from "../portfolio/PortfolioCashModal";
+import { EmbeddedSendModal, PortfolioCashModal } from "../portfolio/PortfolioCashModal";
+import { onOpenEmbeddedSend } from "../../lib/embedded-send";
 import { DEMO_ADDRESS, demoActive } from "../../lib/demo-account";
-import { isDirectWallet, useOperatingAddress } from "../../lib/operating-wallet";
+import { useOperatingAddress, useTradingAddress } from "../../lib/operating-wallet";
 import { HL_VENUE } from "../../lib/venue";
 import { HlFundsModal, onOpenHlFunds, type FundsTab } from "./HlFundsModal";
 import { SettingsMenu } from "./SettingsMenu";
 
 export function TradeHeader({ onFaucetClaimed }: { onFaucetClaimed?: () => void }) {
   const [depositOpen, setDepositOpen] = useState(false);
+  const [sendOpen, setSendOpen] = useState(false);
   const [fundsTab, setFundsTab] = useState<FundsTab>("deposit");
   // The navbar's Deposit shows the tab row; Portfolio's buttons don't.
   const [fundsTabs, setFundsTabs] = useState(true);
@@ -18,10 +20,9 @@ export function TradeHeader({ onFaucetClaimed }: { onFaucetClaimed?: () => void 
   const [fundsOpens, setFundsOpens] = useState(0);
   // The trading account deposits land in: the same one the desk trades from.
   const operating = useOperatingAddress();
+  const trading = useTradingAddress();
   const { address: wagmiAddress } = useAccount();
-  const address = demoActive()
-    ? DEMO_ADDRESS
-    : (operating ?? (isDirectWallet(wagmiAddress) ? wagmiAddress : undefined));
+  const address = demoActive() ? DEMO_ADDRESS : (trading ?? operating ?? wagmiAddress);
   // The order form's "Deposit" prompt opens the same window.
   // So do Portfolio's Deposit, Withdraw and Swap buttons, each on its own.
   // Pages stay mounted (hidden) after a visit, so only the header on screen answers.
@@ -36,7 +37,10 @@ export function TradeHeader({ onFaucetClaimed }: { onFaucetClaimed?: () => void 
             setFundsOpens((n) => n + 1);
             setDepositOpen(true);
           })
-        : undefined,
+        : onOpenEmbeddedSend(() => {
+            if (!headerRef.current?.getClientRects().length) return;
+            setSendOpen(true);
+          }),
     [],
   );
 
@@ -127,6 +131,9 @@ export function TradeHeader({ onFaucetClaimed }: { onFaucetClaimed?: () => void 
           onClose={() => setDepositOpen(false)}
           onDone={() => onFaucetClaimed?.()}
         />
+      ) : null}
+      {!HL_VENUE && sendOpen ? (
+        <EmbeddedSendModal onClose={() => setSendOpen(false)} onDone={() => onFaucetClaimed?.()} />
       ) : null}
     </header>
   );
