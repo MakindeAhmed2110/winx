@@ -1,0 +1,1153 @@
+/* Landing page from Figma "WINX Perp" section 1259:211373. Scoped under .sl */
+
+.sl {
+  --sl-text: #f6f8f8;
+  --sl-muted: rgba(246, 248, 248, 0.72);
+  --sl-line: rgba(255, 255, 255, 0.09);
+  --sl-card: #050507;
+  position: relative;
+  min-height: 100vh;
+  overflow-x: clip;
+  background: #000;
+  color: var(--sl-text);
+  font-family: var(--font-sans);
+}
+
+.sl h1,
+.sl h2,
+.sl h3 {
+  font-family: var(--font-sans);
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  text-transform: none;
+  margin: 0;
+}
+
+.sl p {
+  margin: 0;
+}
+
+.sl a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.sl-eyebrow {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: 0.38em;
+  text-transform: uppercase;
+  color: var(--sl-text);
+}
+
+.sl-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 220px;
+  height: 34px;
+  padding: 0 24px;
+  background: #fff;
+  color: #000 !important;
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  border: 1px solid #fff;
+  transition:
+    background-color 160ms ease-out,
+    color 160ms ease-out,
+    transform 120ms ease-out;
+}
+
+.sl-btn:hover {
+  background: transparent;
+  color: #fff !important;
+}
+
+.sl-btn:active {
+  transform: scale(0.97);
+}
+
+.sl-btn:focus-visible,
+.sl-steps-tab:focus-visible,
+.sl a:focus-visible {
+  outline: 2px solid #a874ff;
+  outline-offset: 3px;
+}
+
+.sl-btn--sm {
+  min-width: 0;
+  height: 30px;
+  padding: 0 18px;
+  font-size: 11px;
+}
+
+/* Nav */
+.sl-nav {
+  position: relative;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 32px;
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 20px 24px;
+}
+
+.sl-nav-logo img {
+  display: block;
+  height: 22px;
+  width: auto;
+}
+
+.sl-nav-links {
+  display: flex;
+  gap: 28px;
+  margin-left: auto;
+  font-size: 14px;
+  color: var(--sl-muted);
+}
+
+.sl-nav-links a {
+  transition: color 160ms ease-out;
+}
+
+.sl-nav-links a:hover {
+  color: #fff;
+}
+
+/* Hero */
+.sl-hero {
+  position: relative;
+  text-align: center;
+}
+
+.sl-hero-copy {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 680px;
+  margin: 0 auto;
+  padding: 130px 24px 0;
+}
+
+.sl-hero-copy .sl-eyebrow {
+  letter-spacing: 0.04em;
+  font-size: 16px;
+}
+
+.sl-hero h1 {
+  margin-top: 6px;
+  font-size: clamp(2.6rem, 5vw, 4rem);
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+.sl-hero-copy > p:not(.sl-eyebrow) {
+  margin-top: 26px;
+  max-width: 470px;
+  font-size: 16px;
+  line-height: 1.45;
+  color: var(--sl-muted);
+}
+
+.sl-hero .sl-btn {
+  margin-top: 26px;
+}
+
+.sl-hero-art {
+  position: relative;
+  margin-top: 28px;
+}
+
+.sl-hero-art img {
+  display: block;
+  width: 100%;
+  max-width: 1440px;
+  height: auto;
+  margin: 0 auto;
+  -webkit-mask-image: linear-gradient(180deg, #000 82%, transparent);
+  mask-image: linear-gradient(180deg, #000 82%, transparent);
+}
+
+/* Sections */
+.sl-section {
+  position: relative;
+  z-index: 2;
+  max-width: 1268px;
+  margin: 0 auto;
+  padding: 120px 24px 40px;
+  scroll-margin-top: 20px;
+}
+
+.sl-head {
+  max-width: 560px;
+  margin: 0 auto 60px;
+  text-align: center;
+}
+
+.sl-head h2 {
+  margin-top: 10px;
+  font-size: clamp(2.2rem, 4vw, 3rem);
+  line-height: 1.2;
+}
+
+.sl-card {
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(70% 55% at 30% 0%, rgba(110, 90, 170, 0.13), transparent 70%),
+    var(--sl-card);
+  border: 1px solid var(--sl-line);
+}
+
+.sl-card h3 {
+  font-size: clamp(1.6rem, 2.4vw, 2rem);
+  line-height: 1.2;
+}
+
+.sl-card-copy {
+  position: relative;
+  z-index: 2;
+  padding: 26px 22px 0;
+}
+
+.sl-card-copy p {
+  margin-top: 12px;
+  font-size: 14px;
+  line-height: 1.4;
+  color: rgba(246, 248, 248, 0.9);
+}
+
+.sl-card-copy--wide {
+  padding: 28px 28px 0;
+}
+
+.sl-card-copy--wide p {
+  max-width: 400px;
+}
+
+/* How it works */
+.sl-how {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  max-width: 962px;
+  margin: 0 auto;
+}
+
+.sl-how-card {
+  /* Figma card is 471 x 439; grows if the copy needs more room. */
+  aspect-ratio: 471 / 439;
+  container-type: inline-size;
+  background:
+    url("data:image/svg+xml;utf8,<svg viewBox='0 0 471 898' xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='none'><rect x='0' y='0' height='100%' width='100%' fill='url(%23grad)' opacity='0.1'/><defs><radialGradient id='grad' gradientUnits='userSpaceOnUse' cx='0' cy='0' r='10' gradientTransform='matrix(72.409 244.89 -0.85051 63.481 37.322 0)'><stop stop-color='rgba(184,188,249,1)' offset='0'/><stop stop-color='rgba(181,142,249,0.65)' offset='0.23077'/><stop stop-color='rgba(177,95,248,0.3)' offset='0.46154'/><stop stop-color='rgba(89,48,124,0.15)' offset='0.73077'/><stop stop-color='rgba(0,0,0,0)' offset='1'/></radialGradient></defs></svg>")
+      0 0 / 100% 100% no-repeat,
+    #010204;
+  border-color: rgba(255, 255, 255, 0.07);
+}
+
+.sl-how-card .sl-card-copy {
+  padding: 20px;
+}
+
+.sl-how-card h3 {
+  font-size: 24px;
+  letter-spacing: -0.02em;
+}
+
+.sl-how-card .sl-card-copy p {
+  margin-top: 10px;
+  font-size: 13px;
+  letter-spacing: -0.02em;
+  opacity: 0.9;
+}
+
+/* Art layer: positions and sizes are Figma px written as em. */
+.sl-art {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  z-index: 1;
+  width: 100%;
+  height: calc(100cqw * 439 / 471);
+  font-size: calc(100cqw / 471);
+  pointer-events: none;
+}
+
+.sl-art--wallet {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  top: auto;
+  left: 100em;
+  bottom: calc(100cqw * (439 - 301) / 471);
+  width: 272em;
+  height: 88em;
+}
+
+.sl-art-wallet {
+  width: 87.55em;
+  height: 87.55em;
+}
+
+.sl-art-line {
+  width: 76.14em;
+  height: 1px;
+}
+
+.sl-art-badge {
+  width: 71.14em;
+  height: 71.14em;
+}
+
+/* Card 2: swap panel */
+.sl-swap {
+  position: absolute;
+  left: 54em;
+  top: 174em;
+  display: flex;
+  flex-direction: column;
+  width: 363em;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(184, 188, 249, 0.12);
+  isolation: isolate;
+}
+
+.sl-swap-flip {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 4;
+  display: flex;
+  padding: 10em;
+  border-radius: 124em;
+  background: rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(6px);
+  transform: translate(-50%, -50%);
+}
+
+.sl-swap-flip img {
+  width: 16em;
+  height: 16em;
+}
+
+.sl-swap-side {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 16em;
+  padding: 20em;
+}
+
+.sl-swap-side--receive {
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.01);
+}
+
+.sl-swap-glow {
+  position: absolute;
+  left: 50%;
+  top: calc(73.55em - 76.8em);
+  z-index: -1;
+  width: 206em;
+  height: 206em;
+  transform: translateX(-50%);
+}
+
+.sl-swap-labels {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11em;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.sl-swap-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.sl-swap-amount {
+  font-size: 16em;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.sl-swap-divider {
+  display: flex;
+  gap: 50em;
+  padding: 0 20em;
+}
+
+.sl-swap-divider span {
+  flex: 1;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.sl-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6em;
+  height: 40em;
+  padding: 8em 6em 8em 10em;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.sl-chip > img:first-child {
+  width: 24em;
+  height: 24em;
+  margin-right: -1em;
+  border-radius: 50%;
+}
+
+.sl-chip > span {
+  font-size: 12em;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+}
+
+.sl-chip-caret {
+  width: 16em;
+  height: 16em;
+}
+
+/* Cards 3 and 4: cut from the Figma render, masks and fades included */
+.sl-art-mask {
+  position: absolute;
+  left: 0;
+  width: 469em;
+  height: auto;
+}
+
+.sl-art-mask--markets {
+  top: 99em;
+}
+
+.sl-art-mask--order {
+  top: 114em;
+}
+
+/* Desk + markets duo */
+.sl-duo {
+  display: grid;
+  grid-template-columns: minmax(0, 732fr) minmax(0, 469fr);
+  gap: 20px;
+}
+
+.sl-duo > .sl-card {
+  display: flex;
+  flex-direction: column;
+  min-height: 466px;
+}
+
+.sl-duo-art {
+  display: block;
+  /* Fill down to the card's bottom edge when the row is taller than the image. */
+  flex: 1 1 auto;
+  width: calc(100% - 28px);
+  min-height: 0;
+  height: auto;
+  margin: 32px 0 0 auto;
+  object-fit: cover;
+  object-position: left top;
+}
+
+.sl-duo-narrow {
+  background:
+    /* Beam runs top-left to bottom-right, as in the Figma */
+    linear-gradient(220deg, transparent 40%, rgba(120, 72, 210, 0.45) 52%, transparent 64%),
+    var(--sl-card);
+}
+
+/* Market marquee */
+.sl-marquee {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: auto;
+  padding: 36px 0 30px;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+}
+
+.sl-marquee-row {
+  overflow: hidden;
+}
+
+.sl-marquee-track {
+  display: flex;
+  gap: 10px;
+  width: max-content;
+  animation: sl-marquee 60s linear infinite;
+}
+
+.sl-marquee-row--rev .sl-marquee-track {
+  animation-direction: reverse;
+  animation-duration: 70s;
+}
+
+.sl-marquee:hover .sl-marquee-track {
+  animation-play-state: paused;
+}
+
+@keyframes sl-marquee {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+.sl-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 52px;
+  padding: 0 12px;
+  white-space: nowrap;
+  font-size: 19px;
+  /* See-through, so the beam shows behind the pills */
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.sl-pill img {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.sl-pill-lev {
+  padding: 2px 6px;
+  font-size: 14px;
+  color: rgba(246, 248, 248, 0.75);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+/* Steps */
+.sl-steps {
+  max-width: 1024px;
+  margin: 0 auto;
+  padding: 10px;
+  background: #000;
+  border: 1px solid var(--sl-line);
+}
+
+.sl-steps-tabs {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--sl-line);
+}
+
+.sl-steps-tab {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 38px;
+  padding: 0 16px;
+  background: #121214;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: rgba(246, 248, 248, 0.82);
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 160ms ease-out,
+    color 160ms ease-out,
+    border-color 160ms ease-out;
+}
+
+.sl-steps-tab:hover {
+  background: #1a1a1e;
+  color: #fff;
+}
+
+.sl-steps-tab[aria-selected="true"] {
+  background: #161618;
+  color: #fff;
+  border-bottom-color: #fff;
+}
+
+.sl-steps-num {
+  font-family: var(--font-sans);
+  font-weight: 400;
+  letter-spacing: 0;
+  opacity: 0.8;
+}
+
+.sl-steps-panel {
+  padding: 14px 0 0;
+  animation: sl-fade 220ms ease-out;
+}
+
+@keyframes sl-fade {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+.sl-steps-panel h3 {
+  padding: 0 10px;
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.sl-steps-panel > p {
+  max-width: 560px;
+  margin: 10px 0 16px;
+  padding: 0 10px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: rgba(246, 248, 248, 0.6);
+}
+
+.sl-steps-box {
+  margin-top: 14px;
+  padding: 12px 14px 10px;
+  background: #0b0b0c;
+  border: 1px solid var(--sl-line);
+}
+
+.sl-steps-box--others {
+  background:
+    radial-gradient(40% 90% at 22% 0%, rgba(120, 120, 140, 0.14), transparent 70%),
+    #0b0b0c;
+}
+
+.sl-steps-label {
+  margin-bottom: 6px !important;
+  font-size: 11px;
+  text-transform: uppercase;
+  color: rgba(246, 248, 248, 0.45);
+}
+
+.sl-steps-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 4px 0;
+  font-size: 12px;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+}
+
+.sl-hidden {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  letter-spacing: 0.1em;
+}
+
+/* Coin */
+.sl-coin {
+  position: relative;
+  z-index: 1;
+  margin-top: -120px;
+  padding: 240px 0 120px;
+}
+
+.sl-coin-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: left center;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(180deg, transparent, #000 18%, #000 80%, transparent);
+  mask-image: linear-gradient(180deg, transparent, #000 18%, #000 80%, transparent);
+}
+
+.sl-coin-inner {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 40px;
+  max-width: 1072px;
+  margin: 0 auto;
+  padding: 0 24px;
+}
+
+.sl-coin-copy h2 {
+  margin-top: 12px;
+  font-size: clamp(2.2rem, 4vw, 3rem);
+  line-height: 1.2;
+}
+
+.sl-coin-copy > p:not(.sl-eyebrow) {
+  margin-top: 26px;
+  max-width: 450px;
+  font-size: 15px;
+  line-height: 1.45;
+  color: rgba(246, 248, 248, 0.88);
+}
+
+.sl-coin-stage {
+  display: flex;
+  justify-content: center;
+}
+
+/* 3D coin. 1em = 1 Figma px; the coin is 395.47em across. */
+.sl-c {
+  position: relative;
+  width: 395.47em;
+  height: 395.47em;
+  font-size: min(1px, calc(70vw / 395.47));
+  perspective: 1800em;
+}
+
+.sl-c-glow {
+  position: absolute;
+  inset: 12%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(150, 90, 240, 0.45), transparent);
+  filter: blur(40px);
+  transform: translateY(14%);
+}
+
+.sl-c-x,
+.sl-c-y,
+.sl-c-z {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+}
+
+/* Figma motion: rotateX 8 → 13 → 4 → 8 (ease-in-out) and a linear full
+   turn on Y, both every 2s; rotateZ holds at -7. */
+.sl-c-x {
+  animation: sl-c-tilt 2s infinite;
+}
+
+.sl-c-y {
+  animation: sl-c-spin 2s linear infinite;
+}
+
+.sl-c-z {
+  transform: rotateZ(-7deg);
+}
+
+@keyframes sl-c-tilt {
+  0% {
+    transform: rotateX(8deg);
+    animation-timing-function: ease-in-out;
+  }
+  45% {
+    transform: rotateX(13deg);
+    animation-timing-function: ease-in-out;
+  }
+  99.99% {
+    transform: rotateX(4deg);
+  }
+  100% {
+    transform: rotateX(8deg);
+  }
+}
+
+@keyframes sl-c-spin {
+  from {
+    transform: rotateY(-22deg);
+  }
+  to {
+    transform: rotateY(338deg);
+  }
+}
+
+.sl-c-face,
+.sl-c-slice {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 395.47em;
+  height: 395.47em;
+}
+
+.sl-c-face {
+  backface-visibility: hidden;
+}
+
+.sl-c-face--front {
+  transform: translateZ(14.024em);
+}
+
+.sl-c-face--back {
+  transform: translateZ(-14.024em) rotateY(180deg);
+}
+
+.sl-c-face img,
+.sl-c-plate {
+  position: absolute;
+  display: block;
+  max-width: none;
+}
+
+.sl-c-teeth {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.sl-c-rim {
+  left: 11.22em;
+  top: 11.22em;
+  width: 373.032em;
+  height: 373.032em;
+}
+
+.sl-c-groove,
+.sl-c-disc {
+  left: 22.44em;
+  top: 22.44em;
+  width: 350.594em;
+  height: 350.594em;
+}
+
+/* Bezel SVG carries its shadow outside the ellipse (inset -1.52% -2.38% -3.25%). */
+.sl-c-bezel {
+  left: calc(35.76em - 323.949em * 0.0238);
+  top: calc(35.76em - 323.949em * 0.0152);
+  width: calc(323.949em * 1.0476);
+  height: calc(323.949em * 1.0477);
+}
+
+.sl-c-plate {
+  left: 42.07em;
+  top: 42.07em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 311.328em;
+  height: 311.328em;
+  overflow: hidden;
+  border: 2.104em solid rgba(47, 52, 59, 0.55);
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 18% 20%, rgba(177, 95, 248, 0.45), rgba(177, 95, 248, 0) 60%),
+    radial-gradient(circle at 18% 20%, rgba(184, 188, 249, 0.25), rgba(184, 188, 249, 0) 40%),
+    linear-gradient(190deg, rgba(255, 255, 255, 0.05) 6.84%, rgba(255, 255, 255, 0) 50%, rgba(7, 5, 11, 0.45) 93.16%),
+    conic-gradient(from 90deg, rgb(201, 196, 216) 0%, rgb(173, 168, 188) 2.5%, rgb(146, 141, 160) 5%, rgb(118, 113, 132) 7.5%, rgb(90, 85, 104) 10%, rgb(125, 120, 138) 13%, rgb(159, 154, 172) 16%, rgb(194, 189, 205) 19%, rgb(228, 223, 239) 22%, rgb(190, 185, 201) 25.5%, rgb(151, 147, 164) 29%, rgb(113, 108, 126) 32.5%, rgb(74, 70, 88) 36%, rgb(103, 99, 118) 39.5%, rgb(132, 127, 147) 43%, rgb(161, 156, 177) 46.5%, rgb(190, 184, 206) 50%, rgb(138, 132, 151) 56%, rgb(111, 106, 123) 59%, rgb(85, 80, 95) 62%, rgb(122, 118, 132) 65.25%, rgb(160, 155, 169) 68.5%, rgb(197, 193, 206) 71.75%, rgb(234, 230, 243) 75%, rgb(194, 190, 205) 78.25%, rgb(153, 149, 167) 81.5%, rgb(113, 109, 128) 84.75%, rgb(72, 68, 90) 88%, rgb(104, 100, 122) 91%, rgb(137, 132, 153) 94%, rgb(169, 164, 185) 97%, rgb(201, 196, 216) 100%);
+  background-blend-mode: screen, screen, normal, normal;
+  box-shadow: inset 0 4.089em 10.905em rgba(8, 5, 15, 0.5);
+}
+
+.sl-c-plate .sl-c-logo {
+  position: relative;
+  width: 197.123em;
+  height: 162.522em;
+}
+
+.sl-c-ticker {
+  width: 252.428em;
+  font-family: var(--font-display);
+  font-size: 44.876em;
+  font-weight: 700;
+  text-align: center;
+  color: transparent;
+  background: linear-gradient(187.3deg, rgb(58, 53, 70) 13.4%, rgb(110, 104, 130) 50%, rgb(34, 31, 43) 86.6%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  filter: drop-shadow(0 0.03em 0 rgba(255, 255, 255, 0.35));
+}
+
+/* Coming soon box */
+.sl-soon {
+  display: grid;
+  place-items: center;
+  flex: 1;
+  min-height: 300px;
+  margin: 32px 26px 0;
+  background: linear-gradient(180deg, #212224, #2a292e 60%, #1b1b1d);
+  -webkit-mask-image: linear-gradient(180deg, #000 70%, transparent);
+  mask-image: linear-gradient(180deg, #000 70%, transparent);
+}
+
+.sl-soon span {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* CTA */
+.sl-cta {
+  position: relative;
+  margin-top: 120px;
+  min-height: 515px;
+  overflow: hidden;
+}
+
+.sl-cta-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(180deg, #000 65%, transparent);
+  mask-image: linear-gradient(180deg, #000 65%, transparent);
+}
+
+.sl-cta-copy {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 130px 24px 120px;
+  text-align: center;
+}
+
+.sl-cta-copy h2 {
+  margin-top: 10px;
+  font-size: clamp(2.2rem, 4vw, 3rem);
+  line-height: 1.2;
+}
+
+.sl-cta .sl-btn {
+  margin-top: 30px;
+}
+
+/* Footer */
+.sl-footer {
+  position: relative;
+  z-index: 2;
+  padding: 0 24px 40px;
+  background: #000;
+}
+
+.sl-footer-inner {
+  max-width: 1220px;
+  margin: 0 auto;
+  border-top: 1px solid var(--sl-line);
+}
+
+.sl-footer-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+  gap: 40px;
+  padding: 56px 0 64px;
+}
+
+.sl-footer-word {
+  display: block;
+  height: 22px;
+  width: auto;
+}
+
+.sl-footer-brand > p {
+  max-width: 320px;
+  margin-top: 22px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--sl-muted);
+}
+
+.sl-social {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 34px;
+  margin-top: 26px;
+  padding: 0 16px;
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  transition:
+    border-color 160ms ease-out,
+    background-color 160ms ease-out,
+    color 160ms ease-out;
+}
+
+.sl-social:hover {
+  background: #fff;
+  border-color: #fff;
+  color: #000;
+}
+
+.sl-footer-nav {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
+}
+
+.sl-footer-label {
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  color: rgba(246, 248, 248, 0.55);
+}
+
+.sl-footer-nav ul {
+  margin: 22px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sl-footer-nav li + li {
+  margin-top: 12px;
+}
+
+.sl-footer-nav a {
+  font-size: 14px;
+  color: var(--sl-text);
+  transition: color 160ms ease-out;
+}
+
+.sl-footer-nav a:hover {
+  color: #b58cff;
+}
+
+/* Responsive */
+@media (max-width: 980px) {
+  .sl-duo {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sl-steps-tabs {
+    display: flex;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .sl-steps-tab {
+    flex: 0 0 auto;
+  }
+
+  .sl-coin-inner {
+    grid-template-columns: minmax(0, 1fr);
+    text-align: center;
+  }
+
+  .sl-coin-copy > p:not(.sl-eyebrow) {
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  .sl-footer-main {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 720px) {
+  .sl-nav-links {
+    display: none;
+  }
+
+  .sl-nav .sl-btn--sm {
+    margin-left: auto;
+  }
+
+  .sl-hero-copy {
+    padding-top: 70px;
+  }
+
+  .sl-hero-art {
+    margin-left: -30%;
+    margin-right: -30%;
+  }
+
+  .sl-section {
+    padding-top: 84px;
+  }
+
+  .sl-head {
+    margin-bottom: 36px;
+  }
+
+  .sl-how {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Narrow cards: copy wraps taller, so the art follows it in flow
+     instead of sitting under it. The art's empty top band is trimmed. */
+  .sl-how-card {
+    aspect-ratio: auto;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .sl-art {
+    position: relative;
+    flex: none;
+    margin-top: -110em;
+  }
+
+  .sl-art--wallet {
+    position: relative;
+    left: 100em;
+    bottom: auto;
+    margin: 100em 0 50em;
+  }
+
+  .sl-eyebrow {
+    font-size: 12px;
+    letter-spacing: 0.28em;
+  }
+
+  .sl-duo > .sl-card {
+    min-height: 0;
+  }
+
+  .sl-pill {
+    height: 42px;
+    font-size: 15px;
+  }
+
+  .sl-footer-nav {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Hold the coin in its Figma resting pose. */
+  .sl-c-x {
+    transform: rotateX(8deg);
+  }
+
+  .sl-c-y {
+    transform: rotateY(-22deg);
+  }
+
+  .sl-marquee-track,
+  .sl-c-x,
+  .sl-c-y,
+  .sl-steps-panel {
+    animation: none;
+  }
+
+  .sl-marquee-row {
+    overflow-x: auto;
+  }
+}

@@ -1,0 +1,30 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="339.375" height="339.375" viewBox="0 0 339.375 339.375" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Bezel" filter="url(#filter0_d_0_99)">
+<circle cx="169.688" cy="166.883" r="161.975" fill="url(#paint0_linear_0_99)" shape-rendering="crispEdges"/>
+<circle cx="169.688" cy="166.883" r="161.975" fill="url(#paint1_radial_0_99)" style="mix-blend-mode:screen" shape-rendering="crispEdges"/>
+<circle cx="169.688" cy="166.883" r="162.325" stroke-width="0.701188" stroke="#0A0710" stroke-opacity="0.6" shape-rendering="crispEdges"/>
+</g>
+<defs>
+<filter id="filter0_d_0_99" x="2.38419e-07" y="2.38419e-07" width="339.375" height="339.375" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"/>
+<feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"/>
+<feOffset dy="2.80475"/>
+<feGaussianBlur stdDeviation="3.50594"/>
+<feComposite in2="hardAlpha" operator="out"/>
+<feColorMatrix type="matrix" values="0 0 0 0 0.06 0 0 0 0 0.07 0 0 0 0 0.09 0 0 0 0.35 0"/>
+<feBlend mode="normal" in2="BackgroundImageFix" result="effect1_dropShadow_0_99"/>
+<feBlend mode="normal" in="SourceGraphic" in2="effect1_dropShadow_0_99" result="shape"/>
+</filter>
+<linearGradient id="paint0_linear_0_99" x1="284.221" y1="52.3496" x2="55.1543" y2="281.416" gradientUnits="userSpaceOnUse">
+<stop stop-color="#F4ECFF"/>
+<stop offset="0.3" stop-color="#8C84A6"/>
+<stop offset="0.6" stop-color="#221F2C"/>
+<stop offset="0.85" stop-color="#9A90BC"/>
+<stop offset="1" stop-color="#DCD6F2"/>
+</linearGradient>
+<radialGradient id="paint1_radial_0_99" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(40.108 43.7822) scale(145.777)">
+<stop stop-color="#B15FF8" stop-opacity="0.5"/>
+<stop offset="1" stop-color="#B15FF8" stop-opacity="0"/>
+</radialGradient>
+</defs>
+</svg>
