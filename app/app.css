@@ -6312,6 +6312,7 @@ button.markets-head-cell:hover span {
 @media (max-width: 640px) {
   .trade-header {
     height: 56px;
+    flex-wrap: nowrap;
     gap: 10px;
     padding: 0 20px;
     border-bottom: 0;
@@ -6350,7 +6351,10 @@ button.markets-head-cell:hover span {
   }
 
   .trade-header-actions {
+    flex: 0 0 auto;
+    width: auto;
     margin-left: auto;
+    justify-content: flex-end;
     gap: 10px;
   }
 
@@ -11436,20 +11440,10 @@ html.is-resizing-x * {
   display: none;
 }
 
+/* Phones: no Deposit in the header (Portfolio and the order form still open it). */
 @media (max-width: 640px) {
   .trade-deposit-btn {
-    width: 28px;
-    height: 28px;
-    flex-shrink: 0;
-    padding: 0;
-  }
-
-  .trade-deposit-label {
     display: none;
-  }
-
-  .trade-deposit-icon {
-    display: block;
   }
 }
 

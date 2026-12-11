@@ -2,6 +2,16 @@
 
 Backend and integration changes, newest first.
 
+## 2026-12-11 — Trade header on phones: one row, no Docs or Deposit icon
+
+On phones (640px and narrower) the trade header wrapped onto two rows: an
+older wrap rule further up `app/app.css` won over the Figma phone header.
+The phone header now forces one row (`flex-wrap: nowrap`, actions sized to
+their content and pushed right). The phone-only Docs link is removed from
+`TradeHeader.tsx`, and the Deposit button is hidden on phones; Portfolio
+and the order form still open the deposit window. Checked at 412px: one
+56px row with the logo, Connect wallet and the settings gear.
+
 ## 2026-12-11 — Landing coin is a real 3D object
 
 The USDW coin on the landing page was a flat picture. It is now built like
