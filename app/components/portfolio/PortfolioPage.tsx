@@ -7,7 +7,7 @@ import { usePrivyStatus } from "../auth/privy-status";
 import { PrivyAddressSync } from "../../hooks/useSessionAddress";
 import { useTradeDesk } from "../../hooks/useTradeDesk";
 import { useSettlementMarks } from "../../hooks/useSettlementMarks";
-import { addresses, marketById, robinhoodTestnet } from "../../lib/config";
+import { addresses, marketById, markets, robinhoodTestnet } from "../../lib/config";
 import {
   embeddedWalletAddress,
   externalWalletAddress,
@@ -122,16 +122,21 @@ export function PortfolioPage() {
         ? picked.eth.toFixed(6)
         : desk.ethDisplay;
   const shielded = Number(desk.shieldedBal) / 1e6;
+  // Wallet ETH, priced at the ETH mark, so the total is USDG plus that dollar value.
+  const ethQty = picked ? picked.eth : Number(desk.ethDisplay);
+  const ethHeld = Number.isFinite(ethQty) ? ethQty : 0;
+  const ethPrice = marks[markets.eth.id];
+  const ethUsd = ethPrice != null && ethPrice > 0 ? ethHeld * ethPrice : 0;
   // Each open position is worth its margin plus its P&L, and never less than
   // nothing (a position can't lose more than its margin), so one deep loser
   // doesn't cancel out the others' value.
   const perpsEquity = rows.reduce((sum, row) => sum + Math.max(0, row.margin + row.pnl), 0);
   const pnl = rows.reduce((sum, row) => sum + row.pnl, 0);
-  const totalEquity = wallet + shielded + perpsEquity;
+  const totalEquity = wallet + shielded + perpsEquity + ethUsd;
   // Private positions are shielded, so the Shielded tab counts them (and moves
-  // with their P&L); Unshielded is the wallet's USDG. Together they make All.
+  // with their P&L). Unshielded is the wallet's USDG plus its ETH. Together they make All.
   const headline =
-    view === "shielded" ? shielded + perpsEquity : view === "unshielded" ? wallet : totalEquity;
+    view === "shielded" ? shielded + perpsEquity : view === "unshielded" ? wallet + ethUsd : totalEquity;
   const connected = Boolean(desk.address) || desk.usdwBal !== undefined;
   // The chips under the headline follow the balance tab: Shielded is the
   // shielded USDG and the private positions (no ETH: it only sits in the
@@ -161,12 +166,14 @@ export function PortfolioPage() {
       })),
     [rows],
   );
-  const principal = wallet + shielded + rows.reduce((sum, row) => sum + row.margin, 0);
+  const marginBooked = rows.reduce((sum, row) => sum + row.margin, 0);
+  const book = wallet + shielded + marginBooked;
   // The chart and its % follow the balance tab (All / Shielded / Unshielded).
+  // ETH's dollar value sits in All and Unshielded, with the wallet that holds it.
   const usdw = useUsdwSeries(
     desk.address,
     connected
-      ? { total: principal, shielded: principal - wallet, wallet }
+      ? { total: book + ethUsd, shielded: book - wallet, wallet: wallet + ethUsd }
       : { total: 0, shielded: 0, wallet: 0 },
     curvePositions,
     range,
