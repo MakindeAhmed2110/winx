@@ -71,7 +71,6 @@ export function TradeHeader({ onFaucetClaimed }: { onFaucetClaimed?: () => void 
               ["/trade", "Perps"],
               ["/markets", "Markets"],
               ["/portfolio", "Portfolio"],
-              ["/pool", "Pool"],
             ] as const
           ).map(([to, label]) => (
             <NavLink

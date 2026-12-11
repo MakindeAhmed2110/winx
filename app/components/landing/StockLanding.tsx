@@ -118,7 +118,6 @@ const FOOTER = [
       { label: "Markets", to: "/markets" },
       { label: "Trade", to: "/trade" },
       { label: "Portfolio", to: "/portfolio" },
-      { label: "Liquidity", to: "/pool" },
     ],
   },
   {

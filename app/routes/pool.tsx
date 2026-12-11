@@ -1,16 +1,6 @@
-import type { Route } from "./+types/pool";
-import { PoolPage } from "../components/pool/PoolPage";
+import { Navigate } from "react-router";
 
-export function meta({}: Route.MetaArgs) {
-  return [
-    { title: "Liquidity pool · Winx Perp" },
-    {
-      name: "description",
-      content: "The Winx house liquidity pool: balance, fees, liquidated margin and open interest, read live from the contracts.",
-    },
-  ];
-}
-
+/** The pool page is hidden for now. The page component stays in the repo. */
 export default function Pool() {
-  return <PoolPage />;
+  return <Navigate to="/" replace />;
 }

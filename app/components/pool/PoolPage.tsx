@@ -171,13 +171,6 @@ export function PoolPage() {
             </section>
 
             <section className="pool-grid">
-              <Stat label="House balance" value={money(stats.house)} hint="Capital deposited to pay winning trades." />
-              <Stat
-                label="Fees earned"
-                value={money(stats.fees)}
-                hint={`${(stats.profitFeeBps / 100).toFixed(2)}% of each winning trade's profit.`}
-              />
-              <Stat label="Liquidated margin" value={money(stats.seized)} hint="Margin kept from liquidated positions." />
               <Stat
                 label="Traders' collateral"
                 value={money(traders)}
