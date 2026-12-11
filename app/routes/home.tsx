@@ -1,5 +1,5 @@
 import type { Route } from "./+types/home";
-import { LandingPage } from "../components/landing/LandingPage";
+import { StockLanding } from "../components/landing/StockLanding";
 
 export function meta({}: Route.MetaArgs) {
   return [
@@ -13,5 +13,5 @@ export function meta({}: Route.MetaArgs) {
 }
 
 export default function Home() {
-  return <LandingPage />;
+  return <StockLanding />;
 }

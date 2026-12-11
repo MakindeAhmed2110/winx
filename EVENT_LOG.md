@@ -2,6 +2,56 @@
 
 Backend and integration changes, newest first.
 
+## 2026-12-11 — Trade header on phones: one row, no Docs or Deposit icon
+
+On phones (640px and narrower) the trade header wrapped onto two rows: an
+older wrap rule further up `app/app.css` won over the Figma phone header.
+The phone header now forces one row (`flex-wrap: nowrap`, actions sized to
+their content and pushed right). The phone-only Docs link is removed from
+`TradeHeader.tsx`, and the Deposit button is hidden on phones; Portfolio
+and the order form still open the deposit window. Checked at 412px: one
+56px row with the logo, Connect wallet and the settings gear.
+
+## 2026-12-11 — Landing coin is a real 3D object
+
+The USDW coin on the landing page was a flat picture. It is now built like
+the Figma "Winx coin" (1259:218627): a front face (Winx mark) and a back face
+("$USDW") 28px apart, with 19 gear-shaped slices between them for the toothed
+edge. All layers come from Figma (`public/landing/coin/`), and the face
+gradients are CSS.
+- Motion matches Figma: a full turn on Y every 2s (linear), X tilts
+  8 → 13 → 4 → 8°, Z holds at -7°.
+- With reduced motion it holds still at the Figma resting angle.
+- Sized at 395px, shrinking to 70% of the screen width on phones.
+- The old flat `winx-coin.webp` is deleted.
+
+Checked in the browser at 1440: front, back and edge all render, and no images
+are missing. Not checked: Safari, reduced motion.
+
+## 2026-12-11 — New landing page from Figma (stock tokens)
+
+`/` now renders `StockLanding` (`app/components/landing/StockLanding.tsx` +
+`stock-landing.css`), built from Figma section 1259:211373. The old
+`LandingPage` is kept in the repo but no longer routed.
+- Sections: hero, How it works (4 cards), desk + markets, 5-step
+  "what the chain sees" tabs, USDW coin, desktop/mobile, CTA, footer.
+- Every Lorem ipsum and repeated placeholder heading replaced with Winx copy.
+  The copy follows the docs page: size, side and margin stay hidden; marks are public.
+- Images in `public/landing/`: hero desk + glow, desk preview, violet
+  spotlight, CTA glow.
+- How it works: cards 1 and 2 are live markup with the real Figma SVGs
+  (`public/landing/icons/`). The wallet → Winx connector line sits vertically
+  centred. Cards 3 and 4 are cut straight from the Figma render
+  (`card-markets.webp`, `card-order.webp`), so the masks and fades match
+  exactly. The BTC-PERP chip is part of the card 4 image.
+  The art is sized in em off the card width, so it scales on phones.
+- Markets marquee reads the market list from `app/lib/config.ts`.
+- Footer links go only to pages that exist. Figma's Telegram, Contact, Terms,
+  Privacy, Stats and other links were left out because they have no destination yet.
+
+Checked in the browser at 1440 and 375 wide: no console errors from the page,
+cards measure 471×439, step tabs switch. Not checked: Safari.
+
 ## 2026-12-11 — Private TP/SL fires with the tab closed
 
 Take profit and stop loss on the private engine used to live only in the browser. Closing the tab meant nothing fired.
