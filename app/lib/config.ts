@@ -27,6 +27,11 @@ export const robinhoodTestnet = defineChain({
   // Blocks land every ~250ms. Without this viem assumes 12s blocks and polls
   // for receipts every 4s, adding seconds to every shield, open and close.
   blockTime: 250,
+  // Mainnet base fee is a fraction of a gwei. Leave this unset and a wallet
+  // prices the 1.6M proof gas cap like Ethereum, which 0.006 ETH cannot cover.
+  ...(configuredChainId === 4663
+    ? { fees: { baseFeeMultiplier: 1.2, defaultPriorityFee: 50_000_000n } }
+    : {}),
   rpcUrls: {
     default: { http: [import.meta.env.VITE_RPC_URL || "https://rpc.testnet.chain.robinhood.com/rpc"] },
   },

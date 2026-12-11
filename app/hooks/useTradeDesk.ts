@@ -102,6 +102,21 @@ const CLOSE_GAS = 1_600_000n;
 const APPROVE_GAS = 400_000n;
 const PROOF_GAS = 1_600_000n;
 
+/**
+ * Robinhood mainnet gas is ~0.02 gwei. A wallet that fills a mainnet-sized
+ * fee against the 1.6M gas cap treats 0.006 ETH as not enough.
+ */
+async function mainnetCallFees(publicClient: PublicClient | undefined) {
+  if (robinhoodTestnet.id !== 4663 || !publicClient) return {};
+  const block = await publicClient.getBlock();
+  const base = block.baseFeePerGas ?? 20_000_000n;
+  const maxPriorityFeePerGas = 50_000_000n;
+  return {
+    maxFeePerGas: base * 2n + maxPriorityFeePerGas,
+    maxPriorityFeePerGas,
+  };
+}
+
 /** Private desk trades inside the USDG cap. The proof still uses the engine max. */
 function tradableLeverage(marketMax: number) {
   if (VENUE !== "private" || marketMax <= 0) return marketMax;
@@ -1029,6 +1044,7 @@ export function useTradeDesk() {
           text: `Unshield ${i}/${toWithdraw.length}: submitting (${proved.proveMs} ms)…`,
         });
         const hash = await writeContractAsync({
+          ...(await mainnetCallFees(publicClient)),
           address: addresses.vault,
           abi: vaultAbi,
           functionName: "unshield",
@@ -1519,6 +1535,7 @@ export function useTradeDesk() {
         if (allowance < noteAmount) {
           setStatus({ kind: "work", text: "Approve USDG once for the vault…" });
           const ah = await writeContractAsync({
+            ...(await mainnetCallFees(publicClient)),
             address: addresses.usdw,
             abi: erc20Abi,
             functionName: "approve",
@@ -1542,6 +1559,7 @@ export function useTradeDesk() {
 
         setStatus({ kind: "work", text: "Submitting shield…" });
         const shieldHash = await writeContractAsync({
+          ...(await mainnetCallFees(publicClient)),
           address: addresses.vault,
           abi: vaultAbi,
           functionName: "shield",
@@ -1673,6 +1691,7 @@ export function useTradeDesk() {
 
       setStatus({ kind: "work", text: "Confirm the open once." });
       const hash = await writeContractAsync({
+        ...(await mainnetCallFees(publicClient)),
         address: addresses.engine,
         abi: engineAbi,
         functionName: "open",
@@ -1895,6 +1914,7 @@ export function useTradeDesk() {
         if (allowance < noteAmount) {
           setStatus({ kind: "work", text: "Approve USDG once for the vault…" });
           const ah = await writeContractAsync({
+            ...(await mainnetCallFees(publicClient)),
             address: addresses.usdw,
             abi: erc20Abi,
             functionName: "approve",
@@ -1918,6 +1938,7 @@ export function useTradeDesk() {
 
         setStatus({ kind: "work", text: "Shielding limit margin…" });
         shieldTxHash = await writeContractAsync({
+          ...(await mainnetCallFees(publicClient)),
           address: addresses.vault,
           abi: vaultAbi,
           functionName: "shield",
@@ -2280,6 +2301,7 @@ export function useTradeDesk() {
           const msg = relayErr instanceof Error ? relayErr.message : "";
           if (/not configured|unavailable/i.test(msg)) {
             hash = await writeContractAsync({
+              ...(await mainnetCallFees(publicClient)),
               address: addresses.engine,
               abi: engineAbi,
               functionName: "open",
