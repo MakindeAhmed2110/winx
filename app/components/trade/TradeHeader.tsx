@@ -6,14 +6,16 @@ import { PortfolioCashModal } from "../portfolio/PortfolioCashModal";
 import { DEMO_ADDRESS, demoActive } from "../../lib/demo-account";
 import { isDirectWallet, useOperatingAddress } from "../../lib/operating-wallet";
 import { HL_VENUE } from "../../lib/venue";
-import { FaucetModal } from "./FaucetModal";
 import { HlFundsModal, onOpenHlFunds, type FundsTab } from "./HlFundsModal";
 import { SettingsMenu } from "./SettingsMenu";
 
 export function TradeHeader({ onFaucetClaimed }: { onFaucetClaimed?: () => void }) {
-  const [faucetOpen, setFaucetOpen] = useState(false);
   const [depositOpen, setDepositOpen] = useState(false);
   const [fundsTab, setFundsTab] = useState<FundsTab>("deposit");
+  // The navbar's Deposit shows the tab row; Portfolio's buttons don't.
+  const [fundsTabs, setFundsTabs] = useState(true);
+  // Each open starts fresh on the tab asked for, not the one last picked.
+  const [fundsOpens, setFundsOpens] = useState(0);
   // The trading account deposits land in: the same one the desk trades from.
   const operating = useOperatingAddress();
   const { address: wagmiAddress } = useAccount();
@@ -21,7 +23,7 @@ export function TradeHeader({ onFaucetClaimed }: { onFaucetClaimed?: () => void 
     ? DEMO_ADDRESS
     : (operating ?? (isDirectWallet(wagmiAddress) ? wagmiAddress : undefined));
   // The order form's "Deposit" prompt opens the same window.
-  // So do Portfolio's Deposit, Withdraw and Swap buttons, each on its own tab.
+  // So do Portfolio's Deposit, Withdraw and Swap buttons, each on its own.
   // Pages stay mounted (hidden) after a visit, so only the header on screen answers.
   const headerRef = useRef<HTMLElement>(null);
   useEffect(
@@ -30,6 +32,8 @@ export function TradeHeader({ onFaucetClaimed }: { onFaucetClaimed?: () => void 
         ? onOpenHlFunds((tab) => {
             if (!headerRef.current?.getClientRects().length) return;
             setFundsTab(tab);
+            setFundsTabs(false);
+            setFundsOpens((n) => n + 1);
             setDepositOpen(true);
           })
         : undefined,
@@ -68,7 +72,6 @@ export function TradeHeader({ onFaucetClaimed }: { onFaucetClaimed?: () => void 
               ["/markets", "Markets"],
               ["/portfolio", "Portfolio"],
               ["/pool", "Pool"],
-              ["/docs", "Docs"],
             ] as const
           ).map(([to, label]) => (
             <NavLink
@@ -85,32 +88,9 @@ export function TradeHeader({ onFaucetClaimed }: { onFaucetClaimed?: () => void 
       </div>
 
       <div className="trade-header-actions flex shrink-0 items-center gap-2 md:gap-2.5">
-        {/* Not in the Figma header. Kept on purpose: it's the only way to get
-            test USDW on testnet. */}
         <Link to="/docs" className="trade-nav-link sm:hidden">
           Docs
         </Link>
-        <button
-          type="button"
-          className="trade-faucet-btn"
-          aria-label="Faucet"
-          title="Faucet"
-          onClick={() => setFaucetOpen(true)}
-        >
-          <span className="trade-faucet-label">Faucet</span>
-          {/* Phones: the Figma header has no room for a text button, so Faucet
-              becomes an icon button (Phosphor Drop, same set as the gear). */}
-          <svg
-            className="trade-faucet-icon"
-            width="16"
-            height="16"
-            viewBox="0 0 256 256"
-            fill="currentColor"
-            aria-hidden
-          >
-            <path d="M174,47.75a254.19,254.19,0,0,0-41.45-38.3,8,8,0,0,0-9.18,0A254.19,254.19,0,0,0,82,47.75C54.51,79.32,40,112.6,40,144a88,88,0,0,0,176,0C216,112.6,201.49,79.32,174,47.75ZM128,216a72.08,72.08,0,0,1-72-72c0-57.23,55.47-105,72-118,16.53,13,72,60.75,72,118A72.08,72.08,0,0,1,128,216Zm55.89-62.66a57.6,57.6,0,0,1-46.56,46.55A8.75,8.75,0,0,1,136,200a8,8,0,0,1-1.32-15.89c16.57-2.79,30.63-16.85,33.44-33.45a8,8,0,0,1,15.78,2.68Z" />
-          </svg>
-        </button>
         <button
           type="button"
           className="trade-deposit-btn"
@@ -118,11 +98,14 @@ export function TradeHeader({ onFaucetClaimed }: { onFaucetClaimed?: () => void 
           title="Deposit"
           onClick={() => {
             setFundsTab("deposit");
+            setFundsTabs(true);
+            setFundsOpens((n) => n + 1);
             setDepositOpen(true);
           }}
         >
           <span className="trade-deposit-label">Deposit</span>
-          {/* Phones: an icon, as Faucet does (Phosphor DownloadSimple). */}
+          {/* Phones: the Figma header has no room for a text button, so it
+              becomes an icon (Phosphor DownloadSimple, same set as the gear). */}
           <svg
             className="trade-deposit-icon"
             width="16"
@@ -137,14 +120,9 @@ export function TradeHeader({ onFaucetClaimed }: { onFaucetClaimed?: () => void 
         <ConnectButton />
         <SettingsMenu />
       </div>
-      <FaucetModal
-        open={faucetOpen}
-        onClose={() => setFaucetOpen(false)}
-        onClaimed={onFaucetClaimed}
-      />
       {/* On Hyperliquid, Deposit moves real USDC in from any network (and back out). */}
       {HL_VENUE ? (
-        <HlFundsModal open={depositOpen} initialTab={fundsTab} onClose={() => setDepositOpen(false)} />
+        <HlFundsModal key={fundsOpens} open={depositOpen} initialTab={fundsTab} tabs={fundsTabs} onClose={() => setDepositOpen(false)} />
       ) : depositOpen ? (
         <PortfolioCashModal
           mode="deposit"

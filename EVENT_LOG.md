@@ -2,6 +2,17 @@
 
 Backend and integration changes, newest first.
 
+## 2026-12-11 — Private TP/SL fires with the tab closed
+
+Take profit and stop loss on the private engine used to live only in the browser. Closing the tab meant nothing fired.
+- `POST /api/stops` stores a position's stop prices and close secret after the wallet signs for it. The file is `.data/stops.json` (gitignored). The server can see those prices and that secret; the book still cannot.
+- While the tab is open it heartbeats every 8s, and the server leaves the close to the tab for 45s after the last heartbeat.
+- After that, `server/stops-watch.ts` polls the live mark, pushes the settlement price if the stop is through, proves the close, and sends it on the existing relayer.
+- A payout note is held until the wallet signs once to pick it up. With no payout, reopening the tab just drops the closed position.
+- The order form says this for the private venue. On Hyperliquid the same control is a trigger order, which already fires with the tab closed.
+
+Not checked against a live position: a real stop crossing, the proof, and the timed close. Checked: the hit rule, a signed register and a rejected signature, and the order form on the trade page (Hyperliquid copy, with TP/SL turned on).
+
 ## 2026-12-10 — Swap ETH to USDW; USDW icon on Portfolio
 
 Portfolio on Hyperliquid showed USDC, ETH and BTC, with no way to receive USDW.

@@ -74,7 +74,7 @@ export function MarketsPage() {
     const out: Record<string, number | null> = {};
     for (const market of listed ?? []) {
       if (range === "1d") {
-        out[market.key] = cmc[market.cmcId]?.changePct ?? null;
+        out[market.key] = cmc[market.cmcId]?.changePct ?? quotes[market.key]?.dayMove?.changePct ?? null;
         continue;
       }
       const quote = quotes[market.key];
@@ -160,7 +160,13 @@ export function MarketsPage() {
           {listed == null ? (
             <section className="markets-panel markets-loading">Loading listed markets…</section>
           ) : tab === "heatmap" ? (
-            <MarketsHeatmap listed={listed} quotes={quotes} moves={moves} ranges={ranges} />
+            <MarketsHeatmap
+              listed={listed}
+              quotes={quotes}
+              moves={moves}
+              ranges={ranges}
+              caps={Object.fromEntries(listed.map((m) => [m.key, cmc[m.cmcId]?.marketCap]))}
+            />
           ) : (
             <section className="markets-panel">
               <CardGlow layers={MARKETS_GLOW} className="-z-10" />

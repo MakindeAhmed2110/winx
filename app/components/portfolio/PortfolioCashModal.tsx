@@ -456,6 +456,77 @@ const SWAP_MS = 480;
  * dividers around the round flip button, with a lavender glow under it.
  * ETH → USDW is the Winx pool. Other pairs have no venue, so the button stays disabled.
  */
+/**
+ * The swap popups' flip motion. Toggle `flipped` on each swap of the two
+ * sides; `midSwap` stays true until the boxes cross halfway, so each box can
+ * keep the text it started with until then. Put `swapRef` on `.fig-swap` and
+ * `flipIcon` on the flip button's icon.
+ */
+export function useSwapMotion(flipped: boolean) {
+  const [shownFlipped, setShownFlipped] = useState(flipped);
+  useEffect(() => {
+    if (shownFlipped === flipped) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const timer = window.setTimeout(() => setShownFlipped(flipped), reduce ? 0 : SWAP_MS / 2);
+    return () => window.clearTimeout(timer);
+  }, [flipped, shownFlipped]);
+
+  // When the sides swap, each box's contents slide from the other box's
+  // place to their own, blurring on the way, so the two visibly trade places.
+  // Meanwhile the track holding both is masked as in Figma's "Gradient Mask"
+  // (911:161070): solid at the top and bottom, see-through at the seam.
+  const swapRef = useRef<HTMLDivElement>(null);
+  const flipIcon = useRef<HTMLImageElement>(null);
+  const lastFlipped = useRef(flipped);
+  useLayoutEffect(() => {
+    if (lastFlipped.current === flipped) return;
+    lastFlipped.current = flipped;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const track = swapRef.current?.querySelector<HTMLElement>(".fig-swap-track");
+    const boxes = track?.querySelectorAll<HTMLElement>(":scope > .fig-amount");
+    if (!track || !boxes || boxes.length !== 2) return;
+    const [top, bottom] = boxes;
+    const distance = bottom.offsetTop - top.offsetTop;
+    const timing = { duration: SWAP_MS, easing: "cubic-bezier(0.65, 0, 0.35, 1)" };
+    const slide = (el: HTMLElement, from: number) =>
+      el.animate(
+        [
+          { transform: `translateY(${from}px)`, filter: "blur(0px)" },
+          { filter: "blur(6px)", offset: 0.5 },
+          { transform: "translateY(0)", filter: "blur(0px)" },
+        ],
+        timing,
+      );
+    slide(top, distance);
+    slide(bottom, -distance);
+    // The mask eases in, holds while the boxes cross the seam, and eases out,
+    // and is taken off at rest so it never clips the token menus.
+    track.classList.add("is-swapping");
+    const mask = track.animate(
+      [
+        { "--swap-mask": 0 },
+        { "--swap-mask": 1, offset: 0.3 },
+        { "--swap-mask": 1, offset: 0.7 },
+        { "--swap-mask": 0 },
+      ],
+      { duration: timing.duration },
+    );
+    const unmask = () => {
+      if (!track.getAnimations().some((a) => a !== mask && a.playState === "running")) {
+        track.classList.remove("is-swapping");
+      }
+    };
+    mask.onfinish = unmask;
+    mask.oncancel = unmask;
+    flipIcon.current?.animate([{ transform: "rotate(0deg)" }, { transform: "rotate(360deg)" }], {
+      duration: SWAP_MS,
+      easing: "cubic-bezier(0.65, 0, 0.35, 1)",
+    });
+  }, [flipped]);
+
+  return { swapRef, flipIcon, midSwap: shownFlipped !== flipped };
+}
+
 function SwapBody({ unshielded, onClose }: { unshielded: number; onClose: () => void }) {
   const user = useOperatingAddress();
   const { switchChainAsync } = useSwitchChain();
@@ -505,14 +576,7 @@ function SwapBody({ unshielded, onClose }: { unshielded: number; onClose: () => 
   // The words and numbers in each box (label, balance, amount) and the
   // You receive approx. row switch halfway through the swap, when the boxes
   // cross; until then each box keeps the text it had where it started.
-  const [shownFlipped, setShownFlipped] = useState(flipped);
-  useEffect(() => {
-    if (shownFlipped === flipped) return;
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const timer = window.setTimeout(() => setShownFlipped(flipped), reduce ? 0 : SWAP_MS / 2);
-    return () => window.clearTimeout(timer);
-  }, [flipped, shownFlipped]);
-  const midSwap = shownFlipped !== flipped;
+  const { swapRef, flipIcon, midSwap } = useSwapMotion(flipped);
   const ethToUsdw = pair.pay === "ETH" && pair.get === "USDW";
   const hintFor = (token: string) =>
     token === "USDW"
@@ -617,58 +681,6 @@ function SwapBody({ unshielded, onClose }: { unshielded: number; onClose: () => 
   const shownGot = textFor("receive", before);
   const shownGetToken = before.get;
 
-  // When the sides swap, each box's contents slide from the other box's
-  // place to their own, blurring on the way, so the two visibly trade places.
-  // Meanwhile the track holding both is masked as in Figma's "Gradient Mask"
-  // (911:161070): solid at the top and bottom, see-through at the seam.
-  const swapRef = useRef<HTMLDivElement>(null);
-  const flipIcon = useRef<HTMLImageElement>(null);
-  const lastFlipped = useRef(flipped);
-  useLayoutEffect(() => {
-    if (lastFlipped.current === flipped) return;
-    lastFlipped.current = flipped;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const track = swapRef.current?.querySelector<HTMLElement>(".fig-swap-track");
-    const boxes = track?.querySelectorAll<HTMLElement>(":scope > .fig-amount");
-    if (!track || !boxes || boxes.length !== 2) return;
-    const [top, bottom] = boxes;
-    const distance = bottom.offsetTop - top.offsetTop;
-    const timing = { duration: SWAP_MS, easing: "cubic-bezier(0.65, 0, 0.35, 1)" };
-    const slide = (el: HTMLElement, from: number) =>
-      el.animate(
-        [
-          { transform: `translateY(${from}px)`, filter: "blur(0px)" },
-          { filter: "blur(6px)", offset: 0.5 },
-          { transform: "translateY(0)", filter: "blur(0px)" },
-        ],
-        timing,
-      );
-    slide(top, distance);
-    slide(bottom, -distance);
-    // The mask eases in, holds while the boxes cross the seam, and eases out,
-    // and is taken off at rest so it never clips the token menus.
-    track.classList.add("is-swapping");
-    const mask = track.animate(
-      [
-        { "--swap-mask": 0 },
-        { "--swap-mask": 1, offset: 0.3 },
-        { "--swap-mask": 1, offset: 0.7 },
-        { "--swap-mask": 0 },
-      ],
-      { duration: timing.duration },
-    );
-    const unmask = () => {
-      if (!track.getAnimations().some((a) => a !== mask && a.playState === "running")) {
-        track.classList.remove("is-swapping");
-      }
-    };
-    mask.onfinish = unmask;
-    mask.oncancel = unmask;
-    flipIcon.current?.animate([{ transform: "rotate(0deg)" }, { transform: "rotate(360deg)" }], {
-      duration: SWAP_MS,
-      easing: "cubic-bezier(0.65, 0, 0.35, 1)",
-    });
-  }, [flipped]);
 
   if (done) {
     return (

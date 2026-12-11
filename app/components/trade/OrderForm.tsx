@@ -13,6 +13,9 @@ import { usePrivy } from "@privy-io/react-auth";
 import { usePrivyStatus } from "../auth/privy-status";
 import { demoActive } from "../../lib/demo-account";
 import { formatUsdw } from "../../lib/format";
+import { useReadContract } from "wagmi";
+import { erc20Abi } from "viem";
+import { addresses, robinhoodTestnet } from "../../lib/config";
 import { useLiveMark } from "../../hooks/use-live-mark";
 import { useRhQuote } from "../../hooks/useRhQuote";
 import { validateTpSl, type TradeDeskState } from "../../hooks/useTradeDesk";
@@ -81,6 +84,7 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
     busy,
     status,
     collateralSymbol: coll,
+    venue,
   } = desk;
 
   const live = useLiveMark(market.extendedMarket);
@@ -194,14 +198,6 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
     ? px.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
     : "0";
 
-  const balanceText = !address
-    ? "—"
-    : balance === "Shielded"
-      ? `${shieldedDisplay} ${coll}`
-      : balance === "Total"
-        ? `${formatUsdw((usdwBal ?? 0n) + shieldedBal)} ${coll}`
-        : `${usdwDisplay} ${coll}`;
-
   // Price fields: USD <-> % from the mark, converting what was typed.
   const swapPriceUnit = () => {
     const next = priceUnit === "USD" ? "%" : "USD";
@@ -248,11 +244,58 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
     if (!px || !Number.isFinite(n)) return;
     setSizeUsd(n > 0 ? ((n * px) / leverage).toFixed(2) : "");
   };
-  // Presets: a share of the balance the Available row counts (wallet USDW).
-  const availableUsd = usdwBal ? Number(usdwBal) / 1e6 : 0;
+  // What the amount is paid in (the Token chip). Paying in USDW is limited
+  // for now: at most $20 of margin, 2x leverage, and only the major markets.
+  const [payToken, setPayToken] = useState<TokenOption["id"]>(coll === "USDW" ? "usdw" : "usdc");
+  const usdwLimited = payToken === "usdw";
+  const usdwMajor = USDW_MAJORS.has(base);
+  const maxLeverage = usdwLimited ? Math.min(USDW_MAX_LEVERAGE, market.maxLeverage) : market.maxLeverage;
+  useEffect(() => {
+    if (leverage > maxLeverage) setLeverage(maxLeverage);
+  }, [leverage, maxLeverage, setLeverage]);
+  const capMargin = (text: string) =>
+    usdwLimited && Number(text) > USDW_MAX_MARGIN ? USDW_MAX_MARGIN.toFixed(2) : text;
+  useEffect(() => {
+    if (usdwLimited && marginUsd > USDW_MAX_MARGIN) setSizeUsd(USDW_MAX_MARGIN.toFixed(2));
+  }, [usdwLimited, marginUsd, setSizeUsd]);
+
+  // Available counts the token picked in the size box. The desk's balance is
+  // its collateral (USDC on Hyperliquid); paying in the other token reads that
+  // token's own balance: USDW in the wallet on Robinhood testnet.
+  const payLabel = payToken === "usdw" ? "USDW" : "USDC";
+  const payIsColl = payLabel === coll;
+  const { data: walletUsdwRaw } = useReadContract({
+    address: addresses.usdw,
+    abi: erc20Abi,
+    functionName: "balanceOf",
+    args: address ? [address] : undefined,
+    chainId: robinhoodTestnet.id,
+    query: { enabled: Boolean(address) && !payIsColl && payLabel === "USDW", refetchInterval: 8_000 },
+  });
+  const payRaw: bigint | null = payIsColl
+    ? (usdwBal ?? 0n)
+    : payLabel === "USDW"
+      ? (walletUsdwRaw ?? null)
+      : null;
+  const balanceText = !address
+    ? "—"
+    : balance === "Shielded"
+      ? `${shieldedDisplay} ${coll}`
+      : balance === "Total"
+        ? `${formatUsdw((usdwBal ?? 0n) + shieldedBal)} ${coll}`
+        : payIsColl
+          ? `${usdwDisplay} ${coll}`
+          : payLabel !== "USDW"
+            ? `— ${payLabel}` // no USDC balance where the desk trades in USDW
+            : `${payRaw == null ? "…" : formatUsdw(payRaw)} ${payLabel}`;
+
+  // Presets: a share of the balance the Available row counts.
+  const availableUsd = payRaw ? Number(payRaw) / 1e6 : 0;
   const setSizeShare = (share: number) => {
     setSizeBase(null);
-    setSizeUsd(availableUsd > 0 ? (Math.floor(availableUsd * share * 100) / 100).toFixed(2) : "");
+    setSizeUsd(
+      availableUsd > 0 ? capMargin((Math.floor(availableUsd * share * 100) / 100).toFixed(2)) : "",
+    );
   };
 
   // Smart Animate between variants: moved blocks slide, new ones fade in.
@@ -397,8 +440,17 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
                 usd={sizeUsd}
                 onUsd={(text) => {
                   setSizeBase(null);
-                  setSizeUsd(text);
+                  setSizeUsd(capMargin(text));
                 }}
+                token={payToken}
+                onToken={setPayToken}
+                note={
+                  usdwLimited
+                    ? usdwMajor
+                      ? `USDW: up to $${USDW_MAX_MARGIN} margin at ${USDW_MAX_LEVERAGE}x for now`
+                      : "USDW: only BTC and ETH for now"
+                    : undefined
+                }
                 baseValue={sizeBase ?? derivedBase}
                 onBase={onSizeBase}
                 onBaseBlur={() => setSizeBase(null)}
@@ -413,7 +465,9 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
                   <LeverageSlider
                     value={leverage}
                     min={1}
-                    max={market.maxLeverage}
+                    max={usdwLimited ? USDW_SCALE[USDW_SCALE.length - 1] : maxLeverage}
+                    ticks={usdwLimited ? USDW_SCALE : undefined}
+                    cap={maxLeverage}
                     onChange={setLeverage}
                   />
                 ) : (
@@ -425,7 +479,7 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
             </div>
 
             <div className="flex flex-col gap-6">
-              <div data-flip="tp-row" className="flex h-4 items-center justify-between">
+              <div data-flip="tp-row" className="flex h-4 items-center">
                 <div className="flex items-center gap-[23px]">
                   <CheckButton checked={reduceOnly} onToggle={() => setReduceOnly((v) => !v)}>
                     Reduce only
@@ -434,15 +488,6 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
                     TP/SL
                   </CheckButton>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setMarginMode((m) => (m === "Isolated" ? "Cross" : "Isolated"))}
-                  aria-label={`Margin mode: ${marginMode}. Switch to ${marginMode === "Isolated" ? "cross" : "isolated"}`}
-                  className={SWAP_BUTTON}
-                >
-                  <span className={`${T11} text-white`}>{marginMode}</span>
-                  <SwapIcon flipped={marginMode === "Cross"} />
-                </button>
               </div>
               {tpsl ? (
                 <div data-flip="tp-fields" className="flex flex-col gap-2.5">
@@ -479,7 +524,10 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
                     />
                   </div>
                   <p className={`${T11} ${tpSlCheck.error ? "text-[#f63d6d]" : "text-white/50"}`}>
-                    {tpSlCheck.error ?? "Private: kept off-chain and hidden from the book. Keep this tab open."}
+                    {tpSlCheck.error ??
+                      (venue === "hyperliquid"
+                        ? "Sits on Hyperliquid as a trigger order, so it fires with this tab closed."
+                        : "The Winx server watches this price and closes the position with this tab shut. The server stores the stop and the close secret.")}
                   </p>
                 </div>
               ) : null}
@@ -492,7 +540,8 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
                 needsNetworkSwitch={needsNetworkSwitch}
                 busy={busy}
                 soon={soon}
-                quoteOnly={!market.tradable}
+                quoteOnly={!market.tradable || (usdwLimited && !usdwMajor)}
+                quoteLabel={market.tradable ? "USDW: BTC and ETH only" : undefined}
                 isLimit={isLimit}
                 onOpen={placeOrder}
                 onSwitchNetwork={ensureNetwork}
@@ -510,6 +559,20 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
             <Row k="Margin required" v={marginUsd ? `${formatUsdw(marginUsd)} ${coll}` : "N/A"} num />
             <Row k="Private" v="On" />
             <Row k="Leverage" v={`${leverage}x`} num />
+            <div className="flex h-5 items-center justify-between gap-3">
+              <span className="flex items-center gap-1.5 opacity-50">
+                <span className={`${T12} text-white`}>Margin</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => setMarginMode((m) => (m === "Isolated" ? "Cross" : "Isolated"))}
+                aria-label={`Margin mode: ${marginMode}. Switch to ${marginMode === "Isolated" ? "cross" : "isolated"}`}
+                className={SWAP_BUTTON}
+              >
+                <span className={`${T12} text-white`}>{marginMode}</span>
+                <SwapIcon flipped={marginMode === "Cross"} />
+              </button>
+            </div>
             <Row k="Market" v={market.label} />
             <Row k="Side" v={isLong ? "Long" : "Short"} />
             <Row k="Proof" v="Groth16" />
@@ -656,8 +719,8 @@ const amountText = "text-[16px] uppercase tracking-[-0.32px] [text-box:trim-both
 const decimal = (text: string) => text.replace(/[^\d.]/g, "").replace(/(\..*)\./g, "$1");
 
 /**
- * Figma size box (919:86546): Buy / Sell amount over the margin in USDW on the
- * left and what it buys in the coin on the right, both editable, then the
+ * Figma amount box (1148:98266): a Token chip (the collateral or the coin)
+ * (USDC or USDW) and the Buy / Sell amount typed in it, then the
  * 25 / 50 / 75 / 100% presets (of the available balance) and the pencil,
  * which opens a small label under it to type any share of the balance.
  * White 5% fill and 5% strokes.
@@ -674,6 +737,9 @@ function SizeBox({
   available,
   onShare,
   unit = "USDW",
+  token,
+  onToken,
+  note,
 }: {
   title: string;
   base: string;
@@ -687,8 +753,13 @@ function SizeBox({
   onShare: (share: number) => void;
   /** Collateral symbol shown in the box. */
   unit?: string;
+  /** What the amount is paid in (the Token chip). */
+  token: TokenOption["id"];
+  onToken: (id: TokenOption["id"]) => void;
+  /** A line under the box, e.g. the USDW limits. */
+  note?: string;
 }) {
-  const usdRef = useRef<HTMLInputElement>(null);
+  const amountRef = useRef<HTMLInputElement>(null);
   const usdNum = Number(usd) || 0;
   const share = available > 0 ? usdNum / available : 0;
   const [pctOpen, setPctOpen] = useState(false);
@@ -709,40 +780,38 @@ function SizeBox({
     };
   }, [pctOpen]);
   return (
+    <div data-flip="size" className="flex shrink-0 flex-col gap-2">
     <div
-      data-flip="size"
       className="relative flex shrink-0 flex-col bg-white/5 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.05)] focus-within:shadow-[inset_0_0_0_1px_rgba(255,255,255,0.1)]"
     >
+      {/* Figma (1148:98266): TOKEN over a chip that picks what the amount is
+          paid in (USDC or USDW), the amount on the right. */}
       <div className="flex flex-col gap-2.5 p-2.5 shadow-[inset_0_-1px_0_rgba(255,255,255,0.05)]">
         <div className={`flex items-start justify-between ${T11} text-white/50`}>
+          <span className={TRIM}>Token</span>
           <span className={TRIM}>{title}</span>
-          <span className={TRIM}>{base}</span>
         </div>
-        <div className="flex h-4 items-center justify-between gap-3">
-          <label className="flex min-w-0 cursor-text items-center gap-1.5">
-            <input
-              ref={usdRef}
-              className={`${NUM} ${amountText} h-4 min-w-[1ch] max-w-[150px] bg-transparent text-white outline-none [field-sizing:content] placeholder:text-white/50`}
-              value={usd}
-              onChange={(e) => onUsd(decimal(e.target.value))}
-              inputMode="decimal"
-              placeholder="0.00"
-              aria-label={`Size in ${unit}`}
-            />
-            <span className={`${amountText} shrink-0 text-white`}>{unit}</span>
-          </label>
-          <label className="flex min-w-0 cursor-text items-center gap-[5px]">
-            <input
-              className={`${NUM} ${amountText} h-4 min-w-[1ch] max-w-[120px] bg-transparent text-right text-white outline-none [field-sizing:content] placeholder:text-white/50`}
-              value={baseValue}
-              onChange={(e) => onBase(decimal(e.target.value))}
-              onBlur={onBaseBlur}
-              inputMode="decimal"
-              placeholder="0.00"
-              aria-label={`Size in ${base}`}
-            />
-            <img src={baseIcon} alt="" aria-hidden width={16} height={16} className="shrink-0 rounded-full" />
-          </label>
+        <div className="flex items-center justify-between gap-3">
+          <TokenChip
+            options={[
+              { id: "usdc", label: "USDC", icon: "/assets/usdc.svg" },
+              { id: "usdw", label: "USDW", icon: "/assets/usdw.svg" },
+            ]}
+            value={token}
+            onChange={(next) => {
+              onToken(next);
+              window.setTimeout(() => amountRef.current?.focus(), 0);
+            }}
+          />
+          <input
+            ref={amountRef}
+            className={`${NUM} ${amountText} h-4 min-w-0 flex-1 bg-transparent text-right text-white outline-none placeholder:text-white/50`}
+            value={usd}
+            onChange={(e) => onUsd(decimal(e.target.value))}
+            inputMode="decimal"
+            placeholder="0.00"
+            aria-label={`${title} in ${token.toUpperCase()}`}
+          />
         </div>
       </div>
       <div ref={pctRef} className="flex items-center">
@@ -805,6 +874,106 @@ function SizeBox({
           />
         </div>
       </div>
+    </div>
+    {note ? <p className={`${T11} text-white/50`}>{note}</p> : null}
+    </div>
+  );
+}
+
+type TokenOption = { id: "usdc" | "usdw"; label: string; icon: string };
+
+/** Paying in USDW is limited for now (team decision, 2026-12-11). */
+const USDW_MAX_MARGIN = 20;
+const USDW_MAX_LEVERAGE = 2;
+const USDW_MAJORS = new Set(["BTC", "ETH"]);
+/** The USDW leverage scale; the knob stops at USDW_MAX_LEVERAGE for now. */
+const USDW_SCALE = [1, 2, 4, 5, 10] as const;
+
+/**
+ * Figma "Chip" (1148:98274): 10% white, the token's 15px logo, its name and a
+ * caret; opens a list of the two tokens the amount can be paid in.
+ */
+function TokenChip({
+  options,
+  value,
+  onChange,
+}: {
+  options: TokenOption[];
+  value: TokenOption["id"];
+  onChange: (id: TokenOption["id"]) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const current = options.find((o) => o.id === value) ?? options[0];
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => {
+      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+  return (
+    <div ref={rootRef} className={`relative flex shrink-0 ${open ? "z-30" : "z-20"}`}>
+      <button
+        type="button"
+        aria-label={`Token: ${current.label}`}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className="flex items-center gap-1 bg-white/10 py-0.5 pr-1 pl-1.5 outline-none transition-colors duration-150 ease-out hover:bg-white/15 focus-visible:outline focus-visible:outline-1 focus-visible:outline-white/35"
+      >
+        <span className="flex items-center gap-[5px]">
+          <img src={current.icon} alt="" aria-hidden width={15} height={15} className="size-[15px] shrink-0 rounded-full" />
+          <span className={`${T12} text-white`}>{current.label}</span>
+        </span>
+        <img
+          src="/icons/caret-down-16.svg"
+          alt=""
+          aria-hidden
+          width={14}
+          height={14}
+          className={`size-3.5 shrink-0 transition-transform duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+            open ? "rotate-180" : ""
+          }`}
+        />
+      </button>
+      <ul
+        role="listbox"
+        aria-label="Token"
+        className={`absolute top-[calc(100%+6px)] left-0 flex min-w-full flex-col bg-black/[0.82] p-1 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.07)] backdrop-blur-[20px] transition-[opacity,translate] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+          open ? "translate-y-0 opacity-100" : "pointer-events-none -translate-y-1 opacity-0"
+        }`}
+      >
+        {options.map((option) => {
+          const selected = option.id === value;
+          return (
+            <li key={option.id} role="option" aria-selected={selected}>
+              <button
+                type="button"
+                tabIndex={open ? 0 : -1}
+                onClick={() => {
+                  onChange(option.id);
+                  setOpen(false);
+                }}
+                className={`flex h-7 w-full items-center gap-[5px] whitespace-nowrap px-2 transition-[opacity,background-color] duration-150 hover:bg-white/5 ${
+                  selected ? "bg-white/10 opacity-100" : "opacity-50 hover:opacity-80"
+                }`}
+              >
+                <img src={option.icon} alt="" aria-hidden width={15} height={15} className="size-[15px] shrink-0 rounded-full" />
+                <span className={`${T12} text-white`}>{option.label}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }
@@ -1158,10 +1327,13 @@ function Icon({ name, size }: { name: "arrows" | "caret"; size: 16 | 20 }) {
 function SideSwitch({ isLong, onChange }: { isLong: boolean; onChange: (long: boolean) => void }) {
   const side: Side = isLong ? "long" : "short";
   return (
+    // shrink-0: it sits in a column that gives way when the window is short,
+    // and with its overflow clipped it would be squashed and cut off its
+    // buttons instead of keeping its 32px.
     <div
       role="group"
       aria-label="Position side"
-      className={`relative isolate grid h-8 grid-cols-2 gap-1 overflow-hidden bg-white/5 px-[5px] py-1 ${STROKE_5}`}
+      className={`relative isolate grid h-8 shrink-0 grid-cols-2 gap-1 overflow-hidden bg-white/5 px-[5px] py-1 ${STROKE_5}`}
     >
       <span
         aria-hidden
@@ -1185,6 +1357,7 @@ function PlaceOrderButton({
   busy,
   soon,
   quoteOnly,
+  quoteLabel = "Price only",
   isLimit,
   onOpen,
   onSwitchNetwork,
@@ -1195,6 +1368,7 @@ function PlaceOrderButton({
   busy: boolean;
   soon: boolean;
   quoteOnly: boolean;
+  quoteLabel?: string;
   isLimit: boolean;
   onOpen: () => Promise<boolean>;
   onSwitchNetwork: () => Promise<boolean>;
@@ -1202,7 +1376,7 @@ function PlaceOrderButton({
   const status = usePrivyStatus();
   const baseLabel = isLimit ? "Place limit order" : "Place order";
   if (quoteOnly) {
-    return <OrderButton canTrade={false} busy={busy} isLimit={isLimit} onClick={onOpen} label="Price only" />;
+    return <OrderButton canTrade={false} busy={busy} isLimit={isLimit} onClick={onOpen} label={quoteLabel} />;
   }
   // Demo account (?demo=1): no Privy session, the desk fakes the order.
   if (demoActive()) {

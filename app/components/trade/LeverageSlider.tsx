@@ -20,6 +20,10 @@ type Props = {
    * slider's track band, so it and its pulse never reach other elements.
    */
   glow?: "overlay" | "clipped";
+  /** The five tick values, when the even 0/25/50/75/100% split doesn't fit. */
+  ticks?: readonly number[];
+  /** Highest value the knob can reach, below max (e.g. 2x while USDW is capped). */
+  cap?: number;
 };
 
 /** The ticks and the knob centre run from 8.5px to (width − 8.5px). */
@@ -126,31 +130,42 @@ export function LeverageSlider({
   head = true,
   knob = 16,
   glow = "overlay",
+  ticks,
+  cap,
 }: Props) {
   /** Grab distance: a bit more than the knob's half width. */
   const hit = knob === 16 ? HIT : 14;
-  const marks = [
-    min,
-    ...[0.25, 0.5, 0.75].map((f) => Math.max(min + step, Math.round(max * f))),
-    max,
+  // Ticks at 0 / 25 / 50 / 75 / 100% of the max. A short range (e.g. 1x–2x
+  // when paying in USDW) would repeat values, so only distinct ones are kept
+  // and the ticks space evenly across what's left.
+  const marks = ticks?.length ? [...ticks] : [
+    ...new Set([
+      min,
+      ...[0.25, 0.5, 0.75].map((f) => Math.min(max, Math.max(min + step, Math.round(max * f)))),
+      max,
+    ]),
   ];
-  const clamp = (v: number) => Math.min(max, Math.max(min, v));
+  /** Segments between ticks (4 at full range). */
+  const segs = Math.max(1, marks.length - 1);
+  /** The knob stops at the cap; the scale still runs to max. */
+  const top = Math.min(max, cap ?? max);
+  const clamp = (v: number) => Math.min(top, Math.max(min, v));
 
   /** Value → position along the track (0–1). */
   const posOf = (v: number) => {
     const c = clamp(v);
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < segs; i++) {
       if (c <= marks[i + 1]) {
         const span = marks[i + 1] - marks[i] || 1;
-        return (i + (c - marks[i]) / span) / 4;
+        return (i + (c - marks[i]) / span) / segs;
       }
     }
     return 1;
   };
   /** Position along the track (0–1) → stepped value. */
   const valueAt = (p: number) => {
-    const q = Math.min(1, Math.max(0, p)) * 4;
-    const seg = Math.min(3, Math.floor(q));
+    const q = Math.min(1, Math.max(0, p)) * segs;
+    const seg = Math.min(segs - 1, Math.floor(q));
     const raw = marks[seg] + (q - seg) * (marks[seg + 1] - marks[seg]);
     return clamp(Math.round(raw / step) * step);
   };
@@ -243,10 +258,10 @@ export function LeverageSlider({
   /** Position (0–1) → value, with the hard snap at the ticks. */
   const snapAt = (p: number) => {
     const travel = (areaRef.current?.offsetWidth ?? 0) - INSET * 2;
-    const tick = Math.round(Math.min(1, Math.max(0, p)) * 4);
-    const px = Math.abs(p - tick / 4) * travel;
+    const tick = Math.round(Math.min(1, Math.max(0, p)) * segs);
+    const px = Math.abs(p - tick / segs) * travel;
     const onTick = current.current === marks[tick];
-    if (travel > 0 && px <= (onTick ? HOLD : DETENT)) return marks[tick];
+    if (travel > 0 && px <= (onTick ? HOLD : DETENT)) return clamp(marks[tick]);
     return valueAt(p);
   };
   /** x of position p (0–1), as the centre of a tick or the knob. */
@@ -351,14 +366,14 @@ export function LeverageSlider({
               style={{ width: at(p) }}
             />
             {/* Ticks are clipped to the 4px track, as in Figma. */}
-            {[0, 1, 2, 3, 4].map((i) => (
+            {marks.map((_, i) => (
               <span
                 key={i}
                 aria-hidden
                 className="absolute inset-y-0 w-px"
                 style={{
-                  left: `calc(${at(i / 4)} - 0.5px)`,
-                  backgroundColor: i / 4 <= p ? TICK_UNDER_FILL : TICK,
+                  left: `calc(${at(i / segs)} - 0.5px)`,
+                  backgroundColor: i / segs <= p ? TICK_UNDER_FILL : TICK,
                 }}
               />
             ))}
@@ -455,7 +470,7 @@ export function LeverageSlider({
             type="range"
             className="sr-only"
             min={min}
-            max={max}
+            max={top}
             step={step}
             value={value}
             aria-label={label}
@@ -468,16 +483,17 @@ export function LeverageSlider({
             from each side: 1x is left-aligned, 40x right-aligned and the rest are
             centred on their frames. */}
         <div aria-hidden className="relative h-2">
+          {/* Steps past the cap are struck through: on the scale, out of reach. */}
           {marks.map((m, i) =>
             i === 0 ? (
-              <span key={m} className={`absolute top-0 left-1 ${scale}`}>{m}{unit}</span>
+              <span key={m} className={`absolute top-0 left-1 ${scale} ${m > top ? "line-through" : ""}`}>{m}{unit}</span>
             ) : i === marks.length - 1 ? (
-              <span key={m} className={`absolute top-0 right-1 ${scale}`}>{m}{unit}</span>
+              <span key={m} className={`absolute top-0 right-1 ${scale} ${m > top ? "line-through" : ""}`}>{m}{unit}</span>
             ) : (
               <span
                 key={m}
-                className={`absolute top-0 -translate-x-1/2 ${scale}`}
-                style={{ left: `calc(4.5px + (100% - 9px) * ${i / 4})` }}
+                className={`absolute top-0 -translate-x-1/2 ${scale} ${m > top ? "line-through" : ""}`}
+                style={{ left: `calc(4.5px + (100% - 9px) * ${i / segs})` }}
               >
                 {m}
                 {unit}

@@ -7,7 +7,7 @@ import { usePrivyStatus } from "../auth/privy-status";
 import { PrivyAddressSync } from "../../hooks/useSessionAddress";
 import { useTradeDesk } from "../../hooks/useTradeDesk";
 import { useSettlementMarks } from "../../hooks/useSettlementMarks";
-import { addresses, marketById, markets, robinhoodTestnet } from "../../lib/config";
+import { addresses, marketById, robinhoodTestnet } from "../../lib/config";
 import {
   embeddedWalletAddress,
   externalWalletAddress,
@@ -114,9 +114,6 @@ export function PortfolioPage() {
   // shielded USDW and the private positions (no ETH: it only sits in the
   // wallet, for gas); Unshielded is the wallet's USDW and ETH (no positions).
   const chipUsdw = view === "shielded" ? shielded : view === "unshielded" ? wallet : wallet + shielded;
-  const btcQty = rows
-    .filter((row) => row.position.marketId === markets.btc.id)
-    .reduce((sum, row) => sum + row.qty, 0);
   // Wallet USDW on Robinhood testnet. On Hyperliquid the first chip is USDC
   // in the trading account, so this balance gets its own chip and icon.
   const { data: walletUsdwRaw } = useReadContract({
@@ -255,7 +252,7 @@ export function PortfolioPage() {
               {HL_VENUE ? (
                 <>
                   <span>
-                    {/* Wallet USDW on Robinhood testnet, same icon size as ETH and BTC. */}
+                    {/* Wallet USDW on Robinhood testnet, same icon size as ETH. */}
                     <BlurMorph morphKey={view} variant="stage">
                       <img src="/assets/usdw.svg" alt="USDW" width={16} height={16} />
                       {!connected
@@ -290,13 +287,6 @@ export function PortfolioPage() {
                 <BlurMorph morphKey={view} variant="stage">
                   <img src="/assets/eth.svg" alt="" width={16} height={16} />
                   {view === "shielded" ? (0).toFixed(6) : desk.ethDisplay}
-                </BlurMorph>
-              </span>
-              <i />
-              <span>
-                <BlurMorph morphKey={view} variant="stage">
-                  <img src="/assets/btc.svg" alt="" width={16} height={16} />
-                  {(connected && view !== "unshielded" ? btcQty : 0).toFixed(4)}
                 </BlurMorph>
               </span>
             </div>

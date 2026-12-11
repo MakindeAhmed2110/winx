@@ -36,6 +36,20 @@ import { useSettlementMarks } from "./useSettlementMarks";
 import { formatUsdw } from "../lib/format";
 import { handoffPosition } from "../lib/keeper";
 import {
+  ackFired,
+  claimPayouts,
+  clearRemoteStop,
+  heartbeatStops,
+  peekFired,
+  publishStop,
+  remoteStopCommitments,
+  remoteStopMatches,
+  rememberDeclined,
+  StopSignatureDenied,
+  wasDeclined,
+} from "../lib/stops";
+import { VENUE } from "../lib/venue";
+import {
   addLimitOrder,
   addNote,
   addPosition,
@@ -406,6 +420,7 @@ export function useTradeDesk() {
           });
           if (!open) {
             removePosition(pos.commitment);
+            void clearRemoteStop(pos.commitment);
             removed += 1;
           }
         } catch {
@@ -590,6 +605,43 @@ export function useTradeDesk() {
     [walletClient, address],
   );
 
+  const signStop = useCallback(
+    (message: string) => {
+      const signer = walletClient?.account?.address;
+      if (!walletClient || !address || !signer || signer.toLowerCase() !== address.toLowerCase()) {
+        return Promise.reject(new StopSignatureDenied());
+      }
+      return walletClient.signMessage({ account: address, message });
+    },
+    [walletClient, address],
+  );
+
+  const armingRef = useRef(new Set<string>());
+  const armRemoteStop = useCallback(
+    async (pos: LocalPosition): Promise<"armed" | "local" | "skipped"> => {
+      if (VENUE !== "private" || !address) return "skipped";
+      const key = pos.commitment.toLowerCase();
+      const tp = pos.takeProfitPrice || "";
+      const sl = pos.stopLossPrice || "";
+      if (!tp && !sl) return "skipped";
+      if (!pos.posBlinding || pos.posBlinding === "0") return "skipped";
+      const sigKey = `${key}|${tp}|${sl}`;
+      if (remoteStopMatches(key, tp, sl)) return "armed";
+      if (wasDeclined(sigKey) || armingRef.current.has(key)) return "local";
+      armingRef.current.add(key);
+      try {
+        await publishStop(address, signStop, pos);
+        return "armed";
+      } catch (err) {
+        if (err instanceof StopSignatureDenied) rememberDeclined(sigKey);
+        return "local";
+      } finally {
+        armingRef.current.delete(key);
+      }
+    },
+    [address, signStop],
+  );
+
   const pushBackup = useCallback(async (): Promise<BackupSyncResult | null> => {
     const signer = walletClient?.account?.address;
     if (!address || !walletClient || !publicClient || !signer || signer.toLowerCase() !== address.toLowerCase()) {
@@ -637,6 +689,91 @@ export function useTradeDesk() {
       cancelled = true;
     };
   }, [address, walletClient, publicClient, pushBackup]);
+
+  // Hand each private stop to the server once, so it can still close after this tab is gone.
+  useEffect(() => {
+    if (VENUE !== "private" || !address || !walletClient) return;
+    for (const pos of positions) void armRemoteStop(pos);
+  }, [address, walletClient, positions, armRemoteStop]);
+
+  useEffect(() => {
+    if (VENUE !== "private") return;
+    const live = new Set(
+      loadStore().positions.filter((p) => p.takeProfitPrice || p.stopLossPrice).map((p) => p.commitment.toLowerCase()),
+    );
+    for (const commitment of remoteStopCommitments()) {
+      if (!live.has(commitment)) void clearRemoteStop(commitment);
+    }
+  }, [positions]);
+
+  useEffect(() => {
+    if (VENUE !== "private" || !address) return;
+    void heartbeatStops();
+    const id = window.setInterval(() => void heartbeatStops(), 8_000);
+    return () => window.clearInterval(id);
+  }, [address]);
+
+  useEffect(() => {
+    if (VENUE !== "private" || !address || !publicClient || !walletClient) return;
+    let cancelled = false;
+    void (async () => {
+      let fired: Awaited<ReturnType<typeof peekFired>> = [];
+      try {
+        fired = await peekFired(address);
+      } catch {
+        return;
+      }
+      if (cancelled || fired.length === 0) return;
+      const withPayout = fired.filter((row) => row.hasPayout);
+      const notices = fired.filter((row) => !row.hasPayout);
+      if (notices.length) {
+        for (const row of notices) removePosition(row.commitment);
+        refreshLocal();
+        await ackFired(address, notices.map((row) => row.commitment));
+        if (!cancelled && withPayout.length === 0) {
+          setStatus({
+            kind: "ok",
+            text: "A stop fired while this tab was closed. The position is closed.",
+          });
+        }
+      }
+      if (!withPayout.length || cancelled) return;
+      try {
+        const claimed = await claimPayouts(
+          address,
+          signStop,
+          withPayout.map((row) => row.commitment),
+        );
+        if (cancelled) return;
+        for (const row of claimed.payouts) {
+          addNote(row.note);
+          try {
+            await appendLeafAfterInsert(publicClient, row.note.commitment);
+          } catch (syncErr) {
+            console.warn("append payout leaf failed", syncErr);
+          }
+          removePosition(row.positionCommitment);
+        }
+        await ackFired(
+          address,
+          claimed.payouts.map((row) => row.positionCommitment),
+          { ts: claimed.ts, signature: claimed.signature },
+        );
+        refreshLocal();
+        void pushBackup();
+        setStatus({
+          kind: "ok",
+          text: "A stop fired while this tab was closed. The payout is in Notes.",
+        });
+        setBottomTab("notes");
+      } catch (err) {
+        if (!(err instanceof StopSignatureDenied)) console.warn("stop claim failed", err);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [address, publicClient, walletClient, signStop, refreshLocal, pushBackup]);
 
   const onWithdraw = useCallback(async (only?: LocalNote) => {
     if (!(await ensureSigner())) return;
@@ -855,6 +992,7 @@ export function useTradeDesk() {
         });
         if (!stillOpen) {
           removePosition(pos.commitment);
+            void clearRemoteStop(pos.commitment);
           restorePayoutBackups();
           refreshLocal();
           setStatus({
@@ -1078,6 +1216,7 @@ export function useTradeDesk() {
         }
 
         removePosition(pos.commitment);
+            void clearRemoteStop(pos.commitment);
         refreshLocal();
         const backed = await pushBackup();
 
@@ -1135,6 +1274,7 @@ export function useTradeDesk() {
                 confirmNote(proved.payoutNoteCommitment);
               }
               removePosition(pos.commitment);
+              void clearRemoteStop(pos.commitment);
               refreshLocal();
               const backed = await pushBackup();
               setStatus({
@@ -2185,18 +2325,30 @@ export function useTradeDesk() {
       tpslRetryRef.current.delete(commitment.toLowerCase());
       refreshLocal();
       void pushBackup();
+      const updated = loadStore().positions.find(
+        (p) => p.commitment.toLowerCase() === commitment.toLowerCase(),
+      );
       const meta = marketById(pos.marketId);
       const label = meta?.label ?? `Market ${pos.marketId}`;
       const hasAny = Boolean(checked.takeProfitPrice || checked.stopLossPrice);
       setStatus({
         kind: "ok",
         text: hasAny
-          ? `Private TP/SL updated for ${label} (off-chain · zero gas).`
+          ? `Private TP/SL updated for ${label}. The server watches it, so this tab can close.`
           : `Cleared TP/SL for ${label}.`,
       });
+      if (updated && hasAny) {
+        void armRemoteStop(updated).then((result) => {
+          if (result !== "local") return;
+          setStatus({
+            kind: "ok",
+            text: `TP/SL saved for ${label}. Keep this tab open — the server did not take the stop.`,
+          });
+        });
+      }
       return { ok: true };
     },
-    [refreshLocal, pushBackup],
+    [refreshLocal, pushBackup, armRemoteStop],
   );
 
   const onSubmitOrder = useCallback(async () => {

@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
 import { formatUnits } from "viem";
 import { explorerTx, marketById } from "../../lib/config";
 import { formatUsdw } from "../../lib/format";
 import { markets } from "../../lib/config";
-import { CloseAllPopup } from "../Popup";
+import { CloseAllPopup, Popup, PopupRow } from "../Popup";
 import { useSettlementMarks } from "../../hooks/useSettlementMarks";
 import type { LocalNote, LocalPosition } from "../../lib/privacy/notes";
 import type { TradeDeskState } from "../../hooks/useTradeDesk";
@@ -154,6 +153,7 @@ export function PositionsPanel({
     onDownloadNote,
     busy,
     address,
+    venue,
   } = desk;
   const orderHistory = limitOrders.filter(
     (o) => o.status === "filled" || o.status === "cancelled",
@@ -548,7 +548,9 @@ export function PositionsPanel({
               })}
             {positions.some((p) => p.takeProfitPrice || p.stopLossPrice) && (
               <p className="px-5 py-2 text-[12px] tracking-[-0.24px] text-white/50">
-                Private TP/SL stays off-chain (hidden from the book) and auto-closes via Groth16 + relayer — keep this tab open.
+                {venue === "hyperliquid"
+                  ? "TP/SL sits on Hyperliquid and fires with this tab closed."
+                  : "The Winx server watches these stops and closes the position if this tab is shut. It stores the stop and the close secret."}
               </p>
             )}
             </div>
@@ -789,27 +791,13 @@ export function PositionsPanel({
             </div>
 
             <div className="hidden h-full flex-col justify-between lg:flex">
-              <table className="trade-table">
-                <thead>
-                  <tr>
-                    <th>Asset</th>
-                    <th>Side</th>
-                    <th>Leverage</th>
-                    <th>Margin</th>
-                    <th>Notional</th>
-                    <th>Limit price</th>
-                    <th>Live mark</th>
-                    <th>Status</th>
-                    <th />
-                  </tr>
-                </thead>
-                <tbody>
+              <div>
+                <TableHead
+                  cols={["Asset", "Side", "Leverage", "Margin", "Notional", "Limit price", "Live mark", "Status"]}
+                />
+                <div className="flex flex-col gap-0.5">
                   {openLimitOrders.length === 0 && (
-                    <tr>
-                      <td colSpan={9} className="py-8 text-center text-fog">
-                        No resting private limit orders. Switch to Limit to place one.
-                      </td>
-                    </tr>
+                    <EmptyRow>No resting private limit orders. Switch to Limit to place one.</EmptyRow>
                   )}
                   {openLimitOrders.map((o) => {
                     const meta = marketById(o.marketId);
@@ -822,51 +810,43 @@ export function PositionsPanel({
                       live != null && live > 0 ? ((limitUsd - live) / live) * 100 : null;
                     const filling = o.status === "filling";
                     return (
-                      <tr key={o.id}>
-                        <td className="text-paper">{meta?.label ?? `Market ${o.marketId}`}</td>
-                        <td className={o.isLong ? "text-[var(--trade-green)]" : "text-[var(--trade-red)]"}>
-                          {o.isLong ? "Long" : "Short"}
-                        </td>
-                        <td className="tabular-nums">{o.leverage}x</td>
-                        <td className="tabular-nums">${margin.toFixed(2)}</td>
-                        <td className="tabular-nums">${formatUsdw(notional, 0)}</td>
-                        <td className="tabular-nums text-paper">
-                          ${limitUsd.toLocaleString(undefined, { maximumFractionDigits: dec })}
-                        </td>
-                        <td className="tabular-nums">
-                          {live != null
+                      <TableRow
+                        key={o.id}
+                        cells={[
+                          meta?.label ?? `Market ${o.marketId}`,
+                          <span className={o.isLong ? "text-[var(--trade-green)]" : "text-[var(--trade-red)]"}>
+                            {o.isLong ? "Long" : "Short"}
+                          </span>,
+                          `${o.leverage}x`,
+                          `$${margin.toFixed(2)}`,
+                          `$${formatUsdw(notional, 0)}`,
+                          `$${limitUsd.toLocaleString(undefined, { maximumFractionDigits: dec })}`,
+                          live != null
                             ? `$${live.toLocaleString(undefined, { maximumFractionDigits: dec })}`
-                            : "—"}
-                        </td>
-                        <td className="tabular-nums">
-                          {filling ? (
+                            : "—",
+                          filling ? (
                             <span className="text-warn">Proving &amp; filling…</span>
                           ) : (
-                            <span className="text-fog">
+                            <span className="text-white/50">
                               Resting
                               {distPct != null
                                 ? ` (${distPct >= 0 ? "+" : ""}${distPct.toFixed(2)}%)`
                                 : ""}
                             </span>
-                          )}
-                        </td>
-                        <td className="text-right">
-                          <button
-                            type="button"
-                            className="rounded border border-white/[0.12] px-2.5 py-1 text-[11px] uppercase tracking-[0.08em] text-paper hover:border-white/30 disabled:opacity-40"
-                            disabled={filling}
-                            onClick={() => onCancelLimitOrder(o.id)}
-                          >
+                          ),
+                        ]}
+                        action={
+                          <GlassButton disabled={filling} onClick={() => onCancelLimitOrder(o.id)}>
                             Cancel
-                          </button>
-                        </td>
-                      </tr>
+                          </GlassButton>
+                        }
+                      />
                     );
                   })}
-                </tbody>
-              </table>
+                </div>
+              </div>
               {openLimitOrders.length > 0 && (
-                <p className="border-t border-white/[0.06] px-3 py-2 text-[11px] text-fog">
+                <p className="px-2.5 py-2 text-[12px] leading-normal tracking-[-0.24px] text-white/50">
                   Private limit orders prove in your browser and settle on-chain via relayer — keep this tab open for auto-fill.
                 </p>
               )}
@@ -929,27 +909,13 @@ export function PositionsPanel({
               )}
             </div>
 
-            <table className="trade-table hidden lg:table">
-              <thead>
-                <tr>
-                  <th>Asset</th>
-                  <th>Type</th>
-                  <th>Side</th>
-                  <th>Leverage</th>
-                  <th>Margin</th>
-                  <th>Limit price</th>
-                  <th>Fill price</th>
-                  <th>Status</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
+            <div className="hidden lg:block">
+              <TableHead
+                cols={["Asset", "Type", "Side", "Leverage", "Margin", "Limit price", "Fill price", "Status"]}
+              />
+              <div className="flex flex-col gap-0.5">
                 {orderHistory.length === 0 && (
-                  <tr>
-                    <td colSpan={9} className="py-8 text-center text-fog">
-                      Fill history stays local until you place limit orders or export notes.
-                    </td>
-                  </tr>
+                  <EmptyRow>Fill history stays local until you place limit orders or export notes.</EmptyRow>
                 )}
                 {orderHistory.map((o) => {
                   const meta = marketById(o.marketId);
@@ -958,48 +924,36 @@ export function PositionsPanel({
                   const fillUsd = o.fillPrice ? Number(o.fillPrice) / 1e8 : null;
                   const margin = Number(formatUnits(BigInt(o.margin), 6));
                   return (
-                    <tr key={o.id}>
-                      <td className="text-paper">{meta?.label ?? `Market ${o.marketId}`}</td>
-                      <td className="text-fog">Limit</td>
-                      <td className={o.isLong ? "text-[var(--trade-green)]" : "text-[var(--trade-red)]"}>
-                        {o.isLong ? "Long" : "Short"}
-                      </td>
-                      <td className="tabular-nums">{o.leverage}x</td>
-                      <td className="tabular-nums">${margin.toFixed(2)}</td>
-                      <td className="tabular-nums">
-                        ${limitUsd.toLocaleString(undefined, { maximumFractionDigits: dec })}
-                      </td>
-                      <td className="tabular-nums">
-                        {fillUsd != null
+                    <TableRow
+                      key={o.id}
+                      cells={[
+                        meta?.label ?? `Market ${o.marketId}`,
+                        <span className="text-white/50">Limit</span>,
+                        <span className={o.isLong ? "text-[var(--trade-green)]" : "text-[var(--trade-red)]"}>
+                          {o.isLong ? "Long" : "Short"}
+                        </span>,
+                        `${o.leverage}x`,
+                        `$${margin.toFixed(2)}`,
+                        `$${limitUsd.toLocaleString(undefined, { maximumFractionDigits: dec })}`,
+                        fillUsd != null
                           ? `$${fillUsd.toLocaleString(undefined, { maximumFractionDigits: dec })}`
-                          : "—"}
-                      </td>
-                      <td
-                        className={`uppercase text-[11px] ${
-                          o.status === "filled" ? "text-[var(--trade-green)]" : "text-fog"
-                        }`}
-                      >
-                        {o.status}
-                      </td>
-                      <td className="text-right">
-                        {o.txHash ? (
-                          <a
-                            href={explorerTx(o.txHash)}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="rounded border border-white/[0.12] px-2 py-0.5 text-[10px] uppercase tracking-[0.08em] text-paper hover:border-white/30"
-                          >
+                          : "—",
+                        <span className={o.status === "filled" ? "text-[var(--trade-green)]" : "text-white/50"}>
+                          {o.status}
+                        </span>,
+                      ]}
+                      action={
+                        o.txHash ? (
+                          <GlassButton onClick={() => window.open(explorerTx(o.txHash!), "_blank", "noreferrer")}>
                             Tx
-                          </a>
-                        ) : (
-                          "—"
-                        )}
-                      </td>
-                    </tr>
+                          </GlassButton>
+                        ) : null
+                      }
+                    />
                   );
                 })}
-              </tbody>
-            </table>
+              </div>
+            </div>
           </>
         )}
 
@@ -1039,158 +993,85 @@ export function PositionsPanel({
               else setSlDraft(target.toFixed(dec));
             };
 
-            return createPortal(
-              <div
-                className="pos-settings-modal"
-                role="dialog"
-                aria-modal="true"
-                aria-labelledby="pos-settings-title"
-                onClick={() => setEditingPos(null)}
-              >
-                <div className="pos-settings-card" onClick={(event) => event.stopPropagation()}>
-                  <div className="pos-settings-head">
-                    <h2 id="pos-settings-title">Private TP / SL</h2>
-                    <span className="rounded border border-[var(--trade-green)]/35 px-2 py-0.5 text-[10px] uppercase tracking-[0.08em] text-[var(--trade-green)]">
-                      Off-chain · Zero gas
-                    </span>
+            const pair = meta?.label ?? `Market ${editingPos.marketId}`;
+            const hasSaved = Boolean(editingPos.takeProfitPrice || editingPos.stopLossPrice);
+            const fmt = (n: number) => `$${n.toLocaleString(undefined, { maximumFractionDigits: dec })}`;
+            const save = () => {
+              const res = onUpdatePositionTpSl(editingPos.commitment, tpDraft, slDraft);
+              if (!res.ok) {
+                setTpSlErr(res.error ?? "Invalid TP/SL");
+                return;
+              }
+              setEditingPos(null);
+            };
+
+            return (
+              <Popup title="TP / SL" soft onClose={() => setEditingPos(null)}>
+                <div className="fig-body">
+                  <div className="fig-rows">
+                    <PopupRow label="Position">
+                      {pair}{" "}
+                      <span className={editingPos.isLong ? "text-[#10edbf]" : "text-[#f63d6d]"}>
+                        {editingPos.isLong ? "Long" : "Short"} {editingPos.leverage}x
+                      </span>
+                    </PopupRow>
+                    <PopupRow label="Entry price">{fmt(entry)}</PopupRow>
+                    <PopupRow label="Mark price">{fmt(live)}</PopupRow>
                   </div>
-                  <p className="pos-settings-pair">
-                    {meta?.label ?? `Market ${editingPos.marketId}`} ·{" "}
-                    <span className={editingPos.isLong ? "text-[var(--trade-green)]" : "text-[var(--trade-red)]"}>
-                      {editingPos.isLong ? "Long" : "Short"} {editingPos.leverage}x
-                    </span>
+                  <TpSlBox
+                    label="Take profit"
+                    tone="up"
+                    value={tpDraft}
+                    placeholder={editingPos.isLong ? "Above entry" : "Below entry"}
+                    est={tpEst}
+                    presets={[25, 50, 100]}
+                    onChange={(v) => {
+                      setTpDraft(v);
+                      setTpSlErr(null);
+                    }}
+                    onPreset={(roi) => applyRoi("tp", roi)}
+                  />
+                  <TpSlBox
+                    label="Stop loss"
+                    tone="down"
+                    value={slDraft}
+                    placeholder={editingPos.isLong ? "Below entry" : "Above entry"}
+                    est={slEst}
+                    presets={[-10, -25, -50]}
+                    onChange={(v) => {
+                      setSlDraft(v);
+                      setTpSlErr(null);
+                    }}
+                    onPreset={(roi) => applyRoi("sl", roi)}
+                  />
+                  {tpSlErr ? <p className="fig-error mt-0">{tpSlErr}</p> : null}
+                  <p className="tpsl-note">
+                    Private and off-chain: kept in your encrypted backup and closed by the relayer
+                    with a Groth16 proof. No gas.
                   </p>
-                  <div className="mb-3 flex items-center justify-between text-[11px] tabular-nums text-fog">
-                    <span>Entry ${entry.toLocaleString(undefined, { maximumFractionDigits: dec })}</span>
-                    <span>Mark ${live.toLocaleString(undefined, { maximumFractionDigits: dec })}</span>
-                  </div>
-
-                  <div className="space-y-3">
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between text-[11px]">
-                        <span className="text-[var(--trade-green)]">Take profit</span>
-                        <div className="flex items-center gap-1">
-                          {[25, 50, 100].map((roi) => (
-                            <button
-                              key={roi}
-                              type="button"
-                              className="rounded border border-white/[0.1] px-1.5 py-0.5 text-[10px] tabular-nums text-fog hover:border-[var(--trade-green)]/40 hover:text-[var(--trade-green)]"
-                              onClick={() => applyRoi("tp", roi)}
-                            >
-                              +{roi}%
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                      <div className="trade-input-wrap">
-                        <span className="text-[11px] uppercase tracking-wide text-fog">TP</span>
-                        <input
-                          className="trade-input text-right"
-                          value={tpDraft}
-                          onChange={(e) => {
-                            setTpDraft(e.target.value);
-                            setTpSlErr(null);
-                          }}
-                          placeholder={editingPos.isLong ? "Above entry" : "Below entry"}
-                          inputMode="decimal"
-                          aria-label="Take profit price"
-                        />
-                        <span className="text-[11px] text-fog">USD</span>
-                      </div>
-                      {tpEst && (
-                        <p className="text-right text-[11px] tabular-nums text-[var(--trade-green)]">
-                          Est. {tpEst.pnl >= 0 ? "+" : "-"}${formatUsdw(Math.abs(tpEst.pnl))} ({tpEst.pct >= 0 ? "+" : ""}
-                          {tpEst.pct.toFixed(1)}%)
-                        </p>
-                      )}
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between text-[11px]">
-                        <span className="text-[var(--trade-red)]">Stop loss</span>
-                        <div className="flex items-center gap-1">
-                          {[-10, -25, -50].map((roi) => (
-                            <button
-                              key={roi}
-                              type="button"
-                              className="rounded border border-white/[0.1] px-1.5 py-0.5 text-[10px] tabular-nums text-fog hover:border-[var(--trade-red)]/40 hover:text-[var(--trade-red)]"
-                              onClick={() => applyRoi("sl", roi)}
-                            >
-                              {roi}%
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                      <div className="trade-input-wrap">
-                        <span className="text-[11px] uppercase tracking-wide text-fog">SL</span>
-                        <input
-                          className="trade-input text-right"
-                          value={slDraft}
-                          onChange={(e) => {
-                            setSlDraft(e.target.value);
-                            setTpSlErr(null);
-                          }}
-                          placeholder={editingPos.isLong ? "Below entry" : "Above entry"}
-                          inputMode="decimal"
-                          aria-label="Stop loss price"
-                        />
-                        <span className="text-[11px] text-fog">USD</span>
-                      </div>
-                      {slEst && (
-                        <p className="text-right text-[11px] tabular-nums text-[var(--trade-red)]">
-                          Est. {slEst.pnl >= 0 ? "+" : "-"}${formatUsdw(Math.abs(slEst.pnl))} ({slEst.pct >= 0 ? "+" : ""}
-                          {slEst.pct.toFixed(1)}%)
-                        </p>
-                      )}
-                    </div>
-
-                    {tpSlErr && (
-                      <p className="text-[11px] text-[var(--trade-red)]">{tpSlErr}</p>
-                    )}
-
-                    <p className="text-[11px] leading-snug text-fog">
-                      Stored locally &amp; in your encrypted backup. Auto-closes via Groth16 + relayer while this tab is open.
-                    </p>
-                  </div>
-
-                  <div className="mt-4 flex items-center gap-2">
+                </div>
+                <div className="fig-actions">
+                  {hasSaved ? (
                     <button
                       type="button"
-                      className="flex-1 rounded border border-white/20 bg-white px-3 py-2 text-xs font-semibold uppercase tracking-[0.08em] text-black hover:bg-white/90"
+                      className="fig-btn is-glass"
                       onClick={() => {
-                        const res = onUpdatePositionTpSl(editingPos.commitment, tpDraft, slDraft);
-                        if (!res.ok) {
-                          setTpSlErr(res.error ?? "Invalid TP/SL");
-                          return;
-                        }
+                        onUpdatePositionTpSl(editingPos.commitment, "", "");
                         setEditingPos(null);
                       }}
                     >
-                      Save TP/SL
+                      <span>Clear</span>
                     </button>
-                    {(editingPos.takeProfitPrice || editingPos.stopLossPrice) && (
-                      <button
-                        type="button"
-                        className="rounded border border-white/[0.15] px-3 py-2 text-xs uppercase tracking-[0.08em] text-fog hover:border-white/30 hover:text-paper"
-                        onClick={() => {
-                          onUpdatePositionTpSl(editingPos.commitment, "", "");
-                          setEditingPos(null);
-                        }}
-                      >
-                        Clear
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      className="rounded border border-white/[0.12] px-3 py-2 text-xs uppercase tracking-[0.08em] text-paper hover:border-white/30"
-                      onClick={() => setEditingPos(null)}
-                    >
-                      Cancel
+                  ) : (
+                    <button type="button" className="fig-btn is-glass" onClick={() => setEditingPos(null)}>
+                      <span>Cancel</span>
                     </button>
-                  </div>
+                  )}
+                  <button type="button" className="fig-btn" onClick={save}>
+                    <span>Save</span>
+                  </button>
                 </div>
-              </div>,
-              document.body,
+              </Popup>
             );
           })()
         : null}
@@ -1224,6 +1105,67 @@ function closeAllLabel(marketId: number): string {
   if (marketId === markets.btc.id) return markets.btc.label;
   if (marketId === markets.eth.id) return markets.eth.label;
   return `Market ${marketId}`;
+}
+
+/**
+ * One TP/SL price box, in the popups' amount-box style (white 5%): the label
+ * and the estimated P&L at that price, the price input with its unit, then
+ * ROI presets as a segmented row (the order form's 25/50/75/100 look).
+ */
+function TpSlBox({
+  label,
+  tone,
+  value,
+  placeholder,
+  est,
+  presets,
+  onChange,
+  onPreset,
+}: {
+  label: string;
+  tone: "up" | "down";
+  value: string;
+  placeholder: string;
+  est: { pnl: number; pct: number } | null;
+  presets: number[];
+  onChange: (value: string) => void;
+  onPreset: (roi: number) => void;
+}) {
+  const color = tone === "up" ? "text-[#10edbf]" : "text-[#f63d6d]";
+  return (
+    <div className="tpsl-box">
+      <label className="tpsl-main">
+        <span className="tpsl-head">
+          <span className={`tpsl-label ${color}`}>{label}</span>
+          <span className={`tpsl-est ${est ? (est.pnl >= 0 ? "is-up" : "is-down") : ""}`}>
+            {est
+              ? `Est. ${est.pnl >= 0 ? "+" : "-"}$${formatUsdw(Math.abs(est.pnl))} (${est.pct >= 0 ? "+" : ""}${est.pct.toFixed(1)}%)`
+              : "Est. P&L —"}
+          </span>
+        </span>
+        <span className="tpsl-input">
+          <input
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+            placeholder={placeholder}
+            inputMode="decimal"
+            aria-label={`${label} price`}
+          />
+          <span>USD</span>
+        </span>
+      </label>
+      <div className="tpsl-presets" role="group" aria-label={`${label} presets (return on margin)`}>
+        {presets.map((roi) => (
+          <button key={roi} type="button" onClick={() => onPreset(roi)}>
+            <span>
+              {roi > 0 ? "+" : ""}
+              {roi}%
+            </span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 type PositionFilter = { market: "all" | 1 | 2; side: "all" | "long" | "short" };

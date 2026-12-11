@@ -4,6 +4,8 @@ import { defineConfig, loadEnv, type Plugin } from "vite";
 import { nodePolyfills } from "vite-plugin-node-polyfills";
 import { handleBackupRequest, isBackupPath } from "./server/backup-middleware.ts";
 import { handleFaucetRequest, isFaucetPath } from "./server/faucet-middleware.ts";
+import { handleStopsRequest, isStopsPath } from "./server/stops-middleware.ts";
+import { startStopWatcher } from "./server/stops-watch.ts";
 import { handleSyncMarkRequest, isSyncMarkPath } from "./server/sync-mark-middleware.ts";
 import { handleTimedTxRequest, isTimedTxPath } from "./server/timed-tx-middleware.ts";
 import { handleWalletPegRequest, isWalletPegPath } from "./server/wallet-peg-middleware.ts";
@@ -20,7 +22,9 @@ function apiMiddleware() {
             ? handleTimedTxRequest(req, res)
             : isSyncMarkPath(req.url)
               ? handleSyncMarkRequest(req, res)
-              : null;
+              : isStopsPath(req.url)
+                ? handleStopsRequest(req, res)
+                : null;
     if (!run) {
       next();
       return;
@@ -40,6 +44,7 @@ function faucetPlugin(): Plugin {
   return {
     name: "winx-faucet",
     configureServer(server) {
+      startStopWatcher();
       // Before Vite's file middleware, which would serve api/faucet.js as source.
       server.middlewares.use(apiMiddleware());
       // Post-hook so this also runs before React Router's SPA catch-all.
@@ -48,6 +53,7 @@ function faucetPlugin(): Plugin {
       };
     },
     configurePreviewServer(server) {
+      startStopWatcher();
       return () => {
         server.middlewares.use(apiMiddleware());
       };
