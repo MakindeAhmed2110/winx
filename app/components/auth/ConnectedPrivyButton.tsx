@@ -68,7 +68,7 @@ export default function ConnectedPrivyButton() {
   const embedded = authenticated ? embeddedWalletAddress(user) : undefined;
   const external = authenticated ? externalWalletAddress(user) : undefined;
   const direct = isDirectWallet(external);
-  const trading = direct ? (address ?? external) : embedded;
+  const trading = address ?? (direct ? external : embedded);
   const display = trading ?? user?.email?.address ?? null;
 
   if (!ready) {

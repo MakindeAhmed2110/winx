@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { HL_VENUE } from "../../lib/venue";
-import { erc20Abi, formatUnits, getAddress } from "viem";
-import { useReadContract } from "wagmi";
+import { erc20Abi, formatEther, formatUnits, getAddress } from "viem";
+import { usePublicClient, useReadContract } from "wagmi";
 import { usePrivy } from "@privy-io/react-auth";
 import { usePrivyStatus } from "../auth/privy-status";
 import { PrivyAddressSync } from "../../hooks/useSessionAddress";
@@ -97,7 +97,28 @@ export function PortfolioPage() {
     });
   }, [desk.positions, marks]);
 
-  const wallet = desk.usdwBal !== undefined ? Number(desk.usdwBal) / 1e6 : 0;
+  const { user, authenticated } = usePrivy();
+  const external = authenticated ? externalWalletAddress(user) : undefined;
+  const embedded = authenticated ? embeddedWalletAddress(user) : undefined;
+  const direct = isDirectWallet(external);
+  const showWalletSwitch = Boolean(embedded && external && !direct);
+  const [hold, setHold] = useState<"embedded" | "external">("external");
+  const walletBals = useSplitBalances(
+    showWalletSwitch ? embedded : undefined,
+    showWalletSwitch ? external : undefined,
+  );
+  const picked = showWalletSwitch ? walletBals[hold] : undefined;
+  const wallet = picked
+    ? picked.usdg
+    : desk.usdwBal !== undefined
+      ? Number(desk.usdwBal) / 1e6
+      : 0;
+  const ethText =
+    view === "shielded"
+      ? (0).toFixed(6)
+      : picked
+        ? picked.eth.toFixed(6)
+        : desk.ethDisplay;
   const shielded = Number(desk.shieldedBal) / 1e6;
   // Each open position is worth its margin plus its P&L, and never less than
   // nothing (a position can't lose more than its margin), so one deep loser
@@ -106,15 +127,15 @@ export function PortfolioPage() {
   const pnl = rows.reduce((sum, row) => sum + row.pnl, 0);
   const totalEquity = wallet + shielded + perpsEquity;
   // Private positions are shielded, so the Shielded tab counts them (and moves
-  // with their P&L); Unshielded is the wallet's USDW. Together they make All.
+  // with their P&L); Unshielded is the wallet's USDG. Together they make All.
   const headline =
     view === "shielded" ? shielded + perpsEquity : view === "unshielded" ? wallet : totalEquity;
-  const connected = Boolean(desk.address);
+  const connected = Boolean(desk.address) || desk.usdwBal !== undefined;
   // The chips under the headline follow the balance tab: Shielded is the
-  // shielded USDW and the private positions (no ETH: it only sits in the
-  // wallet, for gas); Unshielded is the wallet's USDW and ETH (no positions).
+  // shielded USDG and the private positions (no ETH: it only sits in the
+  // wallet, for gas); Unshielded is the wallet's USDG and ETH (no positions).
   const chipUsdw = view === "shielded" ? shielded : view === "unshielded" ? wallet : wallet + shielded;
-  // Wallet USDW on Robinhood testnet. On Hyperliquid the first chip is USDC
+  // Wallet USDG on Robinhood testnet. On Hyperliquid the first chip is USDC
   // in the trading account, so this balance gets its own chip and icon.
   const { data: walletUsdwRaw } = useReadContract({
     address: addresses.usdw,
@@ -161,13 +182,13 @@ export function PortfolioPage() {
   const usdwChangePct = usdwStart > 0 ? (usdwChange / usdwStart) * 100 : 0;
 
   const stats = [
-    ["shielded", "Shielded", `${money(connected ? shielded : 0)} USDW`, false],
-    ["unshielded", "Unshielded", `${money(connected ? wallet : 0)} USDW`, false],
-    ["pnl", "PNL", `${connected && pnl < 0 ? "" : "+"}${money(connected ? pnl : 0)} USDW`, pnl >= 0],
+    ["shielded", "Shielded", `${money(connected ? shielded : 0)} USDG`, false],
+    ["unshielded", "Unshielded", `${money(connected ? wallet : 0)} USDG`, false],
+    ["pnl", "PNL", `${connected && pnl < 0 ? "" : "+"}${money(connected ? pnl : 0)} USDG`, pnl >= 0],
     ["volume", "Volume", "—", false],
     ["drawdown", "Max drawdown", "—", false],
-    ["equity", "Total equity", `${money(connected ? totalEquity : 0)} USDW`, false],
-    ["perps", "Perps account equity", `${money(connected ? perpsEquity : 0)} USDW`, false],
+    ["equity", "Total equity", `${money(connected ? totalEquity : 0)} USDG`, false],
+    ["perps", "Perps account equity", `${money(connected ? perpsEquity : 0)} USDG`, false],
   ] as const;
 
   return (
@@ -187,7 +208,7 @@ export function PortfolioPage() {
           </div>
           <div className="portfolio-actions">
             {/* On Hyperliquid these open the real Deposit / Withdraw / Swap
-                window; the private venue keeps its USDW cash window. */}
+                window; the private venue keeps its USDG cash window. */}
             {(["deposit", "withdraw", "swap"] as const).map((mode) => (
               <button key={mode} type="button" onClick={() => (HL_VENUE ? openHlFunds(mode) : setCash(mode))}>
                 <span>{mode === "deposit" ? "Deposit" : mode === "withdraw" ? "Withdraw" : "Swap"}</span>
@@ -248,13 +269,33 @@ export function PortfolioPage() {
                 </BlurMorph>
               </span>
             </div>
+            {showWalletSwitch ? (
+              <div className="portfolio-tabs portfolio-wallet-switch" role="tablist" aria-label="Wallet">
+                <button
+                  type="button"
+                  className={hold === "embedded" ? "is-active" : ""}
+                  aria-selected={hold === "embedded"}
+                  onClick={() => setHold("embedded")}
+                >
+                  <span>Embedded</span>
+                </button>
+                <button
+                  type="button"
+                  className={hold === "external" ? "is-active" : ""}
+                  aria-selected={hold === "external"}
+                  onClick={() => setHold("external")}
+                >
+                  <span>External</span>
+                </button>
+              </div>
+            ) : null}
             <div className="portfolio-chips">
               {HL_VENUE ? (
                 <>
                   <span>
-                    {/* Wallet USDW on Robinhood testnet, same icon size as ETH. */}
+                    {/* Wallet USDG on Robinhood testnet, same icon size as ETH. */}
                     <BlurMorph morphKey={view} variant="stage">
-                      <img src="/assets/usdw.svg" alt="USDW" width={16} height={16} />
+                      <img src="/assets/usdg.png" alt="USDG" width={16} height={16} />
                       {!connected
                         ? money(0, 2)
                         : walletUsdwRaw == null
@@ -276,7 +317,7 @@ export function PortfolioPage() {
                     </>
                   ) : (
                     <>
-                      <img src="/assets/usdw.svg" alt="USDW" width={16} height={16} />
+                      <img src="/assets/usdg.png" alt="USDG" width={16} height={16} />
                       {money(connected ? chipUsdw : 0, 4)}
                     </>
                   )}
@@ -286,7 +327,7 @@ export function PortfolioPage() {
               <span>
                 <BlurMorph morphKey={view} variant="stage">
                   <img src="/assets/eth.svg" alt="" width={16} height={16} />
-                  {view === "shielded" ? (0).toFixed(6) : desk.ethDisplay}
+                  {ethText}
                 </BlurMorph>
               </span>
             </div>
@@ -387,7 +428,7 @@ export function PortfolioPage() {
                   <span />
                 </div>
                 <div className="portfolio-row">
-                  <span>USDW</span>
+                  <span>USDG</span>
                   <span>{desk.usdwDisplay}</span>
                   <span>{desk.shieldedDisplay}</span>
                   <span className="portfolio-row-action">
@@ -478,6 +519,51 @@ export function PortfolioPage() {
       ) : null}
     </div>
   );
+}
+
+function useSplitBalances(embedded?: `0x${string}`, external?: `0x${string}`) {
+  const publicClient = usePublicClient({ chainId: robinhoodTestnet.id });
+  const [balances, setBalances] = useState<{
+    embedded?: { usdg: number; eth: number };
+    external?: { usdg: number; eth: number };
+  }>({});
+
+  useEffect(() => {
+    const targets = [
+      embedded ? (["embedded", embedded] as const) : null,
+      external ? (["external", external] as const) : null,
+    ].filter((row): row is readonly ["embedded" | "external", `0x${string}`] => row != null);
+    if (!publicClient || targets.length === 0) return;
+    let cancelled = false;
+    const load = async () => {
+      const next: typeof balances = {};
+      await Promise.all(
+        targets.map(async ([kind, holder]) => {
+          const [usdg, eth] = await Promise.all([
+            publicClient
+              .readContract({
+                address: addresses.usdw,
+                abi: erc20Abi,
+                functionName: "balanceOf",
+                args: [holder],
+              })
+              .catch(() => 0n),
+            publicClient.getBalance({ address: holder }).catch(() => 0n),
+          ]);
+          next[kind] = { usdg: Number(formatUnits(usdg, 6)), eth: Number(formatEther(eth)) };
+        }),
+      );
+      if (!cancelled) setBalances(next);
+    };
+    void load();
+    const id = window.setInterval(() => void load(), 8_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, [publicClient, embedded, external]);
+
+  return balances;
 }
 
 function WalletKind() {

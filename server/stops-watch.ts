@@ -8,7 +8,7 @@ import {
   type PublicClient,
 } from "viem";
 import { engineAbi, oracleAbi } from "../app/lib/abis.ts";
-import { liveMark1e8, refreshOwnedMark, testnetFeed } from "./sync-mark.ts";
+import { liveMark1e8, refreshOwnedMark, settlementFeed } from "./sync-mark.ts";
 import { stopTrigger } from "./stop-hit.ts";
 import { listStops, patchStop, type StopRecord } from "./stops-store.ts";
 
@@ -68,7 +68,7 @@ function marketRisk(row: unknown) {
 }
 
 async function chainPrice(client: PublicClient, marketId: number) {
-  const feed = testnetFeed(marketId);
+  const feed = await settlementFeed(marketId);
   if (!feed) return null;
   try {
     const mark = await client.readContract({
@@ -123,7 +123,7 @@ async function fireStop(client: PublicClient, stop: StopRecord, trigger: "tp" | 
       "public/circuits",
     );
 
-    const feed = testnetFeed(stop.marketId);
+    const feed = await settlementFeed(stop.marketId);
     if (!feed) throw new Error("Unknown market");
     const feedId = pad(feed, { size: 32 });
 

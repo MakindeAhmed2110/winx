@@ -16,6 +16,7 @@ import { formatUsdw } from "../../lib/format";
 import { useReadContract } from "wagmi";
 import { erc20Abi } from "viem";
 import { addresses, robinhoodTestnet } from "../../lib/config";
+import { USDG_MAX_LEVERAGE, USDG_MAX_MARGIN, USDG_SCALE } from "../../lib/usdg-cap";
 import { useLiveMark } from "../../hooks/use-live-mark";
 import { useRhQuote } from "../../hooks/useRhQuote";
 import { validateTpSl, type TradeDeskState } from "../../hooks/useTradeDesk";
@@ -238,31 +239,28 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
   const baseDigits = market.label.startsWith("BTC") ? 5 : 4;
   const derivedBase =
     px && marginUsd > 0 ? ((marginUsd * leverage) / px).toFixed(baseDigits) : "";
+  // Collateral is USDG on the private desk (USDC on Hyperliquid).
+  // USDG is capped: $20 of margin, 2x leverage. The scale still shows the
+  // higher steps, struck through.
+  const [payToken, setPayToken] = useState<TokenOption["id"]>(coll === "USDC" ? "usdc" : "usdg");
+  const capped = coll === "USDG";
+  const maxLeverage = capped ? Math.min(USDG_MAX_LEVERAGE, market.maxLeverage) : market.maxLeverage;
+  const capMargin = (text: string) =>
+    capped && Number(text) > USDG_MAX_MARGIN ? USDG_MAX_MARGIN.toFixed(2) : text;
   const onSizeBase = (text: string) => {
     setSizeBase(text);
     const n = Number(text);
     if (!px || !Number.isFinite(n)) return;
-    setSizeUsd(n > 0 ? ((n * px) / leverage).toFixed(2) : "");
+    setSizeUsd(n > 0 ? capMargin(((n * px) / leverage).toFixed(2)) : "");
   };
-  // What the amount is paid in (the Token chip). Paying in USDW is limited
-  // for now: at most $20 of margin, 2x leverage, and only the major markets.
-  const [payToken, setPayToken] = useState<TokenOption["id"]>(coll === "USDW" ? "usdw" : "usdc");
-  const usdwLimited = payToken === "usdw";
-  const usdwMajor = USDW_MAJORS.has(base);
-  const maxLeverage = usdwLimited ? Math.min(USDW_MAX_LEVERAGE, market.maxLeverage) : market.maxLeverage;
   useEffect(() => {
     if (leverage > maxLeverage) setLeverage(maxLeverage);
   }, [leverage, maxLeverage, setLeverage]);
-  const capMargin = (text: string) =>
-    usdwLimited && Number(text) > USDW_MAX_MARGIN ? USDW_MAX_MARGIN.toFixed(2) : text;
   useEffect(() => {
-    if (usdwLimited && marginUsd > USDW_MAX_MARGIN) setSizeUsd(USDW_MAX_MARGIN.toFixed(2));
-  }, [usdwLimited, marginUsd, setSizeUsd]);
+    if (capped && marginUsd > USDG_MAX_MARGIN) setSizeUsd(USDG_MAX_MARGIN.toFixed(2));
+  }, [capped, marginUsd, setSizeUsd]);
 
-  // Available counts the token picked in the size box. The desk's balance is
-  // its collateral (USDC on Hyperliquid); paying in the other token reads that
-  // token's own balance: USDW in the wallet on Robinhood testnet.
-  const payLabel = payToken === "usdw" ? "USDW" : "USDC";
+  const payLabel = payToken === "usdg" ? "USDG" : "USDC";
   const payIsColl = payLabel === coll;
   const { data: walletUsdwRaw } = useReadContract({
     address: addresses.usdw,
@@ -270,14 +268,17 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
     functionName: "balanceOf",
     args: address ? [address] : undefined,
     chainId: robinhoodTestnet.id,
-    query: { enabled: Boolean(address) && !payIsColl && payLabel === "USDW", refetchInterval: 8_000 },
+    query: { enabled: Boolean(address) && !payIsColl && payToken === "usdg", refetchInterval: 8_000 },
   });
   const payRaw: bigint | null = payIsColl
     ? (usdwBal ?? 0n)
-    : payLabel === "USDW"
+    : payToken === "usdg"
       ? (walletUsdwRaw ?? null)
       : null;
-  const balanceText = !address
+  // Available USDG is read for the trading wallet even before wagmi
+  // adopts it. The header can already show that address while `address` is empty.
+  const walletKnown = Boolean(address) || usdwDisplay !== "—";
+  const balanceText = !walletKnown
     ? "—"
     : balance === "Shielded"
       ? `${shieldedDisplay} ${coll}`
@@ -285,8 +286,8 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
         ? `${formatUsdw((usdwBal ?? 0n) + shieldedBal)} ${coll}`
         : payIsColl
           ? `${usdwDisplay} ${coll}`
-          : payLabel !== "USDW"
-            ? `— ${payLabel}` // no USDC balance where the desk trades in USDW
+          : payToken !== "usdg"
+            ? `— ${payLabel}`
             : `${payRaw == null ? "…" : formatUsdw(payRaw)} ${payLabel}`;
 
   // Presets: a share of the balance the Available row counts.
@@ -445,10 +446,8 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
                 token={payToken}
                 onToken={setPayToken}
                 note={
-                  usdwLimited
-                    ? usdwMajor
-                      ? `USDW: up to $${USDW_MAX_MARGIN} margin at ${USDW_MAX_LEVERAGE}x for now`
-                      : "USDW: only BTC and ETH for now"
+                  capped
+                    ? `Capped at $${USDG_MAX_MARGIN} margin and ${USDG_MAX_LEVERAGE}x for now.`
                     : undefined
                 }
                 baseValue={sizeBase ?? derivedBase}
@@ -456,7 +455,7 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
                 onBaseBlur={() => setSizeBase(null)}
                 available={availableUsd}
                 onShare={setSizeShare}
-                unit={coll}
+                unit={payLabel}
               />
               {/* Figma (919:198141): 24px between the rows, the amount box and
                   the leverage slider. */}
@@ -465,9 +464,9 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
                   <LeverageSlider
                     value={leverage}
                     min={1}
-                    max={usdwLimited ? USDW_SCALE[USDW_SCALE.length - 1] : maxLeverage}
-                    ticks={usdwLimited ? USDW_SCALE : undefined}
+                    max={capped ? USDG_SCALE[USDG_SCALE.length - 1] : maxLeverage}
                     cap={maxLeverage}
+                    ticks={capped ? USDG_SCALE : undefined}
                     onChange={setLeverage}
                   />
                 ) : (
@@ -533,19 +532,23 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
               ) : null}
             </div>
 
-            <div data-flip="place">
+            <div data-flip="place" className="flex flex-col gap-2">
               <PlaceOrderButton
                 isConnected={isConnected}
                 canSign={canSign}
                 needsNetworkSwitch={needsNetworkSwitch}
                 busy={busy}
                 soon={soon}
-                quoteOnly={!market.tradable || (usdwLimited && !usdwMajor)}
-                quoteLabel={market.tradable ? "USDW: BTC and ETH only" : undefined}
+                quoteOnly={!market.tradable}
                 isLimit={isLimit}
                 onOpen={placeOrder}
                 onSwitchNetwork={ensureNetwork}
               />
+              {venue !== "hyperliquid" && market.tradable ? (
+                <p className={`${T11} text-white/45`}>
+                  Orders sign from the embedded wallet. Fund it with ETH for gas.
+                </p>
+              ) : null}
             </div>
           </div>
 
@@ -736,7 +739,7 @@ function SizeBox({
   onBaseBlur,
   available,
   onShare,
-  unit = "USDW",
+  unit = "USDG",
   token,
   onToken,
   note,
@@ -793,10 +796,11 @@ function SizeBox({
         </div>
         <div className="flex items-center justify-between gap-3">
           <TokenChip
-            options={[
-              { id: "usdc", label: "USDC", icon: "/assets/usdc.svg" },
-              { id: "usdw", label: "USDW", icon: "/assets/usdw.svg" },
-            ]}
+            options={
+              unit === "USDC"
+                ? [{ id: "usdc", label: "USDC", icon: "/assets/usdc.svg" }]
+                : [{ id: "usdg", label: "USDG", icon: "/assets/usdg.png" }]
+            }
             value={token}
             onChange={(next) => {
               onToken(next);
@@ -810,7 +814,7 @@ function SizeBox({
             onChange={(e) => onUsd(decimal(e.target.value))}
             inputMode="decimal"
             placeholder="0.00"
-            aria-label={`${title} in ${token.toUpperCase()}`}
+            aria-label={`${title} in ${token === "usdg" ? "USDG" : "USDC"}`}
           />
         </div>
       </div>
@@ -880,18 +884,11 @@ function SizeBox({
   );
 }
 
-type TokenOption = { id: "usdc" | "usdw"; label: string; icon: string };
-
-/** Paying in USDW is limited for now (team decision, 2026-12-11). */
-const USDW_MAX_MARGIN = 20;
-const USDW_MAX_LEVERAGE = 2;
-const USDW_MAJORS = new Set(["BTC", "ETH"]);
-/** The USDW leverage scale; the knob stops at USDW_MAX_LEVERAGE for now. */
-const USDW_SCALE = [1, 2, 4, 5, 10] as const;
+type TokenOption = { id: "usdc" | "usdg"; label: string; icon: string };
 
 /**
- * Figma "Chip" (1148:98274): 10% white, the token's 15px logo, its name and a
- * caret; opens a list of the two tokens the amount can be paid in.
+ * Figma "Chip" (1148:98274): 10% white, the token's 15px logo and its name.
+ * Mainnet has one USD collateral, $USDG, so a single option is a label, not a menu.
  */
 function TokenChip({
   options,
@@ -905,6 +902,14 @@ function TokenChip({
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const current = options.find((o) => o.id === value) ?? options[0];
+  if (options.length < 2) {
+    return (
+      <span className="flex items-center gap-[5px] bg-white/10 py-0.5 pr-1.5 pl-1.5">
+        <img src={current.icon} alt="" aria-hidden width={15} height={15} className="size-[15px] shrink-0 rounded-full" />
+        <span className={`${T12} text-white`}>{current.label}</span>
+      </span>
+    );
+  }
   useEffect(() => {
     if (!open) return;
     const onDown = (e: PointerEvent) => {
@@ -1425,7 +1430,7 @@ function AuthedPlaceOrder({
   const { authenticated } = usePrivy();
   const canTrade = authenticated && isConnected;
   const label = needsNetworkSwitch
-    ? "Switch to Robinhood testnet"
+    ? "Switch to Robinhood Chain"
     : isLimit
       ? "Place limit order"
       : "Place order";

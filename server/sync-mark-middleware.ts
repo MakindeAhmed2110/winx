@@ -36,10 +36,14 @@ export async function handleSyncMarkRequest(req: IncomingMessage, res: ServerRes
   }
 
   let marketId: number;
+  let force = false;
   try {
     const raw = await readBody(req);
-    const payload = raw.trim() ? (JSON.parse(raw) as { marketId?: unknown }) : {};
+    const payload = raw.trim()
+      ? (JSON.parse(raw) as { marketId?: unknown; force?: unknown })
+      : {};
     marketId = Number(payload.marketId);
+    force = payload.force === true;
   } catch {
     json(res, 400, { error: "Invalid JSON" });
     return;
@@ -50,7 +54,7 @@ export async function handleSyncMarkRequest(req: IncomingMessage, res: ServerRes
   }
 
   try {
-    const sent = await refreshOwnedMark(marketId);
+    const sent = await refreshOwnedMark(marketId, { force });
     json(res, 200, sent);
   } catch (error) {
     const message = error instanceof Error ? error.message : "Mark update failed";

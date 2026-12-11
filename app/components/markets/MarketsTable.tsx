@@ -9,6 +9,7 @@ import {
   formatUsd,
 } from "../../lib/format";
 import { rangeSpec, type ListedMarket, type RangeId } from "../../lib/markets-board";
+import { listedLeverage } from "../../lib/usdg-cap";
 import { BlurMorph } from "../BlurMorph";
 import { MarketIcon } from "../trade/MarketIcon";
 import { Sparkline } from "./Sparkline";
@@ -258,7 +259,7 @@ export function MarketsTable({
                     <span>{row.label}</span>
                     {row.maxLeverage > 0 ? (
                       <span className="markets-mobile-lev">
-                        <span>{row.maxLeverage}x</span>
+                        <span>{listedLeverage(row.maxLeverage)}x</span>
                       </span>
                     ) : null}
                   </span>
@@ -345,7 +346,7 @@ export function MarketsTable({
                     <span className="markets-name-pair">{row.label}</span>
                     {row.maxLeverage > 0 ? (
                       <span className="markets-lev">
-                        <span>{row.maxLeverage}x</span>
+                        <span>{listedLeverage(row.maxLeverage)}x</span>
                       </span>
                     ) : null}
                   </div>

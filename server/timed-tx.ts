@@ -13,11 +13,13 @@ import { withFaucetSenderLock } from "./faucet.server.ts";
 import { loadFaucetPrivateKey } from "./faucet-key.ts";
 import { loadTraderPrivateKey } from "./trader-key.ts";
 
-const ENGINE = "0x5135288399BCdDa309A5299244c46958477B7d91" as const;
-const RPC = process.env.VITE_RPC_URL || process.env.RPC_URL || "https://rpc.testnet.chain.robinhood.com/rpc";
+const ENGINE = (process.env.VITE_ENGINE ||
+  "0xd68542f7adA32875Da19699707f35E546f44A579") as `0x${string}`;
+const RPC = process.env.VITE_RPC_URL || process.env.RPC_URL || "https://rpc.mainnet.chain.robinhood.com";
+const chainId = Number(process.env.VITE_CHAIN_ID || process.env.CHAIN_ID || 4663);
 const chain = defineChain({
-  id: Number(process.env.VITE_CHAIN_ID || process.env.CHAIN_ID || 46630),
-  name: "Robinhood Chain Testnet",
+  id: chainId,
+  name: chainId === 4663 ? "Robinhood Chain" : "Robinhood Chain Testnet",
   nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
   rpcUrls: { default: { http: [RPC] } },
 });
@@ -38,6 +40,15 @@ const OPEN_SELECTOR = toFunctionSelector(
 
 function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** Mainnet gas is a fraction of a gwei. A 2 gwei cap makes a close look like it costs 0.003 ETH. */
+function relayFees(base: bigint) {
+  if (chainId === 4663) {
+    const maxPriorityFeePerGas = 50_000_000n;
+    return { maxPriorityFeePerGas, maxFeePerGas: base + maxPriorityFeePerGas * 2n };
+  }
+  return { maxPriorityFeePerGas: 1_000_000_000n, maxFeePerGas: base + 2_000_000_000n };
 }
 
 function traderAccount() {
@@ -112,8 +123,7 @@ export async function sendCloseInSecond(data: Hex, closedAt: bigint) {
   const head = await publicClient.getBlock();
   if (head.timestamp >= closedAt) throw new Error("Close second already passed");
   const base = head.baseFeePerGas ?? 0n;
-  const maxPriorityFeePerGas = 1_000_000_000n;
-  const maxFeePerGas = base + 2_000_000_000n;
+  const { maxPriorityFeePerGas, maxFeePerGas } = relayFees(base);
   const gas = 1_600_000n;
   const balance = await publicClient.getBalance({ address: account.address });
   if (balance < gas * maxFeePerGas) throw new Error("Close relayer is low on ETH");
@@ -188,8 +198,7 @@ export async function sendRelayedOpen(data: Hex) {
   const publicClient = chainClient();
   const head = await publicClient.getBlock();
   const base = head.baseFeePerGas ?? 0n;
-  const maxPriorityFeePerGas = 1_000_000_000n;
-  const maxFeePerGas = base + 2_000_000_000n;
+  const { maxPriorityFeePerGas, maxFeePerGas } = relayFees(base);
   const gas = 1_600_000n;
   const balance = await publicClient.getBalance({ address: account.address });
   if (balance < gas * maxFeePerGas) throw new Error("Open relayer is low on ETH");

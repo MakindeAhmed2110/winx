@@ -11,12 +11,14 @@ import { FUNDING_CHAINS, HL_VENUE } from "./lib/venue";
 import { tradingWalletForWagmi } from "./lib/operating-wallet";
 import { privyAppId, privyConfig } from "./lib/privy";
 
+/** Robinhood mainnet is both the trading chain and a funding chain. One id, one RPC. */
+const appChains = [robinhoodTestnet, ...FUNDING_CHAINS.filter((chain) => chain.id !== robinhoodTestnet.id)] as const;
+
 const wagmiConfig = createConfig({
-  chains: [robinhoodTestnet, ...FUNDING_CHAINS],
-  transports: {
-    [robinhoodTestnet.id]: http(robinhoodTestnet.rpcUrls.default.http[0]),
-    ...Object.fromEntries(FUNDING_CHAINS.map((chain) => [chain.id, http()])),
-  },
+  chains: appChains,
+  transports: Object.fromEntries(
+    appChains.map((chain) => [chain.id, http(chain.rpcUrls.default.http[0])]),
+  ),
 });
 
 function RobinhoodChainGuard({ children }: { children: ReactNode }) {

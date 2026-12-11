@@ -23,7 +23,7 @@ export const usdwSwapAbi = [
 ] as const;
 
 export const USDW_SWAP = addresses.swap;
-export const USDW_ICON = "/assets/usdw.svg";
+export const USDW_ICON = "/assets/usdg.png";
 /** Leave this much ETH in the wallet so the swap can pay for gas. */
 export const USDW_SWAP_GAS_ETH = 0.0002;
 

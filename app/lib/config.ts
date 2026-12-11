@@ -18,7 +18,7 @@ export const robinhoodMainnet = defineChain({
   },
 });
 
-const configuredChainId = Number(import.meta.env.VITE_CHAIN_ID || 46630);
+const configuredChainId = Number(import.meta.env.VITE_CHAIN_ID || 4663);
 
 export const robinhoodTestnet = defineChain({
   id: configuredChainId,
@@ -43,14 +43,14 @@ export const robinhoodTestnet = defineChain({
 });
 
 export const addresses = {
-  usdw: (import.meta.env.VITE_USDW || "0x5A3a75B1Fa0113B81f178bc918cf1f5646dCa6f8") as `0x${string}`,
-  swap: (import.meta.env.VITE_SWAP || "0x4dd437B807Dd2b4587926A60bED59A58F7Dd22A0") as `0x${string}`,
-  vault: (import.meta.env.VITE_VAULT || "0x9eD997082Ce5d49568E5285dB81239d67295124b") as `0x${string}`,
-  engine: (import.meta.env.VITE_ENGINE || "0x5135288399BCdDa309A5299244c46958477B7d91") as `0x${string}`,
-  oracle: (import.meta.env.VITE_ORACLE || "0x59f63f4499A5136B53dB4Bdb83d11DFa9b303D8B") as `0x${string}`,
-  // Testnet AggregatorV3 mirrors of Robinhood mainnet Chainlink feeds
-  btcFeed: (import.meta.env.VITE_BTC_FEED || "0x104D9Fd02A550496cB35137D8333172b6CC5E77A") as `0x${string}`,
-  ethFeed: (import.meta.env.VITE_ETH_FEED || "0x380a51874789e4d1362c07ecB27BE7FC3D040F38") as `0x${string}`,
+  usdw: (import.meta.env.VITE_USDW || USDG) as `0x${string}`,
+  swap: (import.meta.env.VITE_SWAP || "0x0000000000000000000000000000000000000000") as `0x${string}`,
+  vault: (import.meta.env.VITE_VAULT || "0xBb15002623e2986b4B8A3483E6C9ceb3f10680CF") as `0x${string}`,
+  engine: (import.meta.env.VITE_ENGINE || "0xd68542f7adA32875Da19699707f35E546f44A579") as `0x${string}`,
+  oracle: (import.meta.env.VITE_ORACLE || "0x75160d2D18b738483E8F10dd0a5d3910cF9b73f8") as `0x${string}`,
+  // Writable settlement feeds. The server publishes the live book into these.
+  btcFeed: (import.meta.env.VITE_BTC_FEED || "0x8d2E39F552e34Eefd8bbf45725BBb2C2ea223f17") as `0x${string}`,
+  ethFeed: (import.meta.env.VITE_ETH_FEED || "0x9b72d36b455c36d33E88612Dad26e165615822E0") as `0x${string}`,
 };
 
 /** Robinhood mainnet Chainlink proxies (docs.robinhood.com/chain/oracles-and-price-feeds). */
@@ -343,23 +343,12 @@ function stock(id: number, symbol: string, feed: `0x${string}`, tv: string, cmcI
   });
 }
 
-const ZERO_FEED = "0x0000000000000000000000000000000000000000" as const;
-
-export const markFeedPairs: MarkFeedPair[] = [
-  ...listedMarkPairs,
-  ...((Object.entries(markets) as [string, (typeof markets)[MarketKey]][]) 
-    .filter(([, market]) => market.id > 2)
-    .map(([key, market]) => ({
-      key,
-      marketId: market.id,
-      mainnet: ZERO_FEED,
-      testnet: market.feed,
-      extended: market.extendedMarket || undefined,
-      rh: market.rh || undefined,
-    }))),
-];
+export const markFeedPairs: MarkFeedPair[] = [...listedMarkPairs];
 
 export type MarketKey = keyof typeof markets;
+
+/** Markets listed on the mainnet engine. BTC is 40x, ETH is 30x. */
+export const ENGINE_MARKETS = ["btc", "eth"] as const satisfies readonly MarketKey[];
 
 export function marketById(marketId: number) {
   return (Object.values(markets) as (typeof markets)[MarketKey][]).find(

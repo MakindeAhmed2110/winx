@@ -1,7 +1,17 @@
+import { usePrivy, useWallets } from "@privy-io/react-auth";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { formatEther, formatUnits, getAddress, isAddress, parseUnits } from "viem";
-import { usePublicClient, useSwitchChain, useWriteContract } from "wagmi";
+import {
+  encodeFunctionData,
+  formatEther,
+  formatUnits,
+  getAddress,
+  isAddress,
+  numberToHex,
+  parseEther,
+  parseUnits,
+} from "viem";
+import { useAccount, usePublicClient, useSwitchChain, useWriteContract } from "wagmi";
 import { allowPrivyModal, blockPrivyModal } from "../../lib/dismiss-privy";
 import { chainClient } from "../../lib/hyperliquid/funding";
 import { useOperatingAddress } from "../../lib/operating-wallet";
@@ -14,12 +24,25 @@ import {
 } from "../../lib/usdw-swap";
 import { useLiveMark } from "../../hooks/use-live-mark";
 import type { MarketKey } from "../../hooks/useTradeDesk";
-import { addresses, markets, robinhoodTestnet } from "../../lib/config";
-import { useLinkedWallet } from "../../lib/operating-wallet";
+import { addresses, ENGINE_MARKETS, markets, robinhoodTestnet } from "../../lib/config";
+import {
+  embeddedWalletAddress,
+  externalWalletAddress,
+  isEmbeddedWallet,
+  useLinkedWallet,
+  useTradingAddress,
+} from "../../lib/operating-wallet";
 import { demoAccount, demoActive } from "../../lib/demo-account";
 import { Popup, PopupRow } from "../Popup";
 
 const transferAbi = [
+  {
+    type: "function",
+    name: "balanceOf",
+    stateMutability: "view",
+    inputs: [{ name: "account", type: "address" }],
+    outputs: [{ type: "uint256" }],
+  },
   {
     type: "function",
     name: "transfer",
@@ -34,6 +57,29 @@ const transferAbi = [
 
 type Mode = "deposit" | "withdraw" | "swap";
 
+type Eip1193 = {
+  request: (args: { method: string; params?: unknown[] }) => Promise<unknown>;
+};
+
+type Injected = Eip1193 & {
+  providers?: Injected[];
+  selectedAddress?: string;
+  isPrivy?: boolean;
+};
+
+/** The browser wallet for this address, skipping Privy's embedded provider. */
+function injectedProvider(address: string): Eip1193 | undefined {
+  const eth = (window as { ethereum?: Injected }).ethereum;
+  if (!eth) return undefined;
+  const list = eth.providers?.length ? eth.providers : [eth];
+  const id = address.toLowerCase();
+  return (
+    list.find((provider) => provider.selectedAddress?.toLowerCase() === id) ??
+    list.find((provider) => !provider.isPrivy) ??
+    eth
+  );
+}
+
 /** Figma writes addresses as 0xed5c...d586. */
 const short = (address: string) => `${address.slice(0, 6)}...${address.slice(-4)}`;
 const money = (value: number) =>
@@ -41,12 +87,26 @@ const money = (value: number) =>
 
 /**
  * Figma "Deposit" (910:60868), "Withdraw" (910:60870) and
- * "Swap" (910:60869). Deposit asks the testnet faucet for USDW to the
- * trading wallet; Withdraw sends USDW from the trading wallet to the
- * connected wallet or another address. Swap shows its Figma layout and a
- * live quote. ETH → USDW uses the Winx pool on Robinhood testnet; other
- * pairs stay disabled.
+ * "Swap" (910:60869). Deposit moves USDG or ETH from the linked external
+ * wallet into the embedded trading wallet on Robinhood Chain. Withdraw
+ * sends USDG from the trading wallet to the connected wallet or another address.
  */
+
+/** Left in the external wallet so the deposit transfer can pay its own gas. */
+const ETH_GAS_RESERVE = parseEther("0.00005");
+
+type DepositToken = "USDG" | "ETH";
+
+function ethText(wei: bigint) {
+  const n = Number(formatEther(wei));
+  if (!Number.isFinite(n)) return "0";
+  return n.toLocaleString("en-US", { maximumFractionDigits: 6 });
+}
+
+/** Amount field text. No thousands separators, so it parses back to wei. */
+function ethInput(wei: bigint) {
+  return formatEther(wei).replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "");
+}
 export function PortfolioCashModal({
   mode,
   address,
@@ -60,10 +120,28 @@ export function PortfolioCashModal({
   onClose: () => void;
   onDone: () => void;
 }) {
+  const { address: signer } = useAccount();
+  const { user } = usePrivy();
+  const { wallets } = useWallets();
   const publicClient = usePublicClient({ chainId: robinhoodTestnet.id });
   const { writeContractAsync } = useWriteContract();
   const linked = useLinkedWallet();
-  const [amount, setAmount] = useState(mode === "withdraw" ? "" : "1000");
+  const tradingWallet = useTradingAddress();
+  const embedded = user ? embeddedWalletAddress(user) : undefined;
+  const external = user ? externalWalletAddress(user) : undefined;
+  // Funds leave the wallet they connected. They land in the embedded trading account.
+  const depositTo = embedded ?? tradingWallet ?? address;
+  const source =
+    mode === "deposit"
+      ? [external, linked, signer].find(
+          (item): item is `0x${string}` =>
+            Boolean(item && depositTo && item.toLowerCase() !== depositTo.toLowerCase()),
+        )
+      : undefined;
+  const [amount, setAmount] = useState("");
+  const [depositToken, setDepositToken] = useState<DepositToken>("USDG");
+  const [sourceUsdg, setSourceUsdg] = useState<bigint | null>(null);
+  const [sourceEth, setSourceEth] = useState<bigint | null>(null);
   const [dest, setDest] = useState<"linked" | "other">(linked ? "linked" : "other");
   const [wallet, setWallet] = useState("");
   const [copied, setCopied] = useState(false);
@@ -78,36 +156,177 @@ export function PortfolioCashModal({
     if (linked) setDest("linked");
   }, [linked]);
 
+  useEffect(() => {
+    if (mode !== "deposit" || !source || !publicClient || demoActive()) {
+      setSourceUsdg(null);
+      setSourceEth(null);
+      return;
+    }
+    let cancelled = false;
+    const load = async () => {
+      try {
+        const [usdg, eth] = await Promise.all([
+          publicClient.readContract({
+            address: addresses.usdw,
+            abi: transferAbi,
+            functionName: "balanceOf",
+            args: [source],
+          }),
+          publicClient.getBalance({ address: source }),
+        ]);
+        if (cancelled) return;
+        setSourceUsdg(usdg);
+        setSourceEth(eth);
+      } catch {
+        if (!cancelled) {
+          setSourceUsdg(null);
+          setSourceEth(null);
+        }
+      }
+    };
+    void load();
+    const timer = window.setInterval(() => void load(), 8_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [mode, source, publicClient]);
+
+  const sourceBalance = depositToken === "ETH" ? sourceEth : sourceUsdg;
+  const sourceLabel = source
+    ? sourceBalance == null
+      ? `External … ${depositToken}`
+      : depositToken === "ETH"
+        ? `External ${ethText(sourceBalance)} ETH`
+        : `External ${money(Number(formatUnits(sourceBalance, 6)))} USDG`
+    : "Connect the wallet that holds the funds";
+
+  const fillSource = () => {
+    if (sourceBalance == null || sourceBalance <= 0n) return;
+    if (depositToken === "ETH") {
+      if (sourceBalance <= ETH_GAS_RESERVE) return;
+      setAmount(ethInput(sourceBalance - ETH_GAS_RESERVE));
+      return;
+    }
+    const usd = Number(formatUnits(sourceBalance, 6));
+    setAmount((Math.floor(usd * 100) / 100).toFixed(2));
+  };
+
+  const sendFromSource = async (to: `0x${string}`, token: DepositToken, clean: string) => {
+    const from = source;
+    if (!from) throw new Error("Connect the wallet that holds the funds.");
+    const wallet =
+      wallets.find(
+        (item) => item.address.toLowerCase() === from.toLowerCase() && !isEmbeddedWallet(item),
+      ) ?? wallets.find((item) => item.address.toLowerCase() === from.toLowerCase());
+    const injected = injectedProvider(from);
+    const provider = (wallet ? await wallet.getEthereumProvider() : injected) as Eip1193 | undefined;
+    if (!provider?.request) {
+      throw new Error("Open the connected wallet and click Deposit again.");
+    }
+    allowPrivyModal();
+    try {
+      // Opens the connected wallet. If it is already unlocked this returns at once
+      // and the transfer request below is the confirmation.
+      const accounts = (await provider.request({ method: "eth_requestAccounts" }).catch(() => null)) as
+        | string[]
+        | null;
+      if (accounts && !accounts.some((item) => item.toLowerCase() === from.toLowerCase())) {
+        throw new Error(`Switch the wallet to ${short(from)}, then click Deposit again.`);
+      }
+      const current = await provider.request({ method: "eth_chainId" }).catch(() => null);
+      const wanted = numberToHex(robinhoodTestnet.id);
+      let sameChain = false;
+      try {
+        sameChain = current != null && BigInt(current as string) === BigInt(wanted);
+      } catch {
+        sameChain = false;
+      }
+      if (!sameChain) {
+        try {
+          await provider.request({ method: "wallet_switchEthereumChain", params: [{ chainId: wanted }] });
+        } catch (e) {
+          const code = (e as { code?: number }).code;
+          if (code === 4001) throw e;
+          if (code === 4902) {
+            await provider.request({
+              method: "wallet_addEthereumChain",
+              params: [
+                {
+                  chainId: wanted,
+                  chainName: robinhoodTestnet.name,
+                  nativeCurrency: robinhoodTestnet.nativeCurrency,
+                  rpcUrls: [...robinhoodTestnet.rpcUrls.default.http],
+                  blockExplorerUrls: [robinhoodTestnet.blockExplorers.default.url],
+                },
+              ],
+            });
+          }
+        }
+      }
+      if (token === "ETH") {
+        return (await provider.request({
+          method: "eth_sendTransaction",
+          params: [{ from, to, value: numberToHex(parseEther(clean)) }],
+        })) as `0x${string}`;
+      }
+      const data = encodeFunctionData({
+        abi: transferAbi,
+        functionName: "transfer",
+        args: [to, parseUnits(clean, 6)],
+      });
+      return (await provider.request({
+        method: "eth_sendTransaction",
+        params: [{ from, to: addresses.usdw, data }],
+      })) as `0x${string}`;
+    } finally {
+      blockPrivyModal();
+    }
+  };
+
   const submit = async () => {
-    if (!address) throw new Error("Connect a wallet first.");
+    if (mode !== "deposit" && !address) throw new Error("Connect a wallet first.");
+    if (mode === "deposit" && !depositTo) throw new Error("Trading account is not ready yet.");
     const clean = amount.endsWith(".") ? amount.slice(0, -1) : amount;
     if (!Number.isFinite(parsed) || parsed <= 0) throw new Error("Enter an amount.");
     if (mode === "deposit") {
       if (demoActive()) {
         demoAccount.deposit(parsed);
-        setDone(`${clean} USDW was added to the demo trading account.`);
+        setDone(`${clean} USDG was added to the demo trading account.`);
         onDone();
         return;
       }
-      const res = await fetch("/api/faucet", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ address, amount: clean }),
-      });
-      const json = (await res.json()) as { ok?: boolean; error?: string; amount?: string };
-      if (!res.ok || !json.ok) throw new Error(json.error || "Deposit failed");
-      setDone(`${json.amount ?? amount} USDW is on its way to your trading account.`);
+      if (!depositTo) throw new Error("Trading account is not ready yet.");
+      if (!source) throw new Error("Connect the wallet that holds the USDG, then click Deposit again.");
+      if (!publicClient) throw new Error("RPC not ready. Refresh and try again.");
+      if (depositToken === "ETH") {
+        const value = parseEther(clean);
+        if (sourceEth != null && value + ETH_GAS_RESERVE > sourceEth) {
+          throw new Error("That uses the external wallet's ETH. Leave a little for gas.");
+        }
+      } else {
+        const units = parseUnits(clean, 6);
+        if (sourceUsdg != null && units > sourceUsdg) {
+          throw new Error("Amount is above the external wallet's USDG.");
+        }
+      }
+      const hash = await sendFromSource(depositTo, depositToken, clean);
+      const receipt = await publicClient.waitForTransactionReceipt({ hash });
+      if (receipt.status === "reverted") throw new Error("Deposit reverted.");
+      const sent = depositToken === "ETH" ? `${clean} ETH` : `${formatUnits(parseUnits(clean, 6), 6)} USDG`;
+      setDone(`Sent ${sent} to the trading account.`);
       onDone();
       return;
     }
-    if (!isAddress(destination)) throw new Error("Enter the wallet that should receive the USDW.");
+    if (!address) throw new Error("Connect a wallet first.");
+    if (!isAddress(destination)) throw new Error("Enter the wallet that should receive the USDG.");
     if (destination.toLowerCase() === address.toLowerCase()) {
       throw new Error("That is already the wallet holding this unshielded balance.");
     }
     if (parsed > unshielded + 1e-6) throw new Error("Amount is above your unshielded balance.");
     if (demoActive()) {
       demoAccount.withdraw(parsed);
-      setDone(`Demo account: ${clean} USDW left for ${short(destination)}. Nothing was sent.`);
+      setDone(`Demo account: ${clean} USDG left for ${short(destination)}. Nothing was sent.`);
       onDone();
       return;
     }
@@ -122,7 +341,7 @@ export function PortfolioCashModal({
     });
     const receipt = await publicClient.waitForTransactionReceipt({ hash });
     if (receipt.status === "reverted") throw new Error("Withdraw reverted.");
-    setDone(`Sent ${formatUnits(units, 6)} USDW to ${short(destination)}.`);
+    setDone(`Sent ${formatUnits(units, 6)} USDG to ${short(destination)}.`);
     onDone();
   };
 
@@ -132,7 +351,12 @@ export function PortfolioCashModal({
     try {
       await submit();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Transaction failed");
+      const text = e instanceof Error ? e.message : "Transaction failed";
+      setError(
+        /user rejected|denied|rejected the request/i.test(text)
+          ? "Cancelled in the wallet."
+          : text.split("\n")[0].slice(0, 220),
+      );
     } finally {
       setBusy(false);
     }
@@ -159,7 +383,7 @@ export function PortfolioCashModal({
     );
   }
 
-  const trading = address ? getAddress(address) : "";
+  const trading = depositTo ? getAddress(depositTo) : "";
 
   return (
     <Popup title={title} busy={busy} soft onClose={onClose}>
@@ -168,17 +392,25 @@ export function PortfolioCashModal({
           label={mode === "deposit" ? "You deposit" : "You withdraw"}
           value={amount}
           onChange={setAmount}
-          token="USDW"
-          icon={USDW_ICON}
-          hint={
+          token={mode === "deposit" ? depositToken : "USDG"}
+          icon={mode === "deposit" && depositToken === "ETH" ? "/assets/eth.svg" : "/assets/usdg.png"}
+          options={mode === "deposit" ? DEPOSIT_OPTIONS : CASH_OPTIONS}
+          onToken={
             mode === "deposit"
-              ? `Wallet balance ${money(unshielded)} USDW`
-              : `Available ${money(unshielded)} USDW`
-          }
-          onHint={
-            mode === "withdraw"
-              ? () => setAmount((Math.floor(unshielded * 100) / 100).toFixed(2))
+              ? (token) => {
+                  if (token !== "USDG" && token !== "ETH") return;
+                  setDepositToken(token);
+                  setAmount("");
+                }
               : undefined
+          }
+          hint={mode === "deposit" ? sourceLabel : `Available ${money(unshielded)} USDG`}
+          onHint={
+            mode === "deposit"
+              ? sourceBalance != null && sourceBalance > 0n
+                ? fillSource
+                : undefined
+              : () => setAmount((Math.floor(unshielded * 100) / 100).toFixed(2))
           }
         />
         {mode === "withdraw" && (dest === "other" || !linked) ? (
@@ -189,14 +421,23 @@ export function PortfolioCashModal({
               onChange={(event) => setWallet(event.target.value.trim())}
               placeholder="0x…"
               spellCheck={false}
-              aria-label="Wallet that receives the USDW"
+              aria-label="Wallet that receives the USDG"
             />
           </label>
         ) : null}
         <div className="fig-rows">
           {mode === "deposit" ? (
             <>
-              <PopupRow label="From wallet">Testnet faucet</PopupRow>
+              <PopupRow label="Token">{depositToken}</PopupRow>
+              <PopupRow label="External USDG">
+                {sourceUsdg == null ? "…" : money(Number(formatUnits(sourceUsdg, 6)))}
+              </PopupRow>
+              <PopupRow label="External ETH">
+                {sourceEth == null ? "…" : ethText(sourceEth)}
+              </PopupRow>
+              <PopupRow label="Deposit from">
+                {source ? <span className="fig-addr">{short(source)}</span> : "Connected wallet"}
+              </PopupRow>
               <PopupRow label="Deposit to">
                 {trading ? (
                   <button
@@ -216,7 +457,7 @@ export function PortfolioCashModal({
                   "Trading account"
                 )}
               </PopupRow>
-              <PopupRow label="Network fee">Free</PopupRow>
+              <PopupRow label="Network">Robinhood Chain</PopupRow>
             </>
           ) : (
             <>
@@ -235,33 +476,39 @@ export function PortfolioCashModal({
                   "—"
                 )}
               </PopupRow>
-              <PopupRow label="You receive approx.">{`${money(parsed)} USDW`}</PopupRow>
+              <PopupRow label="You receive approx.">{`${money(parsed)} USDG`}</PopupRow>
               <PopupRow label="Withdrawal fee">Gas only (ETH)</PopupRow>
             </>
           )}
         </div>
       </div>
       {error ? <p className="fig-error">{error}</p> : null}
-      <button type="button" className="fig-btn" disabled={!address || busy} onClick={() => void run()}>
+      <button
+        type="button"
+        className="fig-btn"
+        disabled={busy || (mode !== "deposit" && !address)}
+        onClick={() => void run()}
+      >
         <span>{busy ? (mode === "deposit" ? "Depositing…" : "Withdrawing…") : title}</span>
       </button>
     </Popup>
   );
 }
 
-const USDW_ICON = "/assets/usdw.svg";
+const USDG_ICON = "/assets/usdg.png";
 
 export type TokenOption = { token: string; icon: string; soon?: boolean };
 
-const COIN_OPTIONS: TokenOption[] = (Object.keys(markets) as MarketKey[]).map((key) => ({
+const COIN_OPTIONS: TokenOption[] = ENGINE_MARKETS.map((key) => ({
   token: markets[key].label.split("-")[0]!,
   icon: markets[key].icon,
 }));
 
-/** Deposit and Withdraw move USDW only; the coins are listed but not yet open. */
-const CASH_OPTIONS: TokenOption[] = [
-  { token: "USDW", icon: USDW_ICON },
-  ...COIN_OPTIONS.map((option) => ({ ...option, soon: true })),
+/** Withdraw stays on USDG. Deposit can move USDG or ETH into the trading wallet. */
+const CASH_OPTIONS: TokenOption[] = [{ token: "USDG", icon: USDG_ICON }];
+const DEPOSIT_OPTIONS: TokenOption[] = [
+  { token: "USDG", icon: USDG_ICON },
+  { token: "ETH", icon: "/assets/eth.svg" },
 ];
 
 /**
@@ -288,6 +535,7 @@ function TokenChip({
   const [open, setOpen] = useState(false);
   const [rect, setRect] = useState<{ left: number; top: number; width: number } | null>(null);
   const menuId = useId();
+  const single = options.length < 2;
 
   useEffect(() => {
     if (!open) return;
@@ -323,6 +571,17 @@ function TokenChip({
       window.removeEventListener("scroll", onScroll, true);
     };
   }, [open]);
+
+  if (single) {
+    return (
+      <span className="fig-token" aria-label={`${label}: ${token}`}>
+        <span className="fig-token-name">
+          <img src={icon} alt="" width={24} height={24} />
+          <span>{token}</span>
+        </span>
+      </span>
+    );
+  }
 
   return (
     <>
@@ -539,7 +798,7 @@ function SwapBody({ unshielded, onClose }: { unshielded: number; onClose: () => 
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   type Pair = { pay: string; get: string };
-  const [pair, setPair] = useState<Pair>({ pay: "ETH", get: "USDW" });
+  const [pair, setPair] = useState<Pair>({ pay: "ETH", get: "USDG" });
   /** Toggles on each animated swap of the two sides (the flip button, or
    * picking the token the other box already has). */
   const [flipped, setFlipped] = useState(false);
@@ -548,14 +807,14 @@ function SwapBody({ unshielded, onClose }: { unshielded: number; onClose: () => 
   const ethPx = useLiveMark(markets.eth.extendedMarket);
   const marks: Partial<Record<MarketKey, number | null>> = { btc: btcPx, eth: ethPx };
   const pay = Number(amount) || 0;
-  const keys = Object.keys(markets) as MarketKey[];
+  const keys = [...ENGINE_MARKETS];
   const keyOf = (token: string) => keys.find((key) => markets[key].label.startsWith(`${token}-`));
   const priceOf = (token: string) => {
     const key = keyOf(token);
     return key ? marks[key] : 1;
   };
-  const options: TokenOption[] = [{ token: "USDW", icon: USDW_ICON }, ...COIN_OPTIONS];
-  const iconOf = (token: string) => options.find((o) => o.token === token)?.icon ?? USDW_ICON;
+  const options: TokenOption[] = [{ token: "USDG", icon: USDG_ICON }, ...COIN_OPTIONS];
+  const iconOf = (token: string) => options.find((o) => o.token === token)?.icon ?? USDG_ICON;
 
   const swapSides = () => {
     // What the boxes show until they cross halfway through the slide.

@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { markets } from "../../lib/config";
+import { listedLeverage } from "../../lib/usdg-cap";
 import { formatUsd } from "../../lib/format";
 import type { MarketKey } from "../../hooks/useTradeDesk";
 import { useCmcQuote } from "../../hooks/useCmcQuote";
@@ -419,9 +420,9 @@ function MarketRow({
         <button type="button" className="market-picker-select">
           <MarketIcon symbol={m.pair.split("-")[0] ?? ""} icon={m.icon} size={19} />
           <span className="market-picker-pair">{m.label}</span>
-          {m.maxLeverage > 0 ? (
+          {listedLeverage(m.maxLeverage) > 0 ? (
             <span className="market-picker-lev">
-              <span>{m.maxLeverage}x</span>
+              <span>{listedLeverage(m.maxLeverage)}x</span>
             </span>
           ) : null}
         </button>

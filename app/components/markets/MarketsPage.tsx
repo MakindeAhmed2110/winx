@@ -43,9 +43,7 @@ export function MarketsPage() {
   const quotes = useMarketsBoard(listed, range);
   // Perps' skeleton behaviour: shimmer until the list, every market's quote,
   // images and fonts are in, then fade the content in once.
-  const { phase, revealed } = usePageReadyGate(
-    listed != null && listed.every((m) => quotes[m.key]?.stats != null),
-  );
+  const { phase, revealed } = usePageReadyGate(listed != null);
   const cmc = useCmcQuotes((listed ?? []).map((market) => market.cmcId));
   const now = useNow();
 

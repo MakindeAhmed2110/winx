@@ -24,14 +24,16 @@ if (typeof window !== "undefined") {
   void import("./privy-app");
 }
 
+/** Robinhood mainnet is both the trading chain and a funding chain. One id, one RPC. */
+const appChains = [robinhoodTestnet, ...FUNDING_CHAINS.filter((chain) => chain.id !== robinhoodTestnet.id)] as const;
+
 /** Fallback wagmi config used before Privy chunk mounts. */
 const fallbackWagmi = createConfig({
-  chains: [robinhoodTestnet, ...FUNDING_CHAINS],
+  chains: appChains,
   connectors: [injected({ shimDisconnect: true })],
-  transports: {
-    [robinhoodTestnet.id]: http(robinhoodTestnet.rpcUrls.default.http[0]),
-    ...Object.fromEntries(FUNDING_CHAINS.map((chain) => [chain.id, http()])),
-  },
+  transports: Object.fromEntries(
+    appChains.map((chain) => [chain.id, http(chain.rpcUrls.default.http[0])]),
+  ),
   ssr: false,
 });
 

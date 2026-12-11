@@ -115,7 +115,7 @@ export function TradeSuccessModal({
         <h2 id="trade-success-title">
           {unshielded ? (
             <>
-              USDW
+              USDG
               <br />
               unshielded
             </>
@@ -152,7 +152,7 @@ export function TradeSuccessModal({
           )}
         </h2>
         {unshielded ? (
-          <p className="is-up">{unshieldedAmount} USDW</p>
+          <p className="is-up">{unshieldedAmount} USDG</p>
         ) : (
           <p>
             {side} {meta?.label}

@@ -89,7 +89,7 @@ export function DocsPage() {
             <h1>How Winx trades</h1>
             <p className="docs-lede">
               Winx is a non-custodial perpetual DEX on Robinhood Chain. You connect the wallet you
-              already have, shield USDW into a private note, and open a long or a short. The chain
+              already have, shield USDG into a private note, and open a long or a short. The chain
               checks a zero-knowledge proof that the trade was valid. It never learns the size, the
               side, or the margin you posted.
             </p>
@@ -100,9 +100,9 @@ export function DocsPage() {
               is a commitment, not a public row.
             </p>
             <p>
-              Testnet is live. The desk lists crypto and tokenized stock perps. Collateral is USDW.
+              The desk lists BTC and ETH perps on Robinhood Chain. Collateral is USDG.
               When you close, profit comes back as a new shielded note you can withdraw to the same
-              wallet. On mainnet, trading fees buy back $WINX.
+              wallet. Trading fees buy back $WINX.
             </p>
             <div className="docs-cards">
               <article>
@@ -129,16 +129,15 @@ export function DocsPage() {
               not transfer the wallet, and Winx never stores the private key.
             </p>
             <p>
-              Trading collateral is USDW. Shielding locks a chosen amount into the vault and mints
+              Trading collateral is USDG. Shielding locks a chosen amount into the vault and mints
               a private note: a commitment that says the funds exist, without writing the amount in
               the clear. The secret that opens the note stays with you. From there you trade
               against the note, not against a public balance that the book can read.
             </p>
             <p>
               When a trade pays you, the payout is another note. Unshielding proves you own it and
-              sends USDW back to the same wallet. Gas is ETH on Robinhood Chain. The faucet on
-              testnet sends 1,000 USDW and 0.025 ETH to the connected address, once every 24 hours,
-              so a new wallet can shield and close without waiting on a separate funding step.
+              sends USDG back to the same wallet. Gas is ETH on Robinhood Chain. BTC trades up to
+              40x and ETH up to 30x.
             </p>
             <div className="docs-table" role="table" aria-label="What your wallet holds">
               <div role="row">
@@ -158,7 +157,7 @@ export function DocsPage() {
               </div>
               <div role="row">
                 <span role="cell">Unshield</span>
-                <span role="cell">USDW back in the wallet</span>
+                <span role="cell">USDG back in the wallet</span>
                 <span role="cell">The withdrawal, not the history of the trade</span>
               </div>
               <div role="row">
@@ -221,7 +220,7 @@ export function DocsPage() {
             <h2>Long or short, then prove the close</h2>
             <p>
               A trade starts with collateral that is already shielded. You choose the market, the
-              side, the leverage, and the size in USDW. Winx builds a proof that this open is
+              side, the leverage, and the size in USDG. Winx builds a proof that this open is
               allowed against your note and the current mark, then submits it. If the mark moves
               while the proof is being built, the desk retries against the live price instead of
               failing on a stale number.
@@ -236,8 +235,8 @@ export function DocsPage() {
             <p>
               Close one position from its row, or close every open position in order. A single
               close shows the result. Closing several keeps going through the list and stops if one
-              of them fails, so a later position is not skipped. On testnet the faucet is there so
-              the first shield and the first close have both USDW and the ETH for gas.
+              of them fails, so a later position is not skipped. A shield and a close both need
+              USDG in the note and ETH in the wallet for gas.
             </p>
           </section>
 
@@ -253,7 +252,7 @@ export function DocsPage() {
             <p>
               An open consumes the margin note and records a private position. A close consumes
               that position and, when equity remains, creates a payout note. Withdrawing that note
-              is a separate step, back to your wallet as USDW. Liquidation uses the same shape. The
+              is a separate step, back to your wallet as USDG. Liquidation uses the same shape. The
               proof shows the position was under water at the mark. It does not publish the size
               that was liquidated or the margin that was left.
             </p>
@@ -270,8 +269,8 @@ export function DocsPage() {
             <h2>$WINX on Robinhood</h2>
             <p>
               $WINX is the token that sits beside the exchange, on Robinhood Chain. The contract
-              below is the one to hold, bridge, or verify. It is not the testnet USDW you trade
-              with. USDW is the collateral inside the desk. $WINX is the asset tied to the protocol.
+              below is the one to hold, bridge, or verify. It is not the USDG you trade
+              with. USDG is the collateral inside the desk. $WINX is the asset tied to the protocol.
             </p>
             <p>
               On mainnet, all trading fees buy back $WINX. Fees taken when positions open and close
@@ -291,7 +290,7 @@ export function DocsPage() {
             <h2>Non-custodial by construction</h2>
             <p>
               Winx does not take custody of collateral. Shielded notes are owned by the secret you
-              hold. The vault can release USDW only when a proof shows that note is yours and has
+              hold. The vault can release USDG only when a proof shows that note is yours and has
               not already been spent. A session signature lets the desk submit transactions you
               approve. It is not a grant of the wallet.
             </p>
@@ -303,9 +302,7 @@ export function DocsPage() {
               backup the way you treat a key.
             </p>
             <p>
-              Testnet contracts and marks can be reset as the desk is still opening markets. Mainnet
-              is the deployment where fees buy back $WINX and where the positions you seal are the
-              ones that matter. Until then, use the faucet, trade small, and confirm the $WINX
+              The desk settles on Robinhood Chain. Fees buy back $WINX. Confirm the $WINX
               contract on the explorer before you buy the token.
             </p>
           </section>

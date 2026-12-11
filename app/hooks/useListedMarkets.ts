@@ -11,7 +11,7 @@ function readField(row: unknown, name: string, index: number): unknown {
   return Array.isArray(row) ? row[index] : undefined;
 }
 
-/** Markets the perp engine currently has listed. Unlisted catalog rows stay hidden. */
+/** Every catalog market. On-chain leverage replaces the catalog cap when the engine has that market listed. */
 export function useListedMarkets() {
   const publicClient = usePublicClient({ chainId: robinhoodTestnet.id });
   const [markets, setMarkets] = useState<ListedMarket[] | null>(null);
@@ -46,19 +46,11 @@ export function useListedMarkets() {
         return;
       }
       setMarkets(
-        reads.flatMap((read) => {
-          if (read.skip) return [read.market];
-          if (!read.ok || !readField(read.row, "listed", 3)) return [];
+        reads.map((read) => {
+          if (read.skip || !read.ok || !readField(read.row, "listed", 3)) return read.market;
           const maxLeverage = Number(readField(read.row, "maxLeverage", 1));
-          return [
-            {
-              ...read.market,
-              maxLeverage:
-                Number.isFinite(maxLeverage) && maxLeverage > 0
-                  ? maxLeverage
-                  : read.market.maxLeverage,
-            },
-          ];
+          if (!Number.isFinite(maxLeverage) || maxLeverage <= 0) return read.market;
+          return { ...read.market, maxLeverage };
         }),
       );
     };

@@ -71,7 +71,8 @@ import {
   type LocalNote,
   type LocalPosition,
 } from "../lib/privacy/notes";
-import { backupExternalFor, isDirectWallet } from "../lib/operating-wallet";
+import { backupExternalFor, useLinkedWallet, useTradingAddress } from "../lib/operating-wallet";
+import { USDG_MAX_LEVERAGE, USDG_MAX_MARGIN } from "../lib/usdg-cap";
 import { BackupSignatureDenied, syncPrivateBackup, type BackupSyncResult } from "../lib/privacy/backup";
 import { addressToOwner, createHasher, toHex32 } from "../lib/privacy/commitments";
 import {
@@ -101,10 +102,32 @@ const CLOSE_GAS = 1_600_000n;
 const APPROVE_GAS = 400_000n;
 const PROOF_GAS = 1_600_000n;
 
+/** Private desk trades inside the USDG cap. The proof still uses the engine max. */
+function tradableLeverage(marketMax: number) {
+  if (VENUE !== "private" || marketMax <= 0) return marketMax;
+  return Math.min(marketMax, USDG_MAX_LEVERAGE);
+}
+
+function orderLeverage(chosen: number, marketMax: number) {
+  return BigInt(Math.min(chosen, tradableLeverage(marketMax)));
+}
+
+function assertUsdgCap(noteAmount: bigint) {
+  if (VENUE !== "private") return;
+  const cap = parseUnits(String(USDG_MAX_MARGIN), 6);
+  if (noteAmount > cap) throw new Error(`USDG orders are capped at ${USDG_MAX_MARGIN} for now.`);
+}
+
 function txError(e: unknown): string {
   const msg = e instanceof Error ? e.message : String(e);
-  if (/insufficient funds|exceeds the balance|total cost \(gas/i.test(msg)) {
+  if (/insufficient funds|total cost \(gas/i.test(msg)) {
+    if (robinhoodTestnet.id === 4663) {
+      return "The embedded wallet needs ETH for gas. Deposit ETH, then place the order again.";
+    }
     return "This wallet needs ETH for gas. Tap Faucet, then swipe again.";
+  }
+  if (/exceeds the balance/i.test(msg)) {
+    return "The embedded wallet doesn't have enough USDG for this order.";
   }
   return msg;
 }
@@ -238,6 +261,63 @@ function oraclePrice(mark: unknown): bigint | null {
   return null;
 }
 
+const maxPriceAgeAbi = [
+  {
+    type: "function",
+    name: "maxPriceAge",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [{ type: "uint256" }],
+  },
+] as const;
+
+/** Same window the engine uses. A published live mark stays valid through the signature. */
+async function engineMaxPriceAge(client: PublicClient): Promise<bigint> {
+  try {
+    return await client.readContract({
+      address: addresses.engine,
+      abi: maxPriceAgeAbi,
+      functionName: "maxPriceAge",
+    });
+  } catch {
+    return robinhoodTestnet.id === 4663 ? 300n : 90n;
+  }
+}
+
+const marketFeedAbi = [
+  {
+    type: "function",
+    name: "marketFeed",
+    stateMutability: "view",
+    inputs: [{ name: "marketId", type: "uint32" }],
+    outputs: [{ type: "bytes32" }],
+  },
+] as const;
+
+/** Feed id the engine settles this market on. */
+async function engineSettlementFeed(client: PublicClient, marketId: number): Promise<`0x${string}`> {
+  try {
+    return await client.readContract({
+      address: addresses.engine,
+      abi: marketFeedAbi,
+      functionName: "marketFeed",
+      args: [marketId],
+    });
+  } catch {
+    return feedId(feedForMarketId(marketId));
+  }
+}
+
+function feedAddress(id: `0x${string}`): `0x${string}` {
+  return `0x${id.slice(-40)}` as `0x${string}`;
+}
+
+function priceIsFresh(now: bigint, updatedAt: bigint, maxAge: bigint) {
+  if (updatedAt <= 0n) return false;
+  const age = now - updatedAt;
+  return age >= 0n && age <= maxAge;
+}
+
 function marketRisk(row: unknown) {
   const r = row as Record<string, unknown> & unknown[];
   return {
@@ -316,7 +396,12 @@ export function useTradeDesk() {
   const { writeContractAsync } = useWriteContract();
 
   const [privyAddress, setPrivyAddress] = useState<`0x${string}` | undefined>();
-  const address = privyAddress ?? (isDirectWallet(wagmiAddress) ? wagmiAddress : undefined);
+  // The embedded wallet signs. Wagmi switches to it before the order is sent.
+  const address = privyAddress ?? (isConnected ? wagmiAddress : undefined);
+  // Header shows this wallet before wagmi adopts it. Balance reads use it;
+  // signing still waits until `address` matches the active account.
+  const tradingAddress = useTradingAddress();
+  const balanceAccount = address ?? tradingAddress;
 
   const [searchParams, setSearchParams] = useSearchParams();
   const marketParam = searchParams.get("market");
@@ -324,17 +409,17 @@ export function useTradeDesk() {
     marketParam != null && marketParam in markets ? (marketParam as MarketKey) : "btc",
   );
   const [isLong, setIsLong] = useState(true);
-  const [leverage, setLeverage] = useState(40);
+  const [leverage, setLeverage] = useState(VENUE === "private" ? USDG_MAX_LEVERAGE : 40);
 
   useEffect(() => {
     if (marketParam == null || !(marketParam in markets)) return;
     const key = marketParam as MarketKey;
     setMarketKey(key);
-    const max = markets[key].maxLeverage;
+    const max = tradableLeverage(markets[key].maxLeverage);
     if (max > 0) setLeverage(max);
   }, [marketParam]);
   const [orderType, setOrderType] = useState<"market" | "limit" | "trigger">("market");
-  const [sizeUsd, setSizeUsd] = useState("400");
+  const [sizeUsd, setSizeUsd] = useState(VENUE === "private" ? USDG_MAX_MARGIN.toFixed(2) : "400");
   const [limitPrice, setLimitPrice] = useState("");
   const [takeProfitPrice, setTakeProfitPrice] = useState("");
   const [stopLossPrice, setStopLossPrice] = useState("");
@@ -500,19 +585,75 @@ export function useTradeDesk() {
     };
   }, [publicClient, refreshLocal]);
 
-  const {
-    data: usdwBal,
-    refetch: refetchUsdw,
-    isLoading: usdwLoading,
-  } = useReadContract({
-    address: addresses.usdw,
-    abi: erc20Abi,
-    functionName: "balanceOf",
-    args: address ? [address] : undefined,
-    query: { enabled: !!address, refetchInterval: 8_000 },
-  });
+  // The connected wallet holds the USDG. The embedded wallet is often empty,
+  // so the read checks every wallet on the session and keeps the one with funds.
+  const linkedWallet = useLinkedWallet();
+  const usdgHolders = useMemo(() => {
+    const list = [linkedWallet, wagmiAddress, tradingAddress, address].filter(
+      (holder): holder is `0x${string}` => Boolean(holder),
+    );
+    const seen = new Set<string>();
+    return list.filter((holder) => {
+      const id = holder.toLowerCase();
+      if (seen.has(id)) return false;
+      seen.add(id);
+      return true;
+    });
+  }, [linkedWallet, wagmiAddress, tradingAddress, address]);
+  const [usdwBal, setUsdwBal] = useState<bigint | undefined>();
+  const [usdwLoading, setUsdwLoading] = useState(false);
+  const refetchUsdw = useCallback(async () => {
+    if (usdgHolders.length === 0) return { data: undefined as bigint | undefined };
+    const client = createPublicClient({
+      chain: robinhoodTestnet,
+      transport: http(robinhoodTestnet.rpcUrls.default.http[0], { timeout: 8_000 }),
+    });
+    const rows = await Promise.all(
+      usdgHolders.map(async (holder) => {
+        try {
+          const value = await client.readContract({
+            address: addresses.usdw,
+            abi: erc20Abi,
+            functionName: "balanceOf",
+            args: [holder],
+          });
+          return value;
+        } catch {
+          return 0n;
+        }
+      }),
+    );
+    const value = rows.reduce((best, row) => (row > best ? row : best), 0n);
+    setUsdwBal(value);
+    return { data: value };
+  }, [usdgHolders]);
 
-  const { data: mark, isLoading: markLoading } = useReadContract({
+  useEffect(() => {
+    if (usdgHolders.length === 0) {
+      setUsdwBal(undefined);
+      setUsdwLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setUsdwLoading(true);
+    const load = () => {
+      void refetchUsdw()
+        .catch(() => {
+          if (!cancelled) setUsdwBal(undefined);
+        })
+        .finally(() => {
+          if (!cancelled) setUsdwLoading(false);
+        });
+    };
+    load();
+    const id = window.setInterval(load, 8_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, [usdgHolders, refetchUsdw]);
+
+  const { data: mark } = useReadContract({
     address: addresses.oracle,
     abi: oracleAbi,
     functionName: "getPrice",
@@ -560,7 +701,7 @@ export function useTradeDesk() {
     [live],
   );
   const shieldedDisplay =
-    live.length > 0 ? formatUsdw(formatUnits(shieldedBal, 6)) : address ? "0.00" : "—";
+    live.length > 0 ? formatUsdw(formatUnits(shieldedBal, 6)) : balanceAccount ? "0.00" : "—";
 
   const onRobinhood = chainId === robinhoodTestnet.id;
   /** Only when wagmi reports a different chain — not merely “Privy has an address”. */
@@ -569,7 +710,7 @@ export function useTradeDesk() {
   const ensureNetwork = useCallback(async (): Promise<boolean> => {
     if (chainId === robinhoodTestnet.id) return true;
     try {
-      setStatus({ kind: "work", text: "Switching wallet to Robinhood testnet…" });
+      setStatus({ kind: "work", text: `Switching wallet to ${robinhoodTestnet.name}…` });
       await switchChainAsync({ chainId: robinhoodTestnet.id });
       return true;
     } catch {
@@ -583,7 +724,12 @@ export function useTradeDesk() {
 
   const ensureSigner = useCallback(async (): Promise<boolean> => {
     if (!address) {
-      setStatus({ kind: "err", text: "Connect a wallet first." });
+      setStatus({
+        kind: "err",
+        text: isConnected
+          ? "Wallet is still connecting. Tap Place order again."
+          : "Connect a wallet first.",
+      });
       return false;
     }
     if (!publicClient) {
@@ -925,7 +1071,7 @@ export function useTradeDesk() {
         });
         setStatus({
           kind: "ok",
-          text: `Unshielded ${formatUsdw(formatUnits(withdrawn, 6))} USDW to your wallet.${backupNote(backed)}`,
+          text: `Unshielded ${formatUsdw(formatUnits(withdrawn, 6))} USDG to your wallet.${backupNote(backed)}`,
         });
       }
       setBottomTab("balances");
@@ -945,11 +1091,13 @@ export function useTradeDesk() {
     setStatus({ kind: "ok", text: `Downloaded note ${note.commitment.slice(0, 10)}…` });
   }, []);
 
-  /** Push a live mark only when the on-chain print is already old. A fresh feed is used as-is. */
+  /** Publish the live book into the settlement feed when the on-chain print is old. */
   const refreshSettlementMark = useCallback(
     async (marketId?: number) => {
       if (!publicClient) throw new Error("RPC not ready — cannot refresh mark");
-      const feedAddr = feedForMarketId(marketId ?? 1);
+      if (marketId == null) throw new Error("Missing market");
+      const maxAge = await engineMaxPriceAge(publicClient);
+      const feedAddr = feedAddress(await engineSettlementFeed(publicClient, marketId));
       const fresh = async () => {
         const updatedAt = await settlementUpdatedAt(
           (args) => publicClient.readContract(args),
@@ -957,15 +1105,14 @@ export function useTradeDesk() {
         );
         if (updatedAt == null) return false;
         const block = await publicClient.getBlock();
-        return block.timestamp - updatedAt < 90n;
+        return priceIsFresh(block.timestamp, updatedAt, maxAge);
       };
-      if (marketId == null) throw new Error("Missing market");
       if (await fresh()) return;
-      setStatus({ kind: "work", text: "Refreshing live settlement mark…" });
+      setStatus({ kind: "work", text: "Publishing the live price…" });
       const synced = await requestKeeperMarkSync();
       if (synced && (await fresh())) return;
       await requestServerMarkSync(marketId);
-      if (!(await fresh())) throw new Error("Settlement mark is still stale. Try again.");
+      if (!(await fresh())) throw new Error("Live price did not land. Try again.");
     },
     [publicClient],
   );
@@ -1003,7 +1150,7 @@ export function useTradeDesk() {
           return false;
         }
 
-        const feed = feedId(feedForMarketId(pos.marketId));
+        const feed = await engineSettlementFeed(publicClient, pos.marketId);
 
         if (trigger) {
           // Ensure on-chain oracle mark reflects the crossed TP/SL price before proving.
@@ -1020,10 +1167,11 @@ export function useTradeDesk() {
           const curUpdated = Array.isArray(curMark)
             ? asBig(curMark[1])
             : asBig((curMark as { publishTime?: bigint } | null)?.publishTime);
+          const maxAge = await engineMaxPriceAge(publicClient);
           const stale =
             curPrice == null ||
             curPrice <= 0n ||
-            curBlock.timestamp - curUpdated >= 45n;
+            !priceIsFresh(curBlock.timestamp, curUpdated, maxAge);
           const threshold =
             trigger === "tp"
               ? pos.takeProfitPrice
@@ -1247,7 +1395,7 @@ export function useTradeDesk() {
           kind: "ok",
           text:
             (proved.leftover > 0n
-              ? `${triggerLabel} · Live payout ${formatUsdw(formatUnits(proved.leftover, 6))} USDW — Notes → Withdraw`
+              ? `${triggerLabel} · Live payout ${formatUsdw(formatUnits(proved.leftover, 6))} USDG — Notes → Withdraw`
               : `${triggerLabel} · no payout (loss/fees consumed equity)`) + backupNote(backed),
         });
         if (!quiet) setBottomTab("notes");
@@ -1281,7 +1429,7 @@ export function useTradeDesk() {
                 kind: "ok",
                 text:
                   (proved.leftover > 0n
-                    ? `Closed · Live payout ${formatUsdw(formatUnits(proved.leftover, 6))} USDW — Notes → Withdraw`
+                    ? `Closed · Live payout ${formatUsdw(formatUnits(proved.leftover, 6))} USDG — Notes → Withdraw`
                     : "Closed · no payout (loss/fees consumed equity)") + backupNote(backed),
               });
               if (!quiet) setBottomTab("notes");
@@ -1334,10 +1482,11 @@ export function useTradeDesk() {
       const reusable = await findLiveMarginNote(publicClient, noteAmount);
       let openCommitment: `0x${string}`;
 
-      const lev = BigInt(Math.min(leverage, market.maxLeverage));
+      const lev = orderLeverage(leverage, market.maxLeverage);
       const size = noteAmount * lev;
+      assertUsdgCap(noteAmount);
       if (!reusable && usdwBal !== undefined && usdwBal < noteAmount) {
-        throw new Error(`Need ${formatUsdw(formatUnits(noteAmount, 6))} USDW (available ${formatUsdw(formatUnits(usdwBal, 6))})`);
+        throw new Error(`Need ${formatUsdw(formatUnits(noteAmount, 6))} USDG (available ${formatUsdw(formatUnits(usdwBal, 6))})`);
       }
 
       // Shield proof does not need the mark. Start it while the feed check runs.
@@ -1353,7 +1502,7 @@ export function useTradeDesk() {
       if (reusable) {
         openCommitment = reusable.commitment;
         shieldConfirmed = true;
-        setStatus({ kind: "work", text: "1/3 Using shielded USDW…" });
+        setStatus({ kind: "work", text: "1/3 Using shielded USDG…" });
         await markReady;
       } else {
         setStatus({ kind: "work", text: "Proving shield…" });
@@ -1368,7 +1517,7 @@ export function useTradeDesk() {
           args: [address, addresses.vault],
         });
         if (allowance < noteAmount) {
-          setStatus({ kind: "work", text: "Approve USDW once for the vault…" });
+          setStatus({ kind: "work", text: "Approve USDG once for the vault…" });
           const ah = await writeContractAsync({
             address: addresses.usdw,
             abi: erc20Abi,
@@ -1433,19 +1582,21 @@ export function useTradeDesk() {
       await refetchUsdw();
 
       // open() reverts PriceMismatch unless the proof's mark equals the oracle
-      // in the inclusion block. The feed keeps moving during shield and vault
-      // sync, so the price has to be read after that work — immediately before
-      // the proof — and the proof discarded if the feed moves again.
+      // in the inclusion block. Publish the live book after the shield, then
+      // prove against that print. Discard the proof if it moves again.
       let provedOpen: Awaited<ReturnType<typeof proveOpen>> | null = null;
       let lastOpenErr: unknown;
+      const openFeed = await engineSettlementFeed(publicClient, market.id);
 
       for (let attempt = 1; attempt <= 4 && !provedOpen; attempt++) {
+        setStatus({ kind: "work", text: "Publishing the live price…" });
+        await requestServerMarkSync(market.id, { force: true });
         const [fresh, marketRow, root, openedBlock] = await Promise.all([
           publicClient.readContract({
             address: addresses.oracle,
             abi: oracleAbi,
             functionName: "getPrice",
-            args: [feedId(feed)],
+            args: [openFeed],
           }),
           publicClient.readContract({
             address: addresses.engine,
@@ -1492,7 +1643,7 @@ export function useTradeDesk() {
             address: addresses.oracle,
             abi: oracleAbi,
             functionName: "getPrice",
-            args: [feedId(feed)],
+            args: [openFeed],
           }),
           publicClient.readContract({
             address: addresses.engine,
@@ -1625,7 +1776,7 @@ export function useTradeDesk() {
       setStatus({
         kind: "err",
         text: shieldConfirmed
-          ? `Open failed after shield — USDW is in Notes as Live. Withdraw or retry. (${msg})`
+          ? `Open failed after shield — USDG is in Notes as Live. Withdraw or retry. (${msg})`
           : msg,
       });
       if (shieldConfirmed) {
@@ -1709,13 +1860,14 @@ export function useTradeDesk() {
       const noteAmount = parseUnits(sizeUsd || "0", 6);
       if (noteAmount <= 0n) throw new Error("Enter a size greater than 0");
 
-      const lev = BigInt(Math.min(leverage, market.maxLeverage));
+      const lev = orderLeverage(leverage, market.maxLeverage);
       const size = noteAmount * lev;
+      assertUsdgCap(noteAmount);
       const reusable = await findLiveMarginNote(publicClient, noteAmount);
 
       if (!reusable && usdwBal !== undefined && usdwBal < noteAmount) {
         throw new Error(
-          `Need ${formatUsdw(formatUnits(noteAmount, 6))} USDW (available ${formatUsdw(formatUnits(usdwBal, 6))})`,
+          `Need ${formatUsdw(formatUnits(noteAmount, 6))} USDG (available ${formatUsdw(formatUnits(usdwBal, 6))})`,
         );
       }
 
@@ -1741,7 +1893,7 @@ export function useTradeDesk() {
           args: [address, addresses.vault],
         });
         if (allowance < noteAmount) {
-          setStatus({ kind: "work", text: "Approve USDW once for the vault…" });
+          setStatus({ kind: "work", text: "Approve USDG once for the vault…" });
           const ah = await writeContractAsync({
             address: addresses.usdw,
             abi: erc20Abi,
@@ -1914,7 +2066,7 @@ export function useTradeDesk() {
       refreshLocal();
 
       try {
-        const orderFeed = feedId(meta.feed);
+        const orderFeed = await engineSettlementFeed(publicClient, order.marketId);
         const limit8 = BigInt(order.limitPrice);
 
         setStatus({
@@ -1936,10 +2088,11 @@ export function useTradeDesk() {
         const initialUpdated = Array.isArray(initialMark)
           ? asBig(initialMark[1])
           : asBig((initialMark as { publishTime?: bigint } | null)?.publishTime);
+        const maxAge = await engineMaxPriceAge(publicClient);
         const initialStale =
           initialPrice == null ||
           initialPrice <= 0n ||
-          initialBlock.timestamp - initialUpdated >= 45n;
+          !priceIsFresh(initialBlock.timestamp, initialUpdated, maxAge);
         const initialCrossed =
           initialPrice != null &&
           initialPrice > 0n &&
@@ -2364,7 +2517,7 @@ export function useTradeDesk() {
   const selectMarket = useCallback((key: MarketKey) => {
     setMarketKey(key);
     setSearchParams({ market: key }, { replace: true });
-    const max = markets[key].maxLeverage;
+    const max = tradableLeverage(markets[key].maxLeverage);
     if (max > 0) setLeverage(max);
     setLimitPrice("");
     setTakeProfitPrice("");
@@ -2421,7 +2574,7 @@ export function useTradeDesk() {
     usdwDisplay:
       usdwBal !== undefined
         ? formatUsdw(formatUnits(usdwBal, 6))
-        : address
+        : usdwLoading
           ? "…"
           : "—",
     shieldedBal,
@@ -2440,11 +2593,11 @@ export function useTradeDesk() {
     onDownloadNotes,
     onDownloadNote,
     refetchUsdw,
-    /** First balance or oracle read still in flight. */
-    loading: usdwLoading || markLoading,
+    /** First USDG read still in flight. A hung mark must not freeze the page. */
+    loading: usdwLoading,
     busy: status.kind === "work",
     /** Collateral shown in the order form ("USDC" on Hyperliquid). */
-    collateralSymbol: "USDW" as string,
+    collateralSymbol: "USDG" as string,
     venue: "private" as "private" | "hyperliquid",
     /** Hyperliquid only: signed in with nothing deposited yet. */
     needsDeposit: false,

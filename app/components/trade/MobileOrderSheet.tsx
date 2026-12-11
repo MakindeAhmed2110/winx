@@ -13,6 +13,7 @@ import { useOrderBook } from "../../hooks/use-order-book";
 import { formatUsd, formatUsdw } from "../../lib/format";
 import type { TradeDeskState } from "../../hooks/useTradeDesk";
 import { TICKS } from "./OrderBook";
+import { USDG_MAX_LEVERAGE, USDG_SCALE } from "../../lib/usdg-cap";
 import { LeverageSlider } from "./LeverageSlider";
 
 type Step = "ticket" | "review" | "filled";
@@ -308,7 +309,9 @@ export function MobileOrderSheet({
                 <LeverageSlider
                   value={leverage}
                   min={1}
-                  max={market.maxLeverage}
+                  max={coll === "USDG" ? USDG_SCALE[USDG_SCALE.length - 1] : market.maxLeverage}
+                  cap={coll === "USDG" ? Math.min(USDG_MAX_LEVERAGE, market.maxLeverage) : market.maxLeverage}
+                  ticks={coll === "USDG" ? USDG_SCALE : undefined}
                   head={false}
                   knob={19}
                   glow="clipped"
@@ -477,7 +480,7 @@ export function MobileOrderSheet({
             {isLimit && hasLimit ? (
               <>
                 You&apos;re placing a private {side.toLowerCase()} {market.label} limit order at{" "}
-                {formatUsd(limitNum, decimals)} with {formatUsdw(margin)} USDW margin at {leverage}x. It rests
+                {formatUsd(limitNum, decimals)} with {formatUsdw(margin)} USDG margin at {leverage}x. It rests
                 off the book and fills when the mark reaches it; keep this tab open.
               </>
             ) : (

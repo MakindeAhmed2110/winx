@@ -5135,6 +5135,10 @@ button.markets-head-cell:hover span {
   align-items: center;
 }
 
+.portfolio-wallet-switch {
+  margin-top: 8px;
+}
+
 .portfolio-tabs button,
 .portfolio-ranges button,
 .portfolio-mobile-switch button,

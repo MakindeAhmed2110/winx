@@ -3,9 +3,9 @@ import { addresses } from "../config";
 import { vaultAbi } from "../abis";
 import { confirmNote, loadStore, replaceLeaves, setNoteLeafIndex, type LocalNote } from "./notes";
 
-/** Production vault deploy on RH testnet (before first shield). */
+/** Mainnet vault creation block. History scans start here. */
 export const VAULT_SYNC_FROM_BLOCK = BigInt(
-  import.meta.env.VITE_VAULT_FROM_BLOCK || "154572087",
+  import.meta.env.VITE_VAULT_FROM_BLOCK || "135588881",
 );
 
 /** Robinhood testnet accepts ~250k-block eth_getLogs windows. 2k-block scans skip most of history. */

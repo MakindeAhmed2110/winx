@@ -13,6 +13,7 @@ import {
   setLinkedWallet,
   setOperatingAddress,
   setOperatingPeg,
+  setTradingAddress,
   shouldCreateEmbedded,
   type Peg,
 } from "../lib/operating-wallet";
@@ -64,11 +65,10 @@ export function PrivyAddressSync({
   const external = authenticated ? externalWalletAddress(user) : undefined;
   const embedded = authenticated ? embeddedWalletAddress(user) : undefined;
   const direct = isDirectWallet(external);
+  // Orders sign from the embedded wallet. Direct wallets have no embedded account.
   const desired: `0x${string}` | undefined = !authenticated
     ? undefined
-    : direct
-      ? external
-      : embedded ?? (external ? undefined : (user?.wallet?.address as `0x${string}` | undefined));
+    : embedded ?? external ?? (user?.wallet?.address as `0x${string}` | undefined);
 
   const userId = user?.id;
   const shouldCreate = Boolean(user && shouldCreateEmbedded(user) && !embedded);
@@ -125,6 +125,9 @@ export function PrivyAddressSync({
     const active = wagmiAddress?.toLowerCase() === desired?.toLowerCase() ? desired : undefined;
     setOperatingAddress(active);
     setLinkedWallet(authenticated && external && !direct ? external : undefined);
+    // The header already shows this wallet. Publish it for balance reads
+    // before wagmi finishes switching its active account.
+    setTradingAddress(authenticated ? desired : undefined);
     onAddress(active);
   }, [authenticated, desired, direct, external, wagmiAddress, onAddress]);
 

@@ -23,6 +23,8 @@ const PEG_CACHE = "winx.wallet-peg.v1";
 
 let operating: `0x${string}` | undefined;
 let linked: `0x${string}` | undefined;
+/** Wallet whose USDG the order form should show. Set as soon as Privy knows it. */
+let trading: `0x${string}` | undefined;
 let peg: Peg | undefined;
 const listeners = new Set<() => void>();
 
@@ -75,7 +77,7 @@ export function shouldCreateEmbedded(user: { linkedAccounts?: WalletLink[] } | n
   return !isDirectWallet(external);
 }
 
-/** Wagmi follows this wallet. External logins use the embedded wallet, not the injected one. */
+/** Orders sign from the embedded wallet. A direct wallet with no embedded account signs itself. */
 export function tradingWalletForWagmi({
   wallets,
   user,
@@ -83,11 +85,11 @@ export function tradingWalletForWagmi({
   wallets: ConnectedWallet[];
   user: { linkedAccounts?: WalletLink[] } | null;
 }): ConnectedWallet | undefined {
+  const embedded = wallets.find((wallet) => isEmbeddedWallet(wallet));
+  if (embedded) return embedded;
   const external = externalWalletAddress(user);
-  if (isDirectWallet(external)) {
-    return wallets.find((wallet) => wallet.address.toLowerCase() === external!.toLowerCase());
-  }
-  return wallets.find((wallet) => isEmbeddedWallet(wallet));
+  if (!external) return undefined;
+  return wallets.find((wallet) => wallet.address.toLowerCase() === external.toLowerCase());
 }
 
 export function pegMessage(external: string, embedded: string) {
@@ -114,6 +116,17 @@ export function getLinkedWallet() {
 
 export function getOperatingAddress() {
   return operating;
+}
+
+/** The trading wallet, even before wagmi has switched its active account to it. */
+export function setTradingAddress(address: `0x${string}` | undefined) {
+  if (trading === address) return;
+  trading = address;
+  emit();
+}
+
+export function getTradingAddress() {
+  return trading;
 }
 
 export function setOperatingPeg(next: Peg | undefined) {
@@ -156,6 +169,10 @@ function subscribe(listener: () => void) {
 
 export function useOperatingAddress() {
   return useSyncExternalStore(subscribe, getOperatingAddress, () => undefined);
+}
+
+export function useTradingAddress() {
+  return useSyncExternalStore(subscribe, getTradingAddress, () => undefined);
 }
 
 export function useLinkedWallet() {

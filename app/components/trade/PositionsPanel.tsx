@@ -561,7 +561,7 @@ export function PositionsPanel({
         {(bottomTab === "balances" || bottomTab === "notes") && (
           <div className="pos-info lg:hidden">
             <div className="pos-info-row">
-              <span>USDW wallet</span>
+              <span>USDG wallet</span>
               <b>{usdwDisplay}</b>
             </div>
             <div className="pos-info-row">
@@ -591,7 +591,7 @@ export function PositionsPanel({
             <div className="flex flex-col gap-0.5">
               <TableRow
                 cells={[
-                  "USDW",
+                  "USDG",
                   usdwDisplay,
                   <span
                     key="shielded"
@@ -654,7 +654,7 @@ export function PositionsPanel({
                     {live.length === 0 ? (
                       <p className="rounded-md border border-white/[0.06] px-3 py-3 text-xs text-fog">
                         No Live payout notes. After a successful close you should see one
-                        here — then Unshield to move USDW to Wallet.
+                        here — then Unshield to move USDG to Wallet.
                       </p>
                     ) : (
                       <ul className="space-y-2">
@@ -1404,7 +1404,7 @@ function NotesTable({
               key={n.commitment}
               actionW={actionW}
               cells={[
-                `${formatUsdw(formatUnits(BigInt(n.amount), 6))} USDW`,
+                `${formatUsdw(formatUnits(BigInt(n.amount), 6))} USDG`,
                 <span key="note" className="normal-case" title={n.commitment}>
                   {short}
                 </span>,

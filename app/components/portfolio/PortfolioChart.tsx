@@ -275,7 +275,7 @@ export function PortfolioChart({
   end: number;
   /** The curve at any time; without it the samples are joined in straight lines. */
   sample?: CurveSampler;
-  /** Total / shielded / unshielded USDW at a time, for the hover tooltip. */
+  /** Total / shielded / unshielded USDG at a time, for the hover tooltip. */
   breakdown?: (t: number) => { total: number; shielded: number; unshielded: number };
 }) {
   /** Pointer over the plot: its share of the width and the plot's size on screen. */
@@ -389,7 +389,7 @@ export function PortfolioChart({
     };
   }
   const usdw = (v: number) =>
-    `${Math.max(0, v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDW`;
+    `${Math.max(0, v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDG`;
 
   return (
     <div className="portfolio-chart">

@@ -25,7 +25,6 @@ import { useOperatingAddress } from "../../lib/operating-wallet";
 import {
   parseEthInput,
   quoteEthToUsdw,
-  USDW_ICON,
   USDW_SWAP,
   USDW_SWAP_GAS_ETH,
   usdwSwapAbi,
@@ -673,7 +672,6 @@ function SwapBody({ onBusy, onClose }: { onBusy: (busy: boolean) => void; onClos
 
   const options = [
     { token: "USDC", icon: USDC_ICON },
-    { token: "USDW", icon: USDW_ICON },
     ...SWAP_COINS.map((c) => ({ token: c.symbol, icon: c.icon })),
   ];
   const iconOf = (symbol: string) => options.find((o) => o.token === symbol)?.icon ?? USDC_ICON;

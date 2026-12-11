@@ -216,11 +216,14 @@ export async function settlementUpdatedAt(
 }
 
 /** Ask this app's server to publish the mark. The trading wallet is not a feed keeper. */
-export async function requestServerMarkSync(marketId: number): Promise<void> {
+export async function requestServerMarkSync(
+  marketId: number,
+  opts?: { force?: boolean },
+): Promise<void> {
   const res = await fetch("/api/sync-mark", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ marketId }),
+    body: JSON.stringify({ marketId, force: opts?.force === true }),
   });
   const text = await res.text();
   let body: { error?: string; ok?: boolean } = {};
