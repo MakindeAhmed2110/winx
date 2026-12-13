@@ -51,6 +51,8 @@ function userText(err: unknown) {
   return text.split("\n")[0].slice(0, 220);
 }
 
+const chainName = (id: number) => (id === 1 ? "Ethereum" : id === 42161 ? "Arbitrum" : `network ${id}`);
+
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export function CoinSwap({
@@ -192,19 +194,22 @@ export function CoinSwap({
         // Leaving Hyperliquid: sign each message on its own network, then LI.FI relays them.
         const signatures: `0x${string}`[] = [];
         const list = messagesToSign(q);
-        for (const [i, { entry, chainId }] of list.entries()) {
-          if (chainId) await withWallet(() => switchChainAsync({ chainId }));
+        for (const [i, { typed, chainId }] of list.entries()) {
+          // Wallets only sign typed data for the network they're on.
+          if (chainId) {
+            setWorking(`Switch your wallet to ${chainName(chainId)}…`);
+            await withWallet(() => switchChainAsync({ chainId }));
+          }
           setWorking(`Sign message ${i + 1} of ${list.length} in your wallet…`);
-          const signature = await withWallet(() =>
-            // LI.FI's EIP-712 entries are passed through unchanged.
-            signTypedDataAsync({
-              domain: entry.domain,
-              types: entry.types,
-              primaryType: entry.primaryType,
-              message: entry.message,
-            } as unknown as Parameters<typeof signTypedDataAsync>[0]),
-          );
-          signatures.push(signature);
+          try {
+            const signature = await withWallet(() =>
+              signTypedDataAsync(typed as unknown as Parameters<typeof signTypedDataAsync>[0]),
+            );
+            signatures.push(signature);
+          } catch (err) {
+            if (/user rejected|denied|rejected the request/i.test(String((err as Error)?.message ?? err))) throw err;
+            throw new Error(`Your wallet couldn't sign message ${i + 1} of ${list.length} (${typed.primaryType}). ${userText(err)}`);
+          }
         }
         setWorking("Sending from Hyperliquid…");
         const taskId = await relaySigned(q, signatures);

@@ -135,12 +135,24 @@ export async function quoteSwap(from: Coin, to: Coin, raw: bigint, user: Address
   };
 }
 
-/** The entries LI.FI wants signed, in order, and the network each must be signed on. */
+/**
+ * The entries LI.FI wants signed, in order, each ready for eth_signTypedData_v4
+ * and with the network it must be signed on. Only the fields the type declares
+ * are kept: LI.FI's Hyperliquid message also carries "type" and
+ * "signatureChainId", which some wallets (OKX) reject as invalid parameters.
+ * EIP-712 hashes declared fields only, so the signature is the same.
+ */
 export function messagesToSign(quote: SwapQuote) {
-  return (quote.step.typedData ?? []).map((entry) => ({
-    entry,
-    chainId: Number(entry.domain.chainId ?? 0) || null,
-  }));
+  return (quote.step.typedData ?? []).map((entry) => {
+    const fields = entry.types[entry.primaryType] ?? [];
+    const message = Object.fromEntries(fields.map((f) => [f.name, entry.message[f.name]]));
+    const types = Object.fromEntries(Object.entries(entry.types).filter(([name]) => name !== "EIP712Domain"));
+    return {
+      entry,
+      typed: { domain: entry.domain, types, primaryType: entry.primaryType, message },
+      chainId: Number(entry.domain.chainId ?? 0) || null,
+    };
+  });
 }
 
 /**

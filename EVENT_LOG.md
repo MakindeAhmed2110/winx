@@ -2,6 +2,18 @@
 
 Backend and integration changes, newest first.
 
+## 2026-12-13 — Fix: "Invalid parameters" when swapping out of Hyperliquid
+
+Signing LI.FI's messages failed in the wallet with "Invalid parameters were
+provided to the RPC method".
+- `messagesToSign` now hands the wallet only the fields each EIP-712 type
+  declares. LI.FI's Hyperliquid SendAsset message also carries `type` and
+  `signatureChainId`, which wallets such as OKX reject. The hash, and so the
+  signature, is unchanged; LI.FI still gets its step back untouched.
+- `EIP712Domain` is left for viem to derive from the domain.
+- The wallet is switched to each message's network (Ethereum, then Arbitrum)
+  with a visible step, and a failure names which message it was.
+
 ## 2026-12-13 — Three currencies: Robinhood ETH, USDG, Hyperliquid USDC
 
 Every Deposit, Withdraw and Swap screen now deals only in ETH (Robinhood
