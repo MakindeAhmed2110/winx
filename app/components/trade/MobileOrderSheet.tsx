@@ -15,6 +15,7 @@ import type { TradeDeskState } from "../../hooks/useTradeDesk";
 import { TICKS } from "./OrderBook";
 import { USDG_MAX_LEVERAGE, USDG_SCALE } from "../../lib/usdg-cap";
 import { LeverageSlider } from "./LeverageSlider";
+import { VenueToggle } from "./VenueToggle";
 
 type Step = "ticket" | "review" | "filled";
 type OrderType = TradeDeskState["orderType"];
@@ -211,6 +212,8 @@ export function MobileOrderSheet({
 
       {step === "ticket" ? (
         <div className="flow-body" role="dialog" aria-label={`${side} ${market.label}`}>
+          {/* Where orders go: Private (Winx pool, USDG) or Hyperliquid (USDC). */}
+          <VenueToggle className="mb-3" />
           <div className="flow-types" role="tablist">
             {TYPES.map(([id, label]) => (
               <button

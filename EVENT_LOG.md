@@ -2,6 +2,19 @@
 
 Backend and integration changes, newest first.
 
+## 2026-12-13 — Private / Hyperliquid toggle
+
+The venue was fixed at build time (`VITE_VENUE`). Now the user picks it.
+- New `VenueToggle` at the top of the order form (desktop) and the phone
+  order sheet: **Private · USDG** (Winx pool, ZK, $20 margin / 2x cap) or
+  **Hyperliquid · USDC** (Hyperliquid's liquidity, no size cap beyond the
+  account, up to each market's max leverage from Hyperliquid's API; public).
+- `lib/venue.ts`: the choice is saved in localStorage (`winx.venue`) and
+  `setVenue()` reloads the page, because wallet setup, chains and the desks
+  read `VENUE` once at load. `VITE_VENUE` is now only the default.
+- Leverage above Hyperliquid's per-market max (e.g. 240x) is not possible;
+  Hyperliquid margin is USDC (USDG converts to USDC through Deposit).
+
 ## 2026-12-11 — Trade header on phones: one row, no Docs or Deposit icon
 
 On phones (640px and narrower) the trade header wrapped onto two rows: an

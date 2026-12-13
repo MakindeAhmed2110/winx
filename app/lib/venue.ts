@@ -1,15 +1,49 @@
 import { defineChain } from "viem";
 import { arbitrum, bsc, mainnet } from "viem/chains";
 
-/**
- * Which venue the desk trades on. "hyperliquid" (default): the user's own
- * Hyperliquid account, signed by the wallet they connect. "private" is the
- * ZK engine on Robinhood Chain, which trades from a Privy embedded wallet.
- */
-export const VENUE: "hyperliquid" | "private" =
+export type Venue = "hyperliquid" | "private";
+
+/** The build's default: VITE_VENUE=private, otherwise Hyperliquid. */
+export const DEFAULT_VENUE: Venue =
   import.meta.env.VITE_VENUE === "private" ? "private" : "hyperliquid";
 
+const VENUE_KEY = "winx.venue";
+
+function readVenue(): Venue {
+  if (typeof window === "undefined") return DEFAULT_VENUE;
+  try {
+    const saved = window.localStorage.getItem(VENUE_KEY);
+    if (saved === "private" || saved === "hyperliquid") return saved;
+  } catch {
+    // Storage blocked: use the build's default.
+  }
+  return DEFAULT_VENUE;
+}
+
+/**
+ * Which venue the desk trades on, picked with the Private / Hyperliquid
+ * toggle (the build's default until the user picks).
+ * - "hyperliquid": the user's own Hyperliquid account, signed by the wallet
+ *   they connect. Public, USDC margin, Hyperliquid's liquidity and leverage.
+ * - "private": the ZK engine on Robinhood Chain with Winx's own pool. USDG
+ *   margin, capped (lib/usdg-cap).
+ * Read once at load: wallet setup, chains and every desk read it, so
+ * switching saves the choice and reloads the page.
+ */
+export const VENUE: Venue = readVenue();
+
 export const HL_VENUE = VENUE === "hyperliquid";
+
+/** Switch venue: remembered in this browser, applied by a reload. */
+export function setVenue(next: Venue) {
+  if (next === VENUE) return;
+  try {
+    window.localStorage.setItem(VENUE_KEY, next);
+  } catch {
+    return;
+  }
+  window.location.reload();
+}
 
 /**
  * Robinhood Chain mainnet, where users hold ETH and USDG.

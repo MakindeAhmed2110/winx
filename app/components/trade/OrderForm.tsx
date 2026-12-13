@@ -24,6 +24,7 @@ import { LeverageSlider } from "./LeverageSlider";
 import { LensOrderButton } from "./LensOrderButton";
 import { setOrderMotion } from "../../lib/order-motion";
 import { SIDE, SideButton, type Side } from "./SideButton";
+import { VenueToggle } from "./VenueToggle";
 
 /** Figma trims text boxes to cap height; this keeps boxes the same size here. */
 const TRIM = "[text-box:trim-both_cap_alphabetic]";
@@ -328,6 +329,8 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
       data-lens-scope=""
       className={`relative flex h-full min-h-0 flex-col bg-black/[0.82] py-2.5 backdrop-blur-[40.95px] ${STROKE_7}`}
     >
+      {/* Where orders go: Private (Winx pool, USDG) or Hyperliquid (USDC). */}
+      <VenueToggle className="mx-[10px] mb-[10px]" />
       {/* Order type tabs stay fixed above the scrolling form. z-[1] keeps
           the selected tab's outside stroke above content scrolling under it. */}
       <div className="relative z-[1] mx-[10px] mb-[10px] flex h-[38px] shrink-0">

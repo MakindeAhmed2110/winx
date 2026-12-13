@@ -1,0 +1,52 @@
+import { VENUE, setVenue, type Venue } from "../../lib/venue";
+
+const TRIM = "[text-box:trim-both_cap_alphabetic]";
+
+const OPTIONS: { id: Venue; label: string; hint: string }[] = [
+  {
+    id: "private",
+    label: "Private",
+    hint: "Winx pool, USDG margin, hidden trades. Capped at $20 margin and 2x for now.",
+  },
+  {
+    id: "hyperliquid",
+    label: "Hyperliquid",
+    hint: "Hyperliquid's liquidity, USDC margin, any size, up to each market's max leverage. Trades are public.",
+  },
+];
+
+/**
+ * Private / Hyperliquid switch (not in Figma). Picks where orders go; the
+ * choice is remembered and the page reloads to apply it (lib/venue).
+ */
+export function VenueToggle({ className = "" }: { className?: string }) {
+  return (
+    <div
+      role="radiogroup"
+      aria-label="Trading venue"
+      className={`flex h-[30px] shrink-0 gap-1 bg-white/[0.05] p-[3px] ${className}`}
+    >
+      {OPTIONS.map((o) => {
+        const active = VENUE === o.id;
+        return (
+          <button
+            key={o.id}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            title={o.hint}
+            onClick={() => setVenue(o.id)}
+            className={`flex flex-1 items-center justify-center gap-1.5 outline-none transition-colors duration-150 focus-visible:outline focus-visible:outline-1 focus-visible:outline-white/35 motion-reduce:transition-none ${
+              active ? "bg-white/10 text-white" : "text-white/50 hover:text-white/80"
+            }`}
+          >
+            <span className={`font-display text-[11px] font-semibold uppercase tracking-[0.88px] ${TRIM}`}>
+              {o.label}
+            </span>
+            <span className={`text-[10px] opacity-60 ${TRIM}`}>{o.id === "private" ? "USDG" : "USDC"}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
