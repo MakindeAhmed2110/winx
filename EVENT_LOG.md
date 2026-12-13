@@ -2,6 +2,28 @@
 
 Backend and integration changes, newest first.
 
+## 2026-12-13 — Three currencies: Robinhood ETH, USDG, Hyperliquid USDC
+
+Every Deposit, Withdraw and Swap screen now deals only in ETH (Robinhood
+Chain), USDG (Robinhood Chain, Private trading) and USDC (Hyperliquid).
+- New `lib/coin-swap.ts` + `components/trade/CoinSwap.tsx`: one Swap screen,
+  used by both the Hyperliquid and the Private funds windows, for any pair of
+  the three, routed by LI.FI:
+  - From Robinhood ETH/USDG: one Robinhood Chain transaction (USDG approval
+    first, exact amount). Status by tx hash.
+  - From Hyperliquid USDC: `executionType=message`. The wallet signs each of
+    LI.FI's EIP-712 entries on its own network (Relay nonce on Ethereum,
+    Hyperliquid SendAsset on Arbitrum), then the unchanged step plus
+    signatures is POSTed to `/v1/advanced/relay`; status by `taskId`. No gas.
+  - Checked live quotes for all six pairs (Relay, SushiSwap, Nordstern).
+  - Into Hyperliquid needs about $6 or more; Robinhood ETH is needed for gas.
+- Replaced the Hyperliquid spot swap (USDC ↔ HYPE/BTC/ETH/SOL) and the
+  Private Winx-pool swap (ETH → USDG) with CoinSwap.
+- Hyperliquid Deposit sources trimmed to USDG and ETH on Robinhood Chain, and
+  USDC on Ethereum, Arbitrum and BNB Chain (no USDT, BNB or other-chain ETH).
+- Note: CoinSwap uses real USDG on Robinhood Chain mainnet (4663). A build
+  whose private engine runs on testnet (VITE_CHAIN_ID=46630, testnet USDW)
+  trades a different token than the one the swap delivers.
 ## 2026-12-13 — Portfolio chips: USDG, USDC and ETH in both venues
 
 The chips under Total Portfolio showed USDG and ETH on Private, and USDG,
