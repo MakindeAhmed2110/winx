@@ -244,6 +244,8 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
   // USDG is capped: $20 of margin, 2x leverage. The scale still shows the
   // higher steps, struck through.
   const [payToken, setPayToken] = useState<TokenOption["id"]>(coll === "USDC" ? "usdc" : "usdg");
+  // A venue switch changes the collateral; the pay token follows it.
+  useEffect(() => setPayToken(coll === "USDC" ? "usdc" : "usdg"), [coll]);
   const capped = coll === "USDG";
   const maxLeverage = capped ? Math.min(USDG_MAX_LEVERAGE, market.maxLeverage) : market.maxLeverage;
   const capMargin = (text: string) =>

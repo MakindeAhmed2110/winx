@@ -1,6 +1,6 @@
 import { createWalletCreationOnLoginPlugin, type PrivyClientConfig, type WalletListEntry } from "@privy-io/react-auth";
 import { robinhoodTestnet } from "./config";
-import { FUNDING_CHAINS, HL_VENUE, SIGN_IN_CHAIN } from "./venue";
+import { DEFAULT_VENUE, FUNDING_CHAINS, SIGN_IN_CHAIN } from "./venue";
 import { shouldCreateEmbedded } from "./operating-wallet";
 import { privyAppId } from "./privy-env";
 
@@ -38,7 +38,9 @@ const walletCreation = createWalletCreationOnLoginPlugin({
 });
 
 export const privyConfig: PrivyClientConfig = {
-  defaultChain: HL_VENUE ? SIGN_IN_CHAIN : robinhoodTestnet,
+  // Fixed at startup (Privy is configured once). Every chain both venues use is
+  // supported, and the private venue switches the wallet to its chain on its own.
+  defaultChain: DEFAULT_VENUE === "hyperliquid" ? SIGN_IN_CHAIN : robinhoodTestnet,
   supportedChains: [robinhoodTestnet, ...FUNDING_CHAINS],
   loginMethods: ["email", "wallet"],
   appearance: {

@@ -4,11 +4,11 @@ import { useWalletClient } from "wagmi";
 import type { TradeSuccess } from "../components/trade/TradeSuccessModal";
 import { marketById, markets } from "../lib/config";
 import { formatUsdw } from "../lib/format";
+import { useVenue } from "../lib/venue";
 import { refreshHlAccount, useHlAccount, hlBalances } from "../lib/hyperliquid/account";
 import {
   HL_APP_URL,
   HL_TRADE_TESTNET,
-  VENUE,
   agentExchange,
   approveTradingKey,
   formatHlPrice,
@@ -88,7 +88,7 @@ function leverageFor(oid: number): number | undefined {
  * positions panel and portfolio work unchanged. Demo mode wins over this.
  */
 export function useHyperliquidDesk<T extends DeskInput>(real: T): T {
-  const on = VENUE === "hyperliquid" && !demoActive();
+  const on = useVenue() === "hyperliquid" && !demoActive();
   const user = on ? real.address : undefined;
   const account = useHlAccount(user);
   const { data: walletClient } = useWalletClient();
@@ -496,6 +496,13 @@ export function useHyperliquidDesk<T extends DeskInput>(real: T): T {
   );
 
   const dismissSuccess = useCallback(() => setSuccess(null), []);
+
+  // A venue switch starts this desk clean: no message or fill card left over
+  // from the last time it was on.
+  useEffect(() => {
+    setStatus({ kind: "idle", text: "Ready." });
+    setSuccess(null);
+  }, [on]);
 
   if (!on) return real;
 

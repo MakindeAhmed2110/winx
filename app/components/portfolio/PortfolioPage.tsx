@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { HL_VENUE } from "../../lib/venue";
+import { useVenue } from "../../lib/venue";
 import { erc20Abi, formatEther, formatUnits, getAddress } from "viem";
 import { usePublicClient, useReadContract } from "wagmi";
 import { usePrivy } from "@privy-io/react-auth";
@@ -73,6 +73,7 @@ function money(value: number, digits = 2): string {
 
 export function PortfolioPage() {
   const desk = useTradeDesk();
+  const hl = useVenue() === "hyperliquid";
   const privyStatus = usePrivyStatus();
   const marks = useSettlementMarks();
   const [view, setView] = useState<WorthView>("all");
@@ -80,6 +81,8 @@ export function PortfolioPage() {
   const [pane, setPane] = useState<MobilePane>("worth");
   const [accountTab, setAccountTab] = useState<AccountTab>("positions");
   const [cash, setCash] = useState<"deposit" | "withdraw" | "swap" | null>(null);
+  // A venue switch closes the private cash window.
+  useEffect(() => setCash(null), [hl]);
   const [sellAll, setSellAll] = useState(false);
   const [closingAll, setClosingAll] = useState(false);
 
@@ -219,7 +222,7 @@ export function PortfolioPage() {
             {/* On Hyperliquid these open the real Deposit / Withdraw / Swap
                 window; the private venue keeps its USDG cash window. */}
             {(["deposit", "withdraw", "swap"] as const).map((mode) => (
-              <button key={mode} type="button" onClick={() => (HL_VENUE ? openHlFunds(mode) : setCash(mode))}>
+              <button key={mode} type="button" onClick={() => (hl ? openHlFunds(mode) : setCash(mode))}>
                 <span>{mode === "deposit" ? "Deposit" : mode === "withdraw" ? "Withdraw" : "Swap"}</span>
               </button>
             ))}
@@ -333,7 +336,7 @@ export function PortfolioPage() {
               </div>
             ) : null}
             <div className="portfolio-chips">
-              {HL_VENUE ? (
+              {hl ? (
                 <>
                   <span>
                     {/* Wallet USDG on Robinhood testnet, same icon size as ETH. */}
@@ -352,7 +355,7 @@ export function PortfolioPage() {
               <span>
                 {/* The icon morphs with its value, so the whole chip blurs across. */}
                 <BlurMorph morphKey={view} variant="stage">
-                  {HL_VENUE ? (
+                  {hl ? (
                     // Hyperliquid: the USDC in the user's Hyperliquid account (its total value).
                     <>
                       <img src="/assets/usdc.svg" alt="USDC" width={16} height={16} />

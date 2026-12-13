@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from "react";
 import { defineChain } from "viem";
 import { arbitrum, bsc, mainnet } from "viem/chains";
 
@@ -20,6 +21,9 @@ function readVenue(): Venue {
   return DEFAULT_VENUE;
 }
 
+let current: Venue = readVenue();
+const listeners = new Set<() => void>();
+
 /**
  * Which venue the desk trades on, picked with the Private / Hyperliquid
  * toggle (the build's default until the user picks).
@@ -27,22 +31,39 @@ function readVenue(): Venue {
  *   they connect. Public, USDC margin, Hyperliquid's liquidity and leverage.
  * - "private": the ZK engine on Robinhood Chain with Winx's own pool. USDG
  *   margin, capped (lib/usdg-cap).
- * Read once at load: wallet setup, chains and every desk read it, so
- * switching saves the choice and reloads the page.
+ * Live: components read it with `useVenue()` and re-render on a switch;
+ * plain functions read `getVenue()` at the moment they run.
  */
-export const VENUE: Venue = readVenue();
+export function getVenue(): Venue {
+  return current;
+}
 
-export const HL_VENUE = VENUE === "hyperliquid";
+export function isHlVenue() {
+  return current === "hyperliquid";
+}
 
-/** Switch venue: remembered in this browser, applied by a reload. */
+/** Switch venue: remembered in this browser, applied at once (no reload). */
 export function setVenue(next: Venue) {
-  if (next === VENUE) return;
+  if (next === current) return;
+  current = next;
   try {
     window.localStorage.setItem(VENUE_KEY, next);
   } catch {
-    return;
+    // Storage blocked: the switch still holds for this visit.
   }
-  window.location.reload();
+  for (const listener of listeners) listener();
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+/** The current venue; re-renders the component when the toggle switches. */
+export function useVenue(): Venue {
+  return useSyncExternalStore(subscribe, getVenue, () => DEFAULT_VENUE);
 }
 
 /**

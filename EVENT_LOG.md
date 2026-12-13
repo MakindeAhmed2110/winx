@@ -2,6 +2,27 @@
 
 Backend and integration changes, newest first.
 
+## 2026-12-13 — Venue switch without a reload
+
+The Private / Hyperliquid toggle used to reload the page. It now applies at once.
+- `lib/venue.ts` is a live store: `useVenue()` in components (re-renders on a
+  switch), `getVenue()` / `isHlVenue()` in plain code, `setVenue()` saves the
+  choice (localStorage `winx.venue`) and notifies. `VENUE` / `HL_VENUE`
+  constants are gone. `VITE_VENUE` still sets the default.
+- Wallet setup serves both venues from the start: wagmi and Privy already list
+  every chain both use; Privy's default chain is fixed at startup from the
+  build default. The Robinhood chain guard, the wrong-network pill and the
+  sign-in chain follow the live venue.
+- Header, Portfolio, order form, phone sheet, market leverage badges
+  (`useListedLeverage`), settlement marks and both desks re-read it.
+- No stale state: a switch closes the other venue's money windows, resets the
+  order form to that venue's starting leverage and size, clears typed
+  limit/TP/SL prices, status and fill cards, and the pay token follows the
+  collateral.
+- Private upkeep (server stops, heartbeats, fired-stop payouts) now runs while
+  any private position is open, even with Hyperliquid on screen, so switching
+  never leaves private TP/SL unwatched.
+
 ## 2026-12-13 — Private / Hyperliquid toggle
 
 The venue was fixed at build time (`VITE_VENUE`). Now the user picks it.

@@ -48,7 +48,7 @@ import {
   StopSignatureDenied,
   wasDeclined,
 } from "../lib/stops";
-import { VENUE } from "../lib/venue";
+import { getVenue, useVenue, type Venue } from "../lib/venue";
 import {
   addLimitOrder,
   addNote,
@@ -119,7 +119,7 @@ async function mainnetCallFees(publicClient: PublicClient | undefined) {
 
 /** Private desk trades inside the USDG cap. The proof still uses the engine max. */
 function tradableLeverage(marketMax: number) {
-  if (VENUE !== "private" || marketMax <= 0) return marketMax;
+  if (getVenue() !== "private" || marketMax <= 0) return marketMax;
   return Math.min(marketMax, USDG_MAX_LEVERAGE);
 }
 
@@ -128,7 +128,7 @@ function orderLeverage(chosen: number, marketMax: number) {
 }
 
 function assertUsdgCap(noteAmount: bigint) {
-  if (VENUE !== "private") return;
+  if (getVenue() !== "private") return;
   const cap = parseUnits(String(USDG_MAX_MARGIN), 6);
   if (noteAmount > cap) throw new Error(`USDG orders are capped at ${USDG_MAX_MARGIN} for now.`);
 }
@@ -405,7 +405,14 @@ export function validateTpSl(args: {
   return { takeProfitPrice, stopLossPrice };
 }
 
+/** Order form starting values for each venue. */
+const VENUE_START: Record<Venue, { leverage: number; sizeUsd: string }> = {
+  private: { leverage: USDG_MAX_LEVERAGE, sizeUsd: USDG_MAX_MARGIN.toFixed(2) },
+  hyperliquid: { leverage: 40, sizeUsd: "400" },
+};
+
 export function useTradeDesk() {
+  const venue = useVenue();
   const { address: wagmiAddress, isConnected, chainId } = useAccount();
   const publicClient = usePublicClient({ chainId: robinhoodTestnet.id });
   const { data: walletClient } = useWalletClient({ chainId: robinhoodTestnet.id });
@@ -427,7 +434,7 @@ export function useTradeDesk() {
     marketParam != null && marketParam in markets ? (marketParam as MarketKey) : "btc",
   );
   const [isLong, setIsLong] = useState(true);
-  const [leverage, setLeverage] = useState(VENUE === "private" ? USDG_MAX_LEVERAGE : 40);
+  const [leverage, setLeverage] = useState(() => VENUE_START[getVenue()].leverage);
 
   useEffect(() => {
     if (marketParam == null || !(marketParam in markets)) return;
@@ -437,7 +444,7 @@ export function useTradeDesk() {
     if (max > 0) setLeverage(max);
   }, [marketParam]);
   const [orderType, setOrderType] = useState<"market" | "limit" | "trigger">("market");
-  const [sizeUsd, setSizeUsd] = useState(VENUE === "private" ? USDG_MAX_MARGIN.toFixed(2) : "400");
+  const [sizeUsd, setSizeUsd] = useState(() => VENUE_START[getVenue()].sizeUsd);
   const [limitPrice, setLimitPrice] = useState("");
   const [takeProfitPrice, setTakeProfitPrice] = useState("");
   const [stopLossPrice, setStopLossPrice] = useState("");
@@ -445,6 +452,24 @@ export function useTradeDesk() {
   const [success, setSuccess] = useState<TradeSuccess | null>(null);
   const [notes, setNotes] = useState<LocalNote[]>([]);
   const [positions, setPositions] = useState<LocalPosition[]>([]);
+  // Private upkeep (server stops, heartbeats, fired-stop payouts) keeps running
+  // while the Hyperliquid side is on screen, as long as private positions are open.
+  const privateUpkeep = venue === "private" || positions.length > 0;
+  // A venue switch starts the order form on that venue's limits, with no
+  // half-typed prices or old messages carried over.
+  const venueSeen = useRef(venue);
+  useEffect(() => {
+    if (venueSeen.current === venue) return;
+    venueSeen.current = venue;
+    const start = VENUE_START[venue];
+    setLeverage(Math.min(start.leverage, tradableLeverage(markets[marketKey].maxLeverage) || start.leverage));
+    setSizeUsd(start.sizeUsd);
+    setLimitPrice("");
+    setTakeProfitPrice("");
+    setStopLossPrice("");
+    setStatus({ kind: "idle", text: "Ready." });
+    setSuccess(null);
+  }, [venue, marketKey]);
   const [limitOrders, setLimitOrders] = useState<LocalLimitOrder[]>([]);
   const [ethDisplay, setEthDisplay] = useState("—");
   const [bottomTab, setBottomTab] = useState<
@@ -773,7 +798,7 @@ export function useTradeDesk() {
   const armingRef = useRef(new Set<string>());
   const armRemoteStop = useCallback(
     async (pos: LocalPosition): Promise<"armed" | "local" | "skipped"> => {
-      if (VENUE !== "private" || !address) return "skipped";
+      if (!address) return "skipped";
       const key = pos.commitment.toLowerCase();
       const tp = pos.takeProfitPrice || "";
       const sl = pos.stopLossPrice || "";
@@ -846,12 +871,11 @@ export function useTradeDesk() {
 
   // Hand each private stop to the server once, so it can still close after this tab is gone.
   useEffect(() => {
-    if (VENUE !== "private" || !address || !walletClient) return;
+    if (!privateUpkeep || !address || !walletClient) return;
     for (const pos of positions) void armRemoteStop(pos);
-  }, [address, walletClient, positions, armRemoteStop]);
+  }, [privateUpkeep, address, walletClient, positions, armRemoteStop]);
 
   useEffect(() => {
-    if (VENUE !== "private") return;
     const live = new Set(
       loadStore().positions.filter((p) => p.takeProfitPrice || p.stopLossPrice).map((p) => p.commitment.toLowerCase()),
     );
@@ -861,14 +885,14 @@ export function useTradeDesk() {
   }, [positions]);
 
   useEffect(() => {
-    if (VENUE !== "private" || !address) return;
+    if (!privateUpkeep || !address) return;
     void heartbeatStops();
     const id = window.setInterval(() => void heartbeatStops(), 8_000);
     return () => window.clearInterval(id);
-  }, [address]);
+  }, [privateUpkeep, address]);
 
   useEffect(() => {
-    if (VENUE !== "private" || !address || !publicClient || !walletClient) return;
+    if (!privateUpkeep || !address || !publicClient || !walletClient) return;
     let cancelled = false;
     void (async () => {
       let fired: Awaited<ReturnType<typeof peekFired>> = [];
@@ -927,7 +951,7 @@ export function useTradeDesk() {
     return () => {
       cancelled = true;
     };
-  }, [address, publicClient, walletClient, signStop, refreshLocal, pushBackup]);
+  }, [privateUpkeep, address, publicClient, walletClient, signStop, refreshLocal, pushBackup]);
 
   const onWithdraw = useCallback(async (only?: LocalNote) => {
     if (!(await ensureSigner())) return;
@@ -2622,7 +2646,7 @@ export function useTradeDesk() {
     needsDeposit: false,
   };
   // `?demo=1` on the dev server swaps in the pretend account (lib/demo-account);
-  // otherwise trading goes to Hyperliquid unless VITE_VENUE=private.
+  // otherwise trading goes wherever the Private / Hyperliquid toggle points (lib/venue).
   return useHyperliquidDesk(useDemoDesk(desk));
 }
 

@@ -9,7 +9,7 @@ import {
   formatUsd,
 } from "../../lib/format";
 import { rangeSpec, type ListedMarket, type RangeId } from "../../lib/markets-board";
-import { listedLeverage } from "../../lib/usdg-cap";
+import { useListedLeverage } from "../../lib/usdg-cap";
 import { BlurMorph } from "../BlurMorph";
 import { MarketIcon } from "../trade/MarketIcon";
 import { Sparkline } from "./Sparkline";
@@ -122,6 +122,7 @@ export function MarketsTable({
   onPick,
   listOnly = false,
 }: Props) {
+  const listedLeverage = useListedLeverage();
   const [sort, setSort] = useState<{ key: SortKey; dir: "asc" | "desc" }>({
     key: "oi",
     dir: "desc",

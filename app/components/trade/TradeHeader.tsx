@@ -6,7 +6,7 @@ import { EmbeddedSendModal, PortfolioCashModal } from "../portfolio/PortfolioCas
 import { onOpenEmbeddedSend } from "../../lib/embedded-send";
 import { DEMO_ADDRESS, demoActive } from "../../lib/demo-account";
 import { useOperatingAddress, useTradingAddress } from "../../lib/operating-wallet";
-import { HL_VENUE } from "../../lib/venue";
+import { useVenue } from "../../lib/venue";
 import { HlFundsModal, onOpenHlFunds, type FundsTab } from "./HlFundsModal";
 import { SettingsMenu } from "./SettingsMenu";
 
@@ -27,9 +27,10 @@ export function TradeHeader({ onFaucetClaimed }: { onFaucetClaimed?: () => void 
   // So do Portfolio's Deposit, Withdraw and Swap buttons, each on its own.
   // Pages stay mounted (hidden) after a visit, so only the header on screen answers.
   const headerRef = useRef<HTMLElement>(null);
+  const hl = useVenue() === "hyperliquid";
   useEffect(
     () =>
-      HL_VENUE
+      hl
         ? onOpenHlFunds((tab) => {
             if (!headerRef.current?.getClientRects().length) return;
             setFundsTab(tab);
@@ -41,8 +42,13 @@ export function TradeHeader({ onFaucetClaimed }: { onFaucetClaimed?: () => void 
             if (!headerRef.current?.getClientRects().length) return;
             setSendOpen(true);
           }),
-    [],
+    [hl],
   );
+  // A venue switch closes the other venue's money windows.
+  useEffect(() => {
+    setDepositOpen(false);
+    setSendOpen(false);
+  }, [hl]);
 
   return (
     // Figma "Header" (Device=Desktop): 59px tall, 25px side padding, no fill
@@ -121,7 +127,7 @@ export function TradeHeader({ onFaucetClaimed }: { onFaucetClaimed?: () => void 
         <SettingsMenu />
       </div>
       {/* On Hyperliquid, Deposit moves real USDC in from any network (and back out). */}
-      {HL_VENUE ? (
+      {hl ? (
         <HlFundsModal key={fundsOpens} open={depositOpen} initialTab={fundsTab} tabs={fundsTabs} onClose={() => setDepositOpen(false)} />
       ) : depositOpen ? (
         <PortfolioCashModal
@@ -132,7 +138,7 @@ export function TradeHeader({ onFaucetClaimed }: { onFaucetClaimed?: () => void 
           onDone={() => onFaucetClaimed?.()}
         />
       ) : null}
-      {!HL_VENUE && sendOpen ? (
+      {!hl && sendOpen ? (
         <EmbeddedSendModal onClose={() => setSendOpen(false)} onDone={() => onFaucetClaimed?.()} />
       ) : null}
     </header>

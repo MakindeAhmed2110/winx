@@ -7,7 +7,7 @@ import { http } from "viem";
 import { useAccount, useSwitchChain } from "wagmi";
 import { NeutralizePrivyDialogs } from "./components/auth/NeutralizePrivyDialogs";
 import { robinhoodTestnet } from "./lib/config";
-import { FUNDING_CHAINS, HL_VENUE } from "./lib/venue";
+import { FUNDING_CHAINS, useVenue } from "./lib/venue";
 import { tradingWalletForWagmi } from "./lib/operating-wallet";
 import { privyAppId, privyConfig } from "./lib/privy";
 
@@ -24,17 +24,18 @@ const wagmiConfig = createConfig({
 function RobinhoodChainGuard({ children }: { children: ReactNode }) {
   const { isConnected, chainId } = useAccount();
   const { switchChain } = useSwitchChain();
+  const venue = useVenue();
 
   useEffect(() => {
     // Hyperliquid needs no particular network; deposits switch as they go.
-    if (HL_VENUE || !isConnected) return;
+    if (venue === "hyperliquid" || !isConnected) return;
     if (chainId === robinhoodTestnet.id) return;
     try {
       switchChain({ chainId: robinhoodTestnet.id });
     } catch {
       // Wallet may reject — ConnectButton still offers a manual switch.
     }
-  }, [isConnected, chainId, switchChain]);
+  }, [venue, isConnected, chainId, switchChain]);
 
   return <>{children}</>;
 }

@@ -2,7 +2,7 @@ import { usePrivy } from "@privy-io/react-auth";
 import { useEffect, useRef, useState } from "react";
 import { useAccount, useDisconnect, useSwitchChain } from "wagmi";
 import { robinhoodTestnet } from "../../lib/config";
-import { HL_VENUE } from "../../lib/venue";
+import { useVenue } from "../../lib/venue";
 import { dismissPrivyModals } from "../../lib/dismiss-privy";
 import {
   embeddedWalletAddress,
@@ -38,6 +38,7 @@ function clearPrivyLocalState() {
 export default function ConnectedPrivyButton() {
   const { ready, authenticated, logout, user } = usePrivy();
   const { address, chainId } = useAccount();
+  const venue = useVenue();
   const { disconnectAsync, connectors } = useDisconnect();
   const { switchChain } = useSwitchChain();
   const [open, setOpen] = useState(false);
@@ -93,7 +94,7 @@ export default function ConnectedPrivyButton() {
   }
 
   // Hyperliquid works from any network, so there's no "wrong" one.
-  const wrong = !HL_VENUE && chainId != null && chainId !== robinhoodTestnet.id;
+  const wrong = venue === "private" && chainId != null && chainId !== robinhoodTestnet.id;
   const short = display
     ? display.startsWith("0x")
       ? `${display.slice(0, 6)}…${display.slice(-4)}`

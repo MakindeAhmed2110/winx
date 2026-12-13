@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { markets } from "../../lib/config";
-import { listedLeverage } from "../../lib/usdg-cap";
+import { useListedLeverage } from "../../lib/usdg-cap";
 import { formatUsd } from "../../lib/format";
 import type { MarketKey } from "../../hooks/useTradeDesk";
 import { useCmcQuote } from "../../hooks/useCmcQuote";
@@ -375,6 +375,7 @@ function MarketRow({
   onPick: (key: MarketKey) => void;
   onToggleWatch: (key: string) => void;
 }) {
+  const listedLeverage = useListedLeverage();
   const m = markets[marketKey];
   const { data: stats } = useMarketStats(m.extendedMarket, 5000);
   const live = useLiveMark(m.extendedMarket);

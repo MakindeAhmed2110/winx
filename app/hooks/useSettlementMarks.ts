@@ -3,7 +3,8 @@ import { useLiveMark } from "./use-live-mark";
 import { useMarketStats } from "./use-market-stats";
 import { useRhQuote } from "./useRhQuote";
 import { useHyperliquidMids } from "./useHyperliquidMid";
-import { VENUE, hlCoinFor } from "../lib/hyperliquid/client";
+import { hlCoinFor } from "../lib/hyperliquid/client";
+import { useVenue } from "../lib/venue";
 import { demoActive } from "../lib/demo-account";
 
 /**
@@ -50,7 +51,7 @@ export function useSettlementMarks(): Record<number, number | null> {
 
   // Trading on Hyperliquid: crypto positions are marked at the prices of the
   // network they trade on (testnet prices differ from the real ones).
-  const onHl = VENUE === "hyperliquid" && !demoActive();
+  const onHl = useVenue() === "hyperliquid" && !demoActive();
   const hlMids = useHyperliquidMids("trade", onHl);
 
   const marks: Record<number, number | null> = {

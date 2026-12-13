@@ -10,7 +10,6 @@ import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
  */
 export const HL_TRADE_TESTNET = import.meta.env.VITE_HL_TRADE_TESTNET === "1";
 
-export { VENUE } from "../venue";
 
 export const HL_APP_URL = HL_TRADE_TESTNET ? "https://app.hyperliquid-testnet.xyz" : "https://app.hyperliquid.xyz";
 

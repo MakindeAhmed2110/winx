@@ -1,4 +1,4 @@
-import { VENUE, setVenue, type Venue } from "../../lib/venue";
+import { setVenue, useVenue, type Venue } from "../../lib/venue";
 
 const TRIM = "[text-box:trim-both_cap_alphabetic]";
 
@@ -17,9 +17,10 @@ const OPTIONS: { id: Venue; label: string; hint: string }[] = [
 
 /**
  * Private / Hyperliquid switch (not in Figma). Picks where orders go; the
- * choice is remembered and the page reloads to apply it (lib/venue).
+ * choice is remembered and applies at once, without a reload (lib/venue).
  */
 export function VenueToggle({ className = "" }: { className?: string }) {
+  const venue = useVenue();
   return (
     <div
       role="radiogroup"
@@ -27,7 +28,7 @@ export function VenueToggle({ className = "" }: { className?: string }) {
       className={`flex h-[30px] shrink-0 gap-1 bg-white/[0.05] p-[3px] ${className}`}
     >
       {OPTIONS.map((o) => {
-        const active = VENUE === o.id;
+        const active = venue === o.id;
         return (
           <button
             key={o.id}

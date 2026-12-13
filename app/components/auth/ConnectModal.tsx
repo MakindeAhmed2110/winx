@@ -16,7 +16,7 @@ import {
 } from "viem";
 import { useDisconnect } from "wagmi";
 import { robinhoodTestnet } from "../../lib/config";
-import { HL_VENUE, SIGN_IN_CHAIN } from "../../lib/venue";
+import { SIGN_IN_CHAIN, isHlVenue } from "../../lib/venue";
 import { dismissPrivyModals } from "../../lib/dismiss-privy";
 import {
   installUrlFor,
@@ -210,11 +210,12 @@ function ConnectModalBody({ onClose }: { onClose: () => void }) {
     // EIP-55 checksum is required for Privy SIWE verification
     const address = getAddress(await requestAccounts(provider));
     // Hyperliquid: sign in from whatever network the wallet is on.
-    if (!HL_VENUE) await ensureChain(provider);
+    const hl = isHlVenue();
+    if (!hl) await ensureChain(provider);
 
     const message = await generateSiweMessage({
       address,
-      chainId: `eip155:${HL_VENUE ? SIGN_IN_CHAIN.id : robinhoodTestnet.id}`,
+      chainId: `eip155:${hl ? SIGN_IN_CHAIN.id : robinhoodTestnet.id}`,
     });
     const signature = await signSiweMessage(provider, address, message);
 
