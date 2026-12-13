@@ -551,7 +551,7 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
               />
               {venue !== "hyperliquid" && market.tradable ? (
                 <p className={`${T11} text-white/45`}>
-                  Orders sign from this wallet. It needs ETH for gas.
+                  Orders sign from this wallet. It needs a little ETH on Robinhood Chain for gas.
                 </p>
               ) : null}
             </div>

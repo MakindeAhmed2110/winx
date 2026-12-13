@@ -2,6 +2,19 @@
 
 Backend and integration changes, newest first.
 
+## 2026-12-13 — Private orders: reserve less ETH for gas on Robinhood Chain
+
+A wallet with 0.000143 ETH on Robinhood Chain got "needs ETH for gas": before
+signing, wallets check gas cap x maxFeePerGas, and the app asked for a 0.05
+gwei tip on top of 2x base (about 0.09 gwei), so an order reserved ~0.00018 ETH.
+- `mainnetCallFees`: tip 0.001 gwei (Robinhood Chain is Arbitrum Nitro, which
+  charges the base fee only), cap still 2x base. ~0.041 gwei at today's base.
+- `APPROVE_GAS` 400k → 100k (a USDG approve uses ~50k).
+- An order now reserves ~0.00007 ETH instead of ~0.00018. Actual spend is
+  gas used x base fee, far less.
+- Message now says the ETH must be on Robinhood Chain, about how much, and
+  that ETH on Ethereum or Arbitrum doesn't count. Order form hint likewise.
+
 ## 2026-12-13 — Swap out of Hyperliquid: sign on the confirmed network
 
 Message 1 (Relay's NonceMapping, signed on Ethereum) still failed with

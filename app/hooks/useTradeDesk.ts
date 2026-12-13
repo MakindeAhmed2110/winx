@@ -99,18 +99,22 @@ const CLOSE_LEAD_S = 8n;
 /** Seconds that must remain after the proof so the server can still hit that second. */
 const CLOSE_SLACK_S = 4n;
 const CLOSE_GAS = 1_600_000n;
-const APPROVE_GAS = 400_000n;
+/** A USDG approve uses ~50k gas; the cap is what the wallet reserves ETH for. */
+const APPROVE_GAS = 100_000n;
 const PROOF_GAS = 1_600_000n;
 
 /**
- * Robinhood mainnet gas is ~0.02 gwei. A wallet that fills a mainnet-sized
- * fee against the 1.6M gas cap treats 0.006 ETH as not enough.
+ * Robinhood mainnet gas is ~0.02 gwei. Before signing, a wallet checks it
+ * holds gas cap x maxFeePerGas, so a large fee cap makes a small balance look
+ * short. Robinhood Chain runs on Arbitrum Nitro, which charges the base fee
+ * only (no tip), so the tip is a token 0.001 gwei and the cap 2x base.
+ * At 0.02 gwei base an order reserves ~0.00007 ETH (was ~0.00018).
  */
 async function mainnetCallFees(publicClient: PublicClient | undefined) {
   if (robinhoodTestnet.id !== 4663 || !publicClient) return {};
   const block = await publicClient.getBlock();
   const base = block.baseFeePerGas ?? 20_000_000n;
-  const maxPriorityFeePerGas = 50_000_000n;
+  const maxPriorityFeePerGas = 1_000_000n;
   return {
     maxFeePerGas: base * 2n + maxPriorityFeePerGas,
     maxPriorityFeePerGas,
@@ -137,7 +141,7 @@ function txError(e: unknown): string {
   const msg = e instanceof Error ? e.message : String(e);
   if (/insufficient funds|total cost \(gas/i.test(msg)) {
     if (robinhoodTestnet.id === 4663) {
-      return "This wallet needs ETH for gas. Deposit ETH, then place the order again.";
+      return "This wallet needs a little more ETH on Robinhood Chain for gas (about 0.0001 ETH per order). ETH on Ethereum or Arbitrum doesn't count. Add some, or swap a little USDG to ETH, then place the order again.";
     }
     return "This wallet needs ETH for gas. Tap Faucet, then swipe again.";
   }
