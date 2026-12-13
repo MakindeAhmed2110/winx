@@ -1,8 +1,8 @@
 import { ExchangeClient } from "@nktkas/hyperliquid";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { erc20Abi, formatEther, formatUnits, type Address } from "viem";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { erc20Abi, type Address } from "viem";
 import { mainnet } from "viem/chains";
-import { useAccount, usePublicClient, useSendTransaction, useSwitchChain, useWalletClient, useWriteContract } from "wagmi";
+import { useAccount, useSendTransaction, useSwitchChain, useWalletClient, useWriteContract } from "wagmi";
 import { allowPrivyModal, blockPrivyModal } from "../../lib/dismiss-privy";
 import { hlBalances, refreshHlAccount, useHlAccount } from "../../lib/hyperliquid/account";
 import { agentExchange, approveTradingKey, hlErrorText, hlInfo, hlTransport } from "../../lib/hyperliquid/client";
@@ -20,15 +20,7 @@ import {
   type DepositQuote,
   type SourceBalance,
 } from "../../lib/hyperliquid/funding";
-import { addresses, robinhoodTestnet } from "../../lib/config";
 import { useOperatingAddress } from "../../lib/operating-wallet";
-import {
-  parseEthInput,
-  quoteEthToUsdw,
-  USDW_SWAP,
-  USDW_SWAP_GAS_ETH,
-  usdwSwapAbi,
-} from "../../lib/usdw-swap";
 import { AmountBox, useSwapMotion } from "../portfolio/PortfolioCashModal";
 import { Popup, PopupRow } from "../Popup";
 
@@ -91,7 +83,7 @@ export function HlFundsModal({
   tabs?: boolean;
   onClose: () => void;
 }) {
-  // Portfolio's buttons open one window per action, like the USDW cash
+  // Portfolio's buttons open one window per action, like the Private (USDG) cash
   // popups; only the navbar's Deposit adds the tab row to switch between them.
   const [tab, setTab] = useState<Tab>(initialTab);
   const [busy, setBusy] = useState(false);
@@ -523,9 +515,8 @@ function WithdrawBody({ onBusy, onClose }: { onBusy: (busy: boolean) => void; on
 
 // ── Swap ─────────────────────────────────────────────────────────────────────
 // Spot swaps run on Hyperliquid, inside the same account, as a market order
-// (IOC with a small price limit). One side of those is always USDC.
-// USDW is the Winx pool on Robinhood testnet: ETH in, USDW out. It is not a
-// Hyperliquid market, so picking USDW leaves the USDC pair.
+// (IOC with a small price limit). One side is always USDC, the Hyperliquid
+// currency. USDG and the Winx pool belong to the Private side (its own Swap).
 
 const SWAP_COINS = [
   { symbol: "HYPE", hl: "HYPE", icon: "/assets/hype.png" },
@@ -576,9 +567,6 @@ function SwapBody({ onBusy, onClose }: { onBusy: (busy: boolean) => void; onClos
   const user = useOperatingAddress();
   const account = useHlAccount(user);
   const { data: walletClient } = useWalletClient();
-  const { switchChainAsync } = useSwitchChain();
-  const { writeContractAsync } = useWriteContract();
-  const publicClient = usePublicClient({ chainId: robinhoodTestnet.id });
   const [pairs, setPairs] = useState<Map<string, SpotPair> | null>(null);
   const [held, setHeld] = useState<Map<string, number>>(new Map());
   const [side, setSide] = useState<{ pay: string; get: string }>({ pay: "USDC", get: "HYPE" });
@@ -586,10 +574,6 @@ function SwapBody({ onBusy, onClose }: { onBusy: (busy: boolean) => void; onClos
   const [error, setError] = useState<string | null>(null);
   const [working, setWorking] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
-  const [testnetEth, setTestnetEth] = useState(0);
-  const [usdwBal, setUsdwBal] = useState(0);
-  const [quoted, setQuoted] = useState(0n);
-  const [ethRate, setEthRate] = useState<number | null>(null);
 
   // Prices every few seconds while open.
   useEffect(() => {
@@ -624,48 +608,14 @@ function SwapBody({ onBusy, onClose }: { onBusy: (busy: boolean) => void; onClos
     void loadHeld().catch(() => undefined);
   }, [loadHeld]);
 
-  const loadWallet = useCallback(async () => {
-    if (!user) return;
-    const client = chainClient(robinhoodTestnet);
-    const [eth, usdw] = await Promise.all([
-      client.getBalance({ address: user }),
-      client.readContract({
-        address: addresses.usdw,
-        abi: erc20Abi,
-        functionName: "balanceOf",
-        args: [user],
-      }),
-    ]);
-    setTestnetEth(Number(formatEther(eth)));
-    setUsdwBal(Number(usdw) / 1e6);
-  }, [user]);
-  useEffect(() => {
-    void loadWallet().catch(() => undefined);
-    const timer = setInterval(() => void loadWallet().catch(() => undefined), 8_000);
-    return () => clearInterval(timer);
-  }, [loadWallet]);
-  useEffect(() => {
-    let cancelled = false;
-    quoteEthToUsdw(10n ** 18n)
-      .then((out) => !cancelled && setEthRate(Number(out) / 1e6))
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
   const usdcFree = hlBalances(account).available;
-  const toUsdw = side.pay === "ETH" && side.get === "USDW";
-  const usdwLeg = side.pay === "USDW" || side.get === "USDW";
   const balanceOf = (symbol: string) => {
-    if (symbol === "USDW") return usdwBal;
-    if (usdwLeg && symbol === "ETH") return testnetEth;
     if (symbol === "USDC") return usdcFree;
     return held.get(symbol) ?? 0;
   };
   const coin = side.pay === "USDC" ? side.get : side.pay;
   const isBuy = side.pay === "USDC";
-  const pair = usdwLeg ? null : (pairs?.get(coin) ?? null);
+  const pair = pairs?.get(coin) ?? null;
   const pay = Number(amount) || 0;
   const usdValue = pair ? (isBuy ? pay : pay * pair.mid) : 0;
   const receive = pair && pay > 0 ? (isBuy ? pay / pair.mid : pay * pair.mid) * (1 - SPOT_FEE) : 0;
@@ -687,19 +637,8 @@ function SwapBody({ onBusy, onClose }: { onBusy: (busy: boolean) => void; onClos
     setAmount("");
     setFlipped((f) => !f);
   };
-  // Spot: one side is always USDC. USDW is the testnet pool (ETH in only).
+  // Spot: one side is always USDC.
   const pick = (which: "pay" | "get") => (token: string) => {
-    if (token === "USDW") {
-      setSide({ pay: "ETH", get: "USDW" });
-      setAmount("");
-      return;
-    }
-    if (side.pay === "USDW" || side.get === "USDW") {
-      if (token === "USDC" || token === "ETH") setSide(which === "pay" ? { pay: token === "ETH" ? "ETH" : "USDC", get: token === "ETH" ? "USDC" : "HYPE" } : { pay: token === "ETH" ? "USDC" : "HYPE", get: token === "ETH" ? "ETH" : "USDC" });
-      else setSide(which === "pay" ? { pay: token, get: "USDC" } : { pay: "USDC", get: token });
-      setAmount("");
-      return;
-    }
     const other = which === "pay" ? side.get : side.pay;
     if (token === other) return flip();
     if (token === "USDC") setSide(which === "pay" ? { pay: "USDC", get: other === "USDC" ? "HYPE" : other } : { pay: other === "USDC" ? "HYPE" : other, get: "USDC" });
@@ -707,23 +646,7 @@ function SwapBody({ onBusy, onClose }: { onBusy: (busy: boolean) => void; onClos
     setAmount("");
   };
 
-  useEffect(() => {
-    if (!toUsdw) return;
-    const wei = parseEthInput(amount);
-    if (!wei || wei <= 0n) {
-      setQuoted(0n);
-      return;
-    }
-    let cancelled = false;
-    quoteEthToUsdw(wei)
-      .then((out) => !cancelled && setQuoted(out))
-      .catch(() => !cancelled && setQuoted(0n));
-    return () => {
-      cancelled = true;
-    };
-  }, [toUsdw, amount]);
-
-  const spotProblem = !user
+  const problem = !user
     ? "Connect your wallet first."
     : pairs && !pair
       ? `${coin} can't be swapped right now.`
@@ -734,61 +657,7 @@ function SwapBody({ onBusy, onClose }: { onBusy: (busy: boolean) => void; onClos
           : usdValue < SWAP_MIN_USD
             ? `Hyperliquid's smallest swap is ${usd(SWAP_MIN_USD)}.`
             : null;
-  const usdwProblem = !user
-    ? "Connect your wallet first."
-    : side.pay !== "ETH" || side.get !== "USDW"
-      ? "This pool only swaps ETH into USDW."
-      : pay === 0
-        ? null
-        : pay + USDW_SWAP_GAS_ETH > testnetEth + 1e-12
-          ? "Not enough ETH on Robinhood testnet. Leave a little for gas."
-          : quoted === 0n
-            ? "Amount is too small."
-            : null;
-  const problem = usdwLeg ? usdwProblem : spotProblem;
-
-  async function runUsdw() {
-    if (!user || problem || pay <= 0) return;
-    const wei = parseEthInput(amount);
-    if (!wei || wei <= 0n) return;
-    onBusy(true);
-    setError(null);
-    try {
-      setWorking("Switching to Robinhood testnet…");
-      await withWallet(() => switchChainAsync({ chainId: robinhoodTestnet.id }));
-      const fresh = await quoteEthToUsdw(wei);
-      if (fresh <= 0n) throw new Error("Amount is too small.");
-      setWorking("Confirm the swap in your wallet…");
-      const hash = await withWallet(() =>
-        writeContractAsync({
-          address: USDW_SWAP,
-          abi: usdwSwapAbi,
-          functionName: "swap",
-          value: wei,
-          chainId: robinhoodTestnet.id,
-        }),
-      );
-      setWorking("ETH sent. Waiting for USDW…");
-      if (publicClient) {
-        const receipt = await publicClient.waitForTransactionReceipt({ hash });
-        if (receipt.status === "reverted") throw new Error("Swap reverted. Nothing was taken.");
-      }
-      const got = Number(formatUnits(fresh, 6));
-      setDone(`Swapped ${amount} ETH for ${got.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDW.`);
-      void loadWallet().catch(() => undefined);
-    } catch (err) {
-      setError(userText(err));
-    } finally {
-      setWorking(null);
-      onBusy(false);
-    }
-  }
-
   async function run() {
-    if (usdwLeg) {
-      await runUsdw();
-      return;
-    }
     if (!user || !pair || problem || pay <= 0) return;
     onBusy(true);
     setError(null);
@@ -861,8 +730,8 @@ function SwapBody({ onBusy, onClose }: { onBusy: (busy: boolean) => void; onClos
   }
 
   const fmt = (symbol: string, n: number) =>
-    symbol === "USDC" || symbol === "USDW" ? n.toFixed(2) : n.toFixed(6).replace(/\.?0+$/, "") || "0";
-  const receiveText = toUsdw ? (quoted > 0n ? (Number(quoted) / 1e6).toFixed(2) : "0") : receive ? fmt(side.get, receive) : "0";
+    symbol === "USDC" ? n.toFixed(2) : n.toFixed(6).replace(/\.?0+$/, "") || "0";
+  const receiveText = receive ? fmt(side.get, receive) : "0";
   const payText: BoxText = {
     label: "You pay",
     value: amount,
@@ -896,9 +765,7 @@ function SwapBody({ onBusy, onClose }: { onBusy: (busy: boolean) => void; onClos
                 balanceOf(side.pay) > 0 && !working && !midSwap
                   ? () =>
                       setAmount(
-                        toUsdw
-                          ? floorTo(Math.max(0, testnetEth - USDW_SWAP_GAS_ETH), 6)
-                          : side.pay === "USDC"
+                        side.pay === "USDC"
                             ? floorTo(balanceOf("USDC"), 2)
                             : floorTo(balanceOf(side.pay), pair?.szDecimals ?? 6),
                       )
@@ -927,19 +794,11 @@ function SwapBody({ onBusy, onClose }: { onBusy: (busy: boolean) => void; onClos
         </div>
         <div className="fig-rows">
           <PopupRow label="Price">
-            {usdwLeg
-              ? ethRate
-                ? `1 ETH ≈ ${ethRate.toLocaleString("en-US", { maximumFractionDigits: 2 })} USDW`
-                : "…"
-              : pair
-                ? `1 ${coin} ≈ ${usd(pair.mid)}`
-                : pairs
-                  ? "—"
-                  : "…"}
+            {pair ? `1 ${coin} ≈ ${usd(pair.mid)}` : pairs ? "—" : "…"}
           </PopupRow>
-          <PopupRow label="Order routing">{usdwLeg ? "Winx pool · Robinhood testnet" : "Hyperliquid spot"}</PopupRow>
-          <PopupRow label="Estimated fee">{usdwLeg ? "Gas only" : usdValue > 0 ? usd(usdValue * SPOT_FEE) : "—"}</PopupRow>
-          <PopupRow label="Max slippage">{usdwLeg ? "None — pool price" : `${SWAP_SLIPPAGE * 100}%`}</PopupRow>
+          <PopupRow label="Order routing">Hyperliquid spot</PopupRow>
+          <PopupRow label="Estimated fee">{usdValue > 0 ? usd(usdValue * SPOT_FEE) : "—"}</PopupRow>
+          <PopupRow label="Max slippage">{`${SWAP_SLIPPAGE * 100}%`}</PopupRow>
         </div>
         {working ? <p className="fig-progress">{working}</p> : null}
       </div>
@@ -947,7 +806,7 @@ function SwapBody({ onBusy, onClose }: { onBusy: (busy: boolean) => void; onClos
       <button
         type="button"
         className="fig-btn"
-        disabled={(usdwLeg ? pay <= 0 : !pair || pay <= 0) || Boolean(problem) || Boolean(working)}
+        disabled={!pair || pay <= 0 || Boolean(problem) || Boolean(working)}
         onClick={() => void run()}
       >
         <span>{working ? "Swapping…" : pay > 0 ? `Swap ${amount} ${side.pay} for ${side.get}` : "Enter an amount"}</span>

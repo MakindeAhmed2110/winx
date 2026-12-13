@@ -936,7 +936,8 @@ const SWAP_MS = 480;
 /**
  * Figma "Swap" (894:62136): You pay and You receive in one box, split by two
  * dividers around the round flip button, with a lavender glow under it.
- * ETH → USDW is the Winx pool. Other pairs have no venue, so the button stays disabled.
+ * Private side, centred on USDG: ETH → USDG is the Winx pool. Other pairs
+ * have no venue yet, so the button says Coming soon.
  */
 /**
  * The swap popups' flip motion. Toggle `flipped` on each swap of the two
@@ -1059,23 +1060,23 @@ function SwapBody({ unshielded, onClose }: { unshielded: number; onClose: () => 
   // You receive approx. row switch halfway through the swap, when the boxes
   // cross; until then each box keeps the text it had where it started.
   const { swapRef, flipIcon, midSwap } = useSwapMotion(flipped);
-  const ethToUsdw = pair.pay === "ETH" && pair.get === "USDW";
+  const ethToUsdg = pair.pay === "ETH" && pair.get === "USDG";
   const hintFor = (token: string) =>
-    token === "USDW"
-      ? `Balance ${money(unshielded)} USDW`
+    token === "USDG"
+      ? `Balance ${money(unshielded)} USDG`
       : token === "ETH"
         ? `Balance ${ethBal.toFixed(6)} ETH`
         : `Balance 0.0000 ${token}`;
   const textFor = (side: "pay" | "receive", p: Pair) => {
     const payPx = priceOf(p.pay);
     const getPx = priceOf(p.get);
-    const pool = p.pay === "ETH" && p.get === "USDW";
+    const pool = p.pay === "ETH" && p.get === "USDG";
     const got = pool ? Number(quoted) / 1e6 : payPx && getPx ? (pay * payPx) / getPx : 0;
     return side === "pay"
       ? { label: "You pay", value: amount, hint: hintFor(p.pay) }
       : {
           label: "You receive",
-          value: got ? (p.get === "USDW" ? money(got) : got.toFixed(6)) : "0",
+          value: got ? (p.get === "USDG" ? money(got) : got.toFixed(6)) : "0",
           hint: hintFor(p.get),
         };
   };
@@ -1097,7 +1098,7 @@ function SwapBody({ unshielded, onClose }: { unshielded: number; onClose: () => 
     };
   }, [user]);
   useEffect(() => {
-    if (!ethToUsdw) return;
+    if (!ethToUsdg) return;
     const wei = parseEthInput(amount);
     if (!wei || wei <= 0n) {
       setQuoted(0n);
@@ -1114,21 +1115,21 @@ function SwapBody({ unshielded, onClose }: { unshielded: number; onClose: () => 
     return () => {
       cancelled = true;
     };
-  }, [ethToUsdw, amount]);
+  }, [ethToUsdg, amount]);
   const wei = parseEthInput(amount);
-  const problem = !ethToUsdw
+  const problem = !ethToUsdg
     ? null
     : !user
       ? "Connect your wallet first."
       : !wei || wei <= 0n
         ? null
         : pay + USDW_SWAP_GAS_ETH > ethBal + 1e-12
-          ? "Not enough ETH on Robinhood testnet. Leave a little for gas."
+          ? `Not enough ETH on ${robinhoodTestnet.name}. Leave a little for gas.`
           : quoted === 0n
             ? "Amount is too small."
             : null;
   const run = async () => {
-    if (!user || !ethToUsdw || !wei || wei <= 0n || problem) return;
+    if (!user || !ethToUsdg || !wei || wei <= 0n || problem) return;
     setBusy(true);
     setError(null);
     allowPrivyModal();
@@ -1147,7 +1148,7 @@ function SwapBody({ unshielded, onClose }: { unshielded: number; onClose: () => 
         const receipt = await publicClient.waitForTransactionReceipt({ hash });
         if (receipt.status === "reverted") throw new Error("Swap reverted. Nothing was taken.");
       }
-      setDone(`Swapped ${amount} ETH for ${money(Number(fresh) / 1e6)} USDW.`);
+      setDone(`Swapped ${amount} ETH for ${money(Number(fresh) / 1e6)} USDG.`);
     } catch (e) {
       const text = e instanceof Error ? e.message : "Swap failed";
       setError(/user rejected|denied|rejected the request/i.test(text) ? "Cancelled in the wallet." : text.split("\n")[0].slice(0, 220));
@@ -1192,7 +1193,7 @@ function SwapBody({ unshielded, onClose }: { unshielded: number; onClose: () => 
               onChange={midSwap || busy ? undefined : setAmount}
               hint={topText.hint}
               onHint={
-                !midSwap && ethToUsdw && ethBal > USDW_SWAP_GAS_ETH && !busy
+                !midSwap && ethToUsdg && ethBal > USDW_SWAP_GAS_ETH && !busy
                   ? () => setAmount((Math.floor((ethBal - USDW_SWAP_GAS_ETH) * 1e6) / 1e6).toFixed(6))
                   : undefined
               }
@@ -1226,19 +1227,19 @@ function SwapBody({ unshielded, onClose }: { unshielded: number; onClose: () => 
           <PopupRow label="You receive approx.">
             {shownGot.value !== "0" ? `${shownGot.value} ${shownGetToken}` : "—"}
           </PopupRow>
-          <PopupRow label="Order routing">{ethToUsdw ? "Winx pool · Robinhood testnet" : "—"}</PopupRow>
-          <PopupRow label="Estimated fee">{ethToUsdw ? "Gas only" : "—"}</PopupRow>
-          <PopupRow label="Slippage">{ethToUsdw ? "None — pool price" : "—"}</PopupRow>
+          <PopupRow label="Order routing">{ethToUsdg ? `Winx pool · ${robinhoodTestnet.name}` : "—"}</PopupRow>
+          <PopupRow label="Estimated fee">{ethToUsdg ? "Gas only" : "—"}</PopupRow>
+          <PopupRow label="Slippage">{ethToUsdg ? "None — pool price" : "—"}</PopupRow>
         </div>
       </div>
-      {error || (ethToUsdw && problem) ? <p className="fig-error">{error ?? problem}</p> : null}
+      {error || (ethToUsdg && problem) ? <p className="fig-error">{error ?? problem}</p> : null}
       <button
         type="button"
         className="fig-btn"
-        disabled={!ethToUsdw || busy || !wei || Boolean(problem)}
+        disabled={!ethToUsdg || busy || !wei || Boolean(problem)}
         onClick={() => void run()}
       >
-        <span>{busy ? "Swapping…" : ethToUsdw ? (pay > 0 ? `Swap ${amount} ETH for USDW` : "Enter an amount") : "Coming soon"}</span>
+        <span>{busy ? "Swapping…" : ethToUsdg ? (pay > 0 ? `Swap ${amount} ETH for USDG` : "Enter an amount") : "Coming soon"}</span>
       </button>
     </>
   );

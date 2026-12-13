@@ -2,6 +2,19 @@
 
 Backend and integration changes, newest first.
 
+## 2026-12-13 — Funds windows: USDC on Hyperliquid, USDG on Private
+
+Deposit, Withdraw and Swap now each centre on one currency per venue.
+- Hyperliquid (`HlFundsModal`): Deposit lands USDC in the Hyperliquid account
+  (from USDG/ETH on Robinhood, USDC/USDT/ETH on Ethereum, USDC/ETH on
+  Arbitrum, USDC/USDT/BNB on BNB Chain); Withdraw sends USDC to Arbitrum; Swap
+  is USDC ↔ HYPE / BTC / ETH / SOL on Hyperliquid spot. Removed the unreachable
+  Winx-pool (ETH → USDW) leg from this Swap.
+- Private (`PortfolioCashModal`): Deposit USDG (or ETH for gas), Withdraw
+  USDG, Swap ETH → USDG through the Winx pool. Fix: the swap listed "USDG"
+  but checked for "USDW", so the pool swap could never be enabled. Labels now
+  name the configured Robinhood chain instead of "Robinhood testnet".
+
 ## 2026-12-13 — Venue switch without a reload
 
 The Private / Hyperliquid toggle used to reload the page. It now applies at once.
