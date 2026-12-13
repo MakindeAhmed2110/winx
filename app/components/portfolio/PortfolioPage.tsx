@@ -17,6 +17,7 @@ import type { LocalPosition } from "../../lib/privacy/notes";
 import { PositionsPanel } from "../trade/PositionsPanel";
 import { TradeHeader } from "../trade/TradeHeader";
 import { openHlFunds } from "../trade/HlFundsModal";
+import { hlBalances, useHlAccount } from "../../lib/hyperliquid/account";
 import { SettingsMenu } from "../trade/SettingsMenu";
 import { TradeFooter } from "../trade/TradeFooter";
 import { CardGlow, type GlowLayer } from "../CardGlow";
@@ -156,6 +157,10 @@ export function PortfolioPage() {
     query: { enabled: Boolean(desk.address), refetchInterval: 8_000 },
   });
   const walletUsdw = walletUsdwRaw != null ? Number(walletUsdwRaw) / 1e6 : 0;
+  // USDC in the user's Hyperliquid account, shown in both venues. On
+  // Hyperliquid the desk already reports it; on Private it is read directly.
+  const hlAccount = useHlAccount(hl ? undefined : (desk.address ?? undefined));
+  const hlUsdc = hl ? shielded : hlBalances(hlAccount).value;
 
   const curvePositions = useMemo(
     () =>
@@ -336,37 +341,28 @@ export function PortfolioPage() {
               </div>
             ) : null}
             <div className="portfolio-chips">
-              {hl ? (
-                <>
-                  <span>
-                    {/* Wallet USDG on Robinhood testnet, same icon size as ETH. */}
-                    <BlurMorph morphKey={view} variant="stage">
-                      <img src="/assets/usdg.png" alt="USDG" width={16} height={16} />
-                      {!connected
-                        ? money(0, 2)
-                        : walletUsdwRaw == null
-                          ? "…"
-                          : money(view === "shielded" ? 0 : walletUsdw, 2)}
-                    </BlurMorph>
-                  </span>
-                  <i />
-                </>
-              ) : null}
+              {/* Always the three Winx currencies: USDG (Private, Robinhood
+                  Chain), USDC (Hyperliquid account) and ETH (gas). */}
               <span>
                 {/* The icon morphs with its value, so the whole chip blurs across. */}
                 <BlurMorph morphKey={view} variant="stage">
-                  {hl ? (
-                    // Hyperliquid: the USDC in the user's Hyperliquid account (its total value).
-                    <>
-                      <img src="/assets/usdc.svg" alt="USDC" width={16} height={16} />
-                      {money(connected ? shielded : 0, 2)}
-                    </>
-                  ) : (
-                    <>
-                      <img src="/assets/usdg.png" alt="USDG" width={16} height={16} />
-                      {money(connected ? chipUsdw : 0, 4)}
-                    </>
-                  )}
+                  <img src="/assets/usdg.png" alt="USDG" width={16} height={16} />
+                  {!connected
+                    ? money(0, 2)
+                    : hl
+                      ? !desk.address
+                        ? money(0, 2)
+                        : walletUsdwRaw == null
+                        ? "…"
+                        : money(view === "shielded" ? 0 : walletUsdw, 2)
+                      : money(chipUsdw, 2)}
+                </BlurMorph>
+              </span>
+              <i />
+              <span>
+                <BlurMorph morphKey={view} variant="stage">
+                  <img src="/assets/usdc.svg" alt="USDC" width={16} height={16} />
+                  {money(connected ? hlUsdc : 0, 2)}
                 </BlurMorph>
               </span>
               <i />

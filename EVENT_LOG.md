@@ -2,6 +2,19 @@
 
 Backend and integration changes, newest first.
 
+## 2026-12-13 — Portfolio chips: USDG, USDC and ETH in both venues
+
+The chips under Total Portfolio showed USDG and ETH on Private, and USDG,
+USDC and ETH on Hyperliquid. Now both venues show all three:
+- USDG: Private shows the venue's USDG (by the All / Shielded / Unshielded
+  tab); Hyperliquid shows the wallet's USDG on Robinhood Chain (0.00 when no
+  wallet is connected, instead of a stuck "…").
+- USDC: the Hyperliquid account value. On Private it is read straight from
+  Hyperliquid (`useHlAccount` + `hlBalances`) for the connected wallet.
+- ETH: unchanged.
+The Total Portfolio figure itself is unchanged (it does not add the
+Hyperliquid USDC on Private).
+
 ## 2026-12-13 — Funds windows: USDC on Hyperliquid, USDG on Private
 
 Deposit, Withdraw and Swap now each centre on one currency per venue.
