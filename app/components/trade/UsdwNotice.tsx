@@ -10,7 +10,7 @@ const STEPS = [
   {
     title: "Where's USDW?",
     coin: "usdw",
-    body: "USDW is Winx's own dollar token. It's rolling out slowly: for now it pays for BTC and ETH trades only, up to $20 margin at 2x.",
+    body: "USDW isn't ready yet: we're still designing the systems around it. For now it pays for BTC and ETH trades only, up to $20 margin at 2x.",
   },
   {
     title: "Using USDG for now",
