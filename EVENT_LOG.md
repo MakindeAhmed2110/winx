@@ -2,6 +2,15 @@
 
 Backend and integration changes, newest first.
 
+## 2026-12-13 — Swap out of Hyperliquid: sign on the confirmed network
+
+Message 1 (Relay's NonceMapping, signed on Ethereum) still failed with
+"Invalid parameters": the wallet was not actually on Ethereum when asked.
+- CoinSwap now signs through the wallet's own provider: `eth_chainId`, then
+  `wallet_switchEthereumChain` to the message's network, checks it really
+  moved, then `eth_signTypedData_v4` with LI.FI's own EIP712Domain types.
+- If the wallet stays on another network, the error says which one.
+
 ## 2026-12-13 — Fix: "Invalid parameters" when swapping out of Hyperliquid
 
 Signing LI.FI's messages failed in the wallet with "Invalid parameters were

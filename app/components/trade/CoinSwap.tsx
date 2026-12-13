@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { erc20Abi, type Address } from "viem";
-import { useAccount, useSendTransaction, useSignTypedData, useSwitchChain, useWriteContract } from "wagmi";
+import { useAccount, useSendTransaction, useSwitchChain, useWriteContract } from "wagmi";
 import {
   COIN_LIST,
   COINS,
@@ -51,7 +51,45 @@ function userText(err: unknown) {
   return text.split("\n")[0].slice(0, 220);
 }
 
-const chainName = (id: number) => (id === 1 ? "Ethereum" : id === 42161 ? "Arbitrum" : `network ${id}`);
+const chainName = (id: number) =>
+  ({ 1: "Ethereum", 42161: "Arbitrum", 4663: "Robinhood Chain", 56: "BNB Chain" } as Record<number, string>)[id] ?? `network ${id}`;
+
+type Eip1193 = { request: (args: { method: string; params?: unknown[] }) => Promise<unknown> };
+
+/**
+ * Signs one EIP-712 message straight through the wallet: switch it to the
+ * message's network, check it really moved (wallets refuse typed data for
+ * another network with "Invalid parameters"), then eth_signTypedData_v4.
+ */
+async function signOnChain(
+  provider: Eip1193,
+  address: Address,
+  chainId: number | null,
+  typed: { domain: Record<string, unknown>; types: Record<string, { name: string; type: string }[]>; primaryType: string; message: Record<string, unknown> },
+  domainTypes: { name: string; type: string }[] | undefined,
+): Promise<`0x${string}`> {
+  const current = async () => Number(await provider.request({ method: "eth_chainId" }));
+  if (chainId && (await current()) !== chainId) {
+    await provider.request({ method: "wallet_switchEthereumChain", params: [{ chainId: `0x${chainId.toString(16)}` }] });
+    const now = await current();
+    if (now !== chainId) {
+      throw new Error(`Your wallet stayed on ${chainName(now)}. Switch it to ${chainName(chainId)} and try again.`);
+    }
+  }
+  const EIP712Domain =
+    domainTypes ??
+    [
+      ["name", "string"],
+      ["version", "string"],
+      ["chainId", "uint256"],
+      ["verifyingContract", "address"],
+      ["salt", "bytes32"],
+    ]
+      .filter(([name]) => typed.domain[name] !== undefined)
+      .map(([name, type]) => ({ name, type }));
+  const payload = JSON.stringify({ ...typed, types: { EIP712Domain, ...typed.types } });
+  return (await provider.request({ method: "eth_signTypedData_v4", params: [address, payload] })) as `0x${string}`;
+}
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -64,13 +102,12 @@ export function CoinSwap({
   onBusy?: (busy: boolean) => void;
   onClose: () => void;
 }) {
-  const { address } = useAccount();
+  const { address, connector } = useAccount();
   const user = address as Address | undefined;
   const account = useHlAccount(user);
   const { switchChainAsync } = useSwitchChain();
   const { writeContractAsync } = useWriteContract();
   const { sendTransactionAsync } = useSendTransaction();
-  const { signTypedDataAsync } = useSignTypedData();
 
   const [side, setSide] = useState(initial);
   const [amount, setAmount] = useState("");
@@ -194,16 +231,17 @@ export function CoinSwap({
         // Leaving Hyperliquid: sign each message on its own network, then LI.FI relays them.
         const signatures: `0x${string}`[] = [];
         const list = messagesToSign(q);
-        for (const [i, { typed, chainId }] of list.entries()) {
-          // Wallets only sign typed data for the network they're on.
-          if (chainId) {
-            setWorking(`Switch your wallet to ${chainName(chainId)}…`);
-            await withWallet(() => switchChainAsync({ chainId }));
-          }
-          setWorking(`Sign message ${i + 1} of ${list.length} in your wallet…`);
+        const provider = (await connector?.getProvider()) as Eip1193 | undefined;
+        if (!provider?.request) throw new Error("Wallet not ready. Reconnect and try again.");
+        for (const [i, { entry, typed, chainId }] of list.entries()) {
+          setWorking(
+            chainId
+              ? `Message ${i + 1} of ${list.length}: approve the switch to ${chainName(chainId)}, then sign…`
+              : `Sign message ${i + 1} of ${list.length} in your wallet…`,
+          );
           try {
             const signature = await withWallet(() =>
-              signTypedDataAsync(typed as unknown as Parameters<typeof signTypedDataAsync>[0]),
+              signOnChain(provider, user, chainId, typed, entry.types.EIP712Domain),
             );
             signatures.push(signature);
           } catch (err) {
