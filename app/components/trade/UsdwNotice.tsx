@@ -8,14 +8,14 @@ const SHOW_DELAY_MS = 1200;
 
 const STEPS = [
   {
-    title: "Where's USDW?",
+    title: "Where's $USDW?",
     coin: "usdw",
-    body: "USDW isn't ready yet. We're still building the systems around it, so it launches with an even better edge.",
+    body: "$USDW isn't ready yet. We're still building the systems around it, so it launches with an even better edge.",
   },
   {
-    title: "Using USDG for now",
+    title: "Using $USDG for now",
     coin: "usdg",
-    body: "Until USDW is fully live, trading collateral is USDG on Robinhood Chain. For now it pays for BTC and ETH trades only, up to $20 margin at 2x.",
+    body: "Until $USDW is fully live, trading collateral is $USDG on Robinhood Chain. For now it pays for BTC and ETH trades only, up to $20 margin at 2x.",
   },
 ] as const;
 
