@@ -27,22 +27,30 @@ export type HlAsset = {
 };
 
 /**
- * Third-party perp exchanges on Hyperliquid (HIP-3) that Winx also trades.
- * trade.xyz ("xyz") lists the stocks Hyperliquid's main exchange doesn't,
- * with USDC margin. Unified accounts margin them from the same USDC balance.
+ * Third-party perp exchanges on Hyperliquid (HIP-3) that Winx also trades,
+ * all with USDC margin (unified accounts margin them from the same balance).
+ * - trade.xyz ("xyz"): most stocks, deepest books.
+ * - "io": the same stocks at higher leverage for NVDA, AAPL, GOOGL, META.
  */
-export const HL_EXTRA_DEXES = ["xyz"] as const;
+export const HL_EXTRA_DEXES = ["xyz", "io"] as const;
 
-/** Winx stock markets on trade.xyz, by symbol ("NVDA-USD" -> "xyz:NVDA"). */
-const STOCK_COINS: Record<string, string> = {
-  ANT: "xyz:ANT",
-  NVDA: "xyz:NVDA",
-  GOOGL: "xyz:GOOGL",
-  SPCX: "xyz:SPCX",
-  AAPL: "xyz:AAPL",
-  META: "xyz:META",
-  TSLA: "xyz:TSLA",
-  COIN: "xyz:COIN",
+/**
+ * Where each Winx stock market trades on Hyperliquid, best first: the market
+ * with the highest leverage on a live, USDC-margined exchange whose price
+ * matches ours (io:ANTH quotes a different unit, ~2,000 vs ~117, so not used).
+ * Checked 2026-12-14. Crypto stays on Hyperliquid's main exchange, which
+ * no third-party exchange beats (BTC 40x, ETH 25x).
+ * Later entries are kept so positions opened there still show and close.
+ */
+const STOCK_COINS: Record<string, string[]> = {
+  ANT: ["xyz:ANT"], // 10x
+  NVDA: ["io:NVDA", "xyz:NVDA"], // 25x (xyz 10x)
+  GOOGL: ["io:GOOGL", "xyz:GOOGL"], // 25x isolated (xyz 20x)
+  SPCX: ["xyz:SPCX"], // 20x
+  AAPL: ["io:AAPL", "xyz:AAPL"], // 25x isolated (xyz 20x)
+  META: ["io:META", "xyz:META"], // 25x isolated (xyz 20x)
+  TSLA: ["xyz:TSLA"], // 20x
+  COIN: ["xyz:COIN"], // 10x isolated
 };
 
 /** The exchange a coin trades on: "" for Hyperliquid's main one, else e.g. "xyz". */
@@ -98,13 +106,18 @@ export function loadHlAssets(): Promise<Map<string, HlAsset>> {
 
 /**
  * Hyperliquid coin for one of our markets: crypto on the main exchange
- * ("BTC-USD" -> "BTC"), stocks on trade.xyz ("NVDA-USD" -> "xyz:NVDA").
+ * ("BTC-USD" -> "BTC"), stocks on a HIP-3 exchange ("NVDA-USD" -> "io:NVDA").
  * "" when Hyperliquid has no market for it.
  */
 export function hlCoinFor(market: { pair: string; category?: string }): string {
+  return hlCoinsFor(market)[0] ?? "";
+}
+
+/** Every Hyperliquid coin that counts as this market (the one new orders use first). */
+export function hlCoinsFor(market: { pair: string; category?: string }): string[] {
   const base = market.pair.split("-")[0];
-  if (market.category === "crypto") return base;
-  return STOCK_COINS[base] ?? "";
+  if (market.category === "crypto") return [base];
+  return STOCK_COINS[base] ?? [];
 }
 
 /** Strips trailing zeros: Hyperliquid rejects "1.50" style numbers in signed orders. */

@@ -2,6 +2,19 @@
 
 Backend and integration changes, newest first.
 
+## 2026-12-14 — Highest-leverage Hyperliquid exchange per market
+
+Each market now trades on the live, USDC-margined Hyperliquid exchange that
+offers the most leverage (surveyed every HIP-3 exchange on 2026-12-14).
+- Crypto: no third-party exchange lists BTC, ETH, SOL, etc. live, so they
+  stay on Hyperliquid main (BTC 40x, ETH 25x, SOL/XRP 20x, …).
+- Stocks: added the "io" exchange. NVDA, AAPL, GOOGL, META now trade there at
+  25x (trade.xyz: NVDA 10x, others 20x). AAPL/GOOGL/META are isolated-only
+  there and have thinner books (~$0.1–0.5M/day vs ~$13–16M on xyz).
+- ANT stays on xyz (10x): io:ANTH offers 15x but quotes a different unit
+  (~2,059 vs ~117), which would not match Winx's ANT price.
+- `hlCoinsFor(market)` lists every coin that counts as a market (best first);
+  older xyz positions still show, close and take TP/SL by their own coin.
 ## 2026-12-14 — Venue toggle reads Private / Public
 
 The toggle's second option said "Hyperliquid"; it now says **Public** (still

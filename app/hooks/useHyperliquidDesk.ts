@@ -14,6 +14,7 @@ import {
   formatHlPrice,
   formatHlSize,
   hlCoinFor,
+  hlCoinsFor,
   hlErrorText,
   loadHlAssets,
   storedAgent,
@@ -59,7 +60,7 @@ function triggerLot(o: { cloid?: string | null }, lots: Lot[]) {
 
 /** Our market for a Hyperliquid coin (crypto only). */
 function marketForCoin(coin: string) {
-  return Object.values(markets).find((m) => hlCoinFor(m) === coin);
+  return Object.values(markets).find((m) => hlCoinsFor(m).includes(coin));
 }
 
 /** Leverage picked when an order was placed, for showing on resting orders. */
@@ -350,11 +351,13 @@ export function useHyperliquidDesk<T extends DeskInput>(real: T): T {
   const onClosePosition = useCallback(
     async (pos: LocalPosition, opts?: { quiet?: boolean }) => {
       try {
+        const row = lotRows.find((r) => r.pos.commitment === pos.commitment);
+        // The trade's own coin: a market can have trades on more than one
+        // exchange (e.g. NVDA on io and an older one on xyz).
         const meta = marketById(pos.marketId);
-        const c = meta ? hlCoinFor(meta) : "";
+        const c = row?.coin ?? (meta ? hlCoinFor(meta) : "");
         const a = c ? (assets ?? (await loadHlAssets())).get(c) : undefined;
         const live = account?.state?.assetPositions.find((x) => x.position.coin === c)?.position;
-        const row = lotRows.find((r) => r.pos.commitment === pos.commitment);
         if (!a || !live || !row) throw new Error("Trade not found on Hyperliquid.");
         const szi = Number(live.szi);
         const mid = midOf(c);
@@ -451,11 +454,11 @@ export function useHyperliquidDesk<T extends DeskInput>(real: T): T {
       if (checked.error) return { ok: false, error: checked.error };
       void (async () => {
         try {
+          const row = lotRows.find((r) => r.pos.commitment === commitment);
           const meta = marketById(pos.marketId);
-          const c = meta ? hlCoinFor(meta) : "";
+          const c = row?.coin ?? (meta ? hlCoinFor(meta) : "");
           const a = (assets ?? (await loadHlAssets())).get(c);
           const live = account?.state?.assetPositions.find((x) => x.position.coin === c)?.position;
-          const row = lotRows.find((r) => r.pos.commitment === commitment);
           if (!a || !live || !row) throw new Error("Trade not found on Hyperliquid.");
           const exchange = await exchangeFor();
           setStatus({ kind: "work", text: "Updating TP/SL on Hyperliquid…" });
