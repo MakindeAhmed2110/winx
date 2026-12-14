@@ -81,6 +81,9 @@ export function PortfolioPage() {
   const [range, setRange] = useState("All");
   const [pane, setPane] = useState<MobilePane>("worth");
   const [accountTab, setAccountTab] = useState<AccountTab>("positions");
+  useEffect(() => {
+    if (hl && accountTab === "tools") setAccountTab("positions");
+  }, [hl, accountTab]);
   const [cash, setCash] = useState<"deposit" | "withdraw" | "swap" | null>(null);
   // A venue switch closes the private cash window.
   useEffect(() => setCash(null), [hl]);
@@ -467,7 +470,8 @@ export function PortfolioPage() {
           <div className="max-lg:hidden">
             <div className="portfolio-account-bar">
               <div className="portfolio-tabs" role="tablist" aria-label="Account">
-                {ACCOUNT_TABS.map((tab) => (
+                {/* Public trades are not shielded, so Public mode has no Notes tab. */}
+                {ACCOUNT_TABS.filter((tab) => !(hl && tab.id === "tools")).map((tab) => (
                   <button
                     key={tab.id}
                     type="button"
@@ -497,6 +501,7 @@ export function PortfolioPage() {
                 canClose={connected}
                 onClose={(position) => void desk.onClosePosition(position)}
                 onSellAll={() => setSellAll(true)}
+                isPublic={hl}
               />
             ) : null}
 
@@ -734,6 +739,7 @@ function PositionsTable({
   canClose,
   onClose,
   onSellAll,
+  isPublic = false,
 }: {
   rows: {
     position: LocalPosition;
@@ -749,6 +755,8 @@ function PositionsTable({
   onClose: (position: LocalPosition) => void;
   /** Opens Figma's Close all popup. */
   onSellAll: () => void;
+  /** Public (Hyperliquid) positions: not called private. */
+  isPublic?: boolean;
 }) {
   return (
     <div className="portfolio-table-wrap">
@@ -774,7 +782,7 @@ function PositionsTable({
         </span>
       </div>
       {rows.length === 0 ? (
-        <p className="portfolio-empty">No private positions yet.</p>
+        <p className="portfolio-empty">{isPublic ? "No positions yet." : "No private positions yet."}</p>
       ) : (
         rows.map((row) => {
           const up = row.pnl >= 0;

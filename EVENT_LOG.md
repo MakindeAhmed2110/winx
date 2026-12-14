@@ -28,6 +28,7 @@ money showed up as "Shielded" across the app.
 - Positions panel, Public: no Notes tab, "No positions yet", Balances shows
   USDC available on Hyperliquid with "—" for Shielded and no Unshield.
 - Footer, Public: "Public · Hyperliquid" instead of "Private settlement".
+- Portfolio, Public: no Notes tab; empty positions read "No positions yet."
 
 ## 2026-12-14 — Portfolio chips follow the All / Shielded / Unshielded tab
 
