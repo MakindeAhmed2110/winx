@@ -396,6 +396,10 @@ export function PortfolioPage() {
                     <BlurMorph morphKey={view} variant="stage">
                       <img src="/assets/eth.svg" alt="" width={16} height={16} />
                       {ethText}
+                      {/* The ETH amount's dollar value, so nobody has to work it out. */}
+                      {ethText !== "—" && ethPrice != null && ethPrice > 0 ? (
+                        <span className="opacity-50">{` / $${money(ethUsd)}`}</span>
+                      ) : null}
                     </BlurMorph>
                   </span>
                 ) : null,

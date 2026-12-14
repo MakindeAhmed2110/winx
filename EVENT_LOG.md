@@ -2,6 +2,12 @@
 
 Backend and integration changes, newest first.
 
+## 2026-12-14 — Portfolio ETH chip shows its dollar value
+
+The ETH chip under Total Portfolio now reads "0.002472 / $3.65": the amount
+followed by its value at the ETH mark (dimmed). Nothing is added while the
+amount or the ETH price isn't known yet.
+
 ## 2026-12-14 — External wallets: no signature prompt on every visit
 
 Every page load asked the connected wallet (OKX, Rabby, …) to sign again: the
