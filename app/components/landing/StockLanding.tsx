@@ -427,20 +427,89 @@ function XIcon() {
   );
 }
 
+/** The site header from the homepage; the docs page uses it too. */
+export function SiteHeader({ current }: { current?: "docs" } = {}) {
+  return (
+  <header className="sl-nav">
+    {current === "docs" ? (
+      // Docs: the logomark with "Docs" in place of the WINX wordmark.
+      <a href="/" className="sl-nav-logo sl-nav-logo--docs" aria-label="Winx home">
+        <img src="/logo/inverse-logomark.svg" alt="" />
+        <span>Docs</span>
+      </a>
+    ) : (
+      <a href="/" className="sl-nav-logo" aria-label="Winx home">
+        <img src="/logo/inverse-full-logo.svg" alt="Winx" />
+      </a>
+    )}
+    <nav className="sl-nav-links" aria-label="Site">
+      <Link to="/docs" aria-current={current === "docs" ? "page" : undefined}>
+        Docs
+      </Link>
+    </nav>
+    <Link to="/trade" className="sl-btn sl-btn--sm">
+      Launch app
+    </Link>
+  </header>
+  );
+}
+
+/** The site footer from the homepage; the docs page uses it too. */
+export function SiteFooter() {
+  return (
+  <footer className="sl-footer">
+    <div className="sl-footer-inner">
+      <div className="sl-footer-main">
+        <div className="sl-footer-brand">
+          <img
+            src="/logo/winx-wordmark.svg"
+            alt="Winx"
+            className="sl-footer-word"
+          />
+          <p>
+            Buy stock tokens or trade their price with leverage. Your
+            balances and positions stay out of public view.
+          </p>
+          <a
+            href="https://x.com/winxperp"
+            target="_blank"
+            rel="noreferrer"
+            className="sl-social"
+          >
+            <XIcon />
+            Follow Winx on X
+          </a>
+        </div>
+        <nav className="sl-footer-nav" aria-label="Footer">
+          {FOOTER.map((col) => (
+            <div key={col.title}>
+              <p className="sl-footer-label">{col.title}</p>
+              <ul>
+                {col.links.map((l) => (
+                  <li key={l.label}>
+                    {"href" in l ? (
+                      <a href={l.href} target="_blank" rel="noreferrer">
+                        {l.label}
+                      </a>
+                    ) : (
+                      <Link to={l.to}>{l.label}</Link>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </nav>
+      </div>
+    </div>
+  </footer>
+  );
+}
+
 export function StockLanding() {
   return (
     <div className="sl">
-      <header className="sl-nav">
-        <a href="/" className="sl-nav-logo" aria-label="Winx home">
-          <img src="/logo/inverse-full-logo.svg" alt="Winx" />
-        </a>
-        <nav className="sl-nav-links" aria-label="Site">
-          <Link to="/docs">Docs</Link>
-        </nav>
-        <Link to="/trade" className="sl-btn sl-btn--sm">
-          Launch app
-        </Link>
-      </header>
+      <SiteHeader />
 
       {/* Hero */}
       <section className="sl-hero">
@@ -634,52 +703,7 @@ export function StockLanding() {
         </div>
       </section>
 
-      <footer className="sl-footer">
-        <div className="sl-footer-inner">
-          <div className="sl-footer-main">
-            <div className="sl-footer-brand">
-              <img
-                src="/logo/winx-wordmark.svg"
-                alt="Winx"
-                className="sl-footer-word"
-              />
-              <p>
-                Buy stock tokens or trade their price with leverage. Your
-                balances and positions stay out of public view.
-              </p>
-              <a
-                href="https://x.com/winxperp"
-                target="_blank"
-                rel="noreferrer"
-                className="sl-social"
-              >
-                <XIcon />
-                Follow Winx on X
-              </a>
-            </div>
-            <nav className="sl-footer-nav" aria-label="Footer">
-              {FOOTER.map((col) => (
-                <div key={col.title}>
-                  <p className="sl-footer-label">{col.title}</p>
-                  <ul>
-                    {col.links.map((l) => (
-                      <li key={l.label}>
-                        {"href" in l ? (
-                          <a href={l.href} target="_blank" rel="noreferrer">
-                            {l.label}
-                          </a>
-                        ) : (
-                          <Link to={l.to}>{l.label}</Link>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ))}
-            </nav>
-          </div>
-        </div>
-      </footer>
+      <SiteFooter />
     </div>
   );
 }

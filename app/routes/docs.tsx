@@ -7,7 +7,7 @@ export function meta({}: Route.MetaArgs) {
     {
       name: "description",
       content:
-        "How Winx trades. Private perpetuals on Robinhood Chain: wallets, sealed positions, markets, settlement, and $WINX.",
+        "How Winx trades. Private perps on Robinhood Chain or public on Hyperliquid: wallets, sealed positions, markets, settlement, and $WINX.",
     },
   ];
 }
