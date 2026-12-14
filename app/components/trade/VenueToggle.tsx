@@ -10,13 +10,13 @@ const OPTIONS: { id: Venue; label: string; hint: string }[] = [
   },
   {
     id: "hyperliquid",
-    label: "Hyperliquid",
-    hint: "Hyperliquid's liquidity, USDC margin, any size, up to each market's max leverage. Trades are public.",
+    label: "Public",
+    hint: "Public trades on Hyperliquid: its liquidity, USDC margin, any size, up to each market's max leverage. Trades are public.",
   },
 ];
 
 /**
- * Private / Hyperliquid switch (not in Figma). Picks where orders go; the
+ * Private / Public switch (not in Figma). Public trades on Hyperliquid. Picks where orders go; the
  * choice is remembered and applies at once, without a reload (lib/venue).
  */
 export function VenueToggle({ className = "" }: { className?: string }) {

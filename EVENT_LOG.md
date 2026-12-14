@@ -2,6 +2,11 @@
 
 Backend and integration changes, newest first.
 
+## 2026-12-14 — Venue toggle reads Private / Public
+
+The toggle's second option said "Hyperliquid"; it now says **Public** (still
+USDC, still Hyperliquid underneath). Its tooltip names Hyperliquid.
+
 ## 2026-12-14 — Hyperliquid mode trades stocks and Anthropic via trade.xyz
 
 Hyperliquid's main exchange has no stocks, so in Hyperliquid mode ANT, NVDA,
