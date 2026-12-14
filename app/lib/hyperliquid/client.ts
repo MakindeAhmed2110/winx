@@ -22,20 +22,69 @@ export type HlAsset = {
   asset: number;
   szDecimals: number;
   maxLeverage: number;
+  /** Isolated margin only (Winx always trades isolated). */
+  onlyIsolated?: boolean;
 };
+
+/**
+ * Third-party perp exchanges on Hyperliquid (HIP-3) that Winx also trades.
+ * trade.xyz ("xyz") lists the stocks Hyperliquid's main exchange doesn't,
+ * with USDC margin. Unified accounts margin them from the same USDC balance.
+ */
+export const HL_EXTRA_DEXES = ["xyz"] as const;
+
+/** Winx stock markets on trade.xyz, by symbol ("NVDA-USD" -> "xyz:NVDA"). */
+const STOCK_COINS: Record<string, string> = {
+  ANT: "xyz:ANT",
+  NVDA: "xyz:NVDA",
+  GOOGL: "xyz:GOOGL",
+  SPCX: "xyz:SPCX",
+  AAPL: "xyz:AAPL",
+  META: "xyz:META",
+  TSLA: "xyz:TSLA",
+  COIN: "xyz:COIN",
+};
+
+/** The exchange a coin trades on: "" for Hyperliquid's main one, else e.g. "xyz". */
+export function hlDexOf(coin: string): string {
+  const i = coin.indexOf(":");
+  return i < 0 ? "" : coin.slice(0, i);
+}
 
 let metaPromise: Promise<Map<string, HlAsset>> | null = null;
 
-/** Perp markets on the trading network, by coin ("BTC"). Delisted ones are left out. */
+/**
+ * Perp markets on the trading network, by coin: Hyperliquid's main exchange
+ * ("BTC") plus the extra exchanges ("xyz:NVDA"). Delisted ones are left out.
+ * Order asset ids: the index on the main exchange; for a HIP-3 exchange,
+ * 100000 + its index in perpDexs x 10000 + the index in its own list.
+ */
 export function loadHlAssets(): Promise<Map<string, HlAsset>> {
   if (!metaPromise) {
-    metaPromise = hlInfo
-      .meta()
-      .then((meta) => {
+    metaPromise = Promise.all([
+      hlInfo.meta(),
+      hlInfo.perpDexs(),
+      ...HL_EXTRA_DEXES.map((dex) => hlInfo.meta({ dex }).catch(() => null)),
+    ])
+      .then(([main, dexes, ...extra]) => {
         const map = new Map<string, HlAsset>();
-        meta.universe.forEach((u, asset) => {
-          if (u.isDelisted) return;
-          map.set(u.name, { coin: u.name, asset, szDecimals: u.szDecimals, maxLeverage: u.maxLeverage });
+        const add = (universe: typeof main.universe, assetOf: (i: number) => number) =>
+          universe.forEach((u, i) => {
+            if (u.isDelisted) return;
+            map.set(u.name, {
+              coin: u.name,
+              asset: assetOf(i),
+              szDecimals: u.szDecimals,
+              maxLeverage: u.maxLeverage,
+              onlyIsolated: Boolean((u as { onlyIsolated?: boolean }).onlyIsolated),
+            });
+          });
+        add(main.universe, (i) => i);
+        HL_EXTRA_DEXES.forEach((dex, n) => {
+          const meta = extra[n];
+          const dexIndex = (dexes as ({ name: string } | null)[]).findIndex((d) => d?.name === dex);
+          if (!meta || dexIndex < 1) return;
+          add(meta.universe, (i) => 100_000 + dexIndex * 10_000 + i);
         });
         return map;
       })
@@ -47,9 +96,15 @@ export function loadHlAssets(): Promise<Map<string, HlAsset>> {
   return metaPromise;
 }
 
-/** Hyperliquid coin for one of our markets ("BTC-USD" -> "BTC"). Crypto only. */
+/**
+ * Hyperliquid coin for one of our markets: crypto on the main exchange
+ * ("BTC-USD" -> "BTC"), stocks on trade.xyz ("NVDA-USD" -> "xyz:NVDA").
+ * "" when Hyperliquid has no market for it.
+ */
 export function hlCoinFor(market: { pair: string; category?: string }): string {
-  return market.category === "crypto" ? market.pair.split("-")[0] : "";
+  const base = market.pair.split("-")[0];
+  if (market.category === "crypto") return base;
+  return STOCK_COINS[base] ?? "";
 }
 
 /** Strips trailing zeros: Hyperliquid rejects "1.50" style numbers in signed orders. */

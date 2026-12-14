@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { HttpTransport, InfoClient } from "@nktkas/hyperliquid";
-import { HL_TRADE_TESTNET } from "../lib/hyperliquid/client";
+import { HL_EXTRA_DEXES, HL_TRADE_TESTNET } from "../lib/hyperliquid/client";
 
 /**
  * Read-only Hyperliquid prices (mid of each perp's book). Nothing here signs,
@@ -27,7 +27,12 @@ function createFeed(isTestnet: boolean) {
     if (inflight) return;
     inflight = true;
     try {
-      mids = await info.allMids();
+      // Main exchange plus the extra ones (trade.xyz stocks, "xyz:NVDA").
+      const [main, ...extra] = await Promise.all([
+        info.allMids(),
+        ...HL_EXTRA_DEXES.map((dex) => info.allMids({ dex }).catch(() => ({}))),
+      ]);
+      mids = Object.assign({}, main, ...extra);
       for (const listener of listeners) listener();
     } catch {
       // Keep the last prices if Hyperliquid is unreachable.

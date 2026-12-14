@@ -2,6 +2,23 @@
 
 Backend and integration changes, newest first.
 
+## 2026-12-14 — Hyperliquid mode trades stocks and Anthropic via trade.xyz
+
+Hyperliquid's main exchange has no stocks, so in Hyperliquid mode ANT, NVDA,
+GOOGL, SPCX, AAPL, META, TSLA and COIN were price-only. They now trade on
+trade.xyz ("xyz"), a third-party (HIP-3) exchange on Hyperliquid with USDC
+margin and the deepest liquidity for these (e.g. xyz:ANT ~$100M/day).
+- `client.ts`: `HL_EXTRA_DEXES = ["xyz"]`; `loadHlAssets` loads its markets
+  with asset id 100000 + dexIndex x 10000 + index; `hlCoinFor` maps stocks
+  to "xyz:SYMBOL"; `hlDexOf`; `onlyIsolated` kept (Winx trades isolated).
+- `account.ts`: the poll also reads xyz positions, open orders and mids and
+  merges them; balances stay the main account's (unified accounts share USDC).
+- `useHyperliquidMid`: price feed includes xyz mids, so positions mark at the
+  price they trade at.
+- Max leverage (from Hyperliquid): ANT 10x, NVDA 10x, COIN 10x (isolated
+  only), GOOGL/SPCX/AAPL/META/TSLA 20x. TTEQ has no Hyperliquid market.
+- Accounts not in Unified Account mode may need it on to margin xyz markets.
+
 ## 2026-12-14 — Markets leverage follows Hyperliquid in Hyperliquid mode
 
 In Hyperliquid mode the Markets page and the market picker showed Winx's own

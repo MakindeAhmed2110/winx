@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { hlInfo } from "./client";
+import { HL_EXTRA_DEXES, hlInfo } from "./client";
 import { rememberOrderLots } from "./lots";
 
 type ClearinghouseState = Awaited<ReturnType<typeof hlInfo.clearinghouseState>>;
@@ -64,12 +64,28 @@ async function poll(user: string) {
   timers.delete(user);
   const prev = accounts.get(user) ?? EMPTY(user);
   try {
-    const [state, orders, mids, spot] = await Promise.all([
+    const [mainState, mainOrders, mainMids, spot, ...extra] = await Promise.all([
       hlInfo.clearinghouseState({ user: user as `0x${string}` }),
       hlInfo.frontendOpenOrders({ user: user as `0x${string}` }),
       hlInfo.allMids(),
       hlInfo.spotClearinghouseState({ user: user as `0x${string}` }),
+      // Positions, orders and prices on the extra exchanges (trade.xyz stocks).
+      ...HL_EXTRA_DEXES.map((dex) =>
+        Promise.all([
+          hlInfo.clearinghouseState({ user: user as `0x${string}`, dex }),
+          hlInfo.frontendOpenOrders({ user: user as `0x${string}`, dex }),
+          hlInfo.allMids({ dex }),
+        ]).catch(() => null),
+      ),
     ]);
+    // One view across exchanges: balances stay the main account's (unified
+    // accounts share them); positions, orders and mids are merged.
+    const state: ClearinghouseState = {
+      ...mainState,
+      assetPositions: [...mainState.assetPositions, ...extra.flatMap((e) => e?.[0].assetPositions ?? [])],
+    };
+    const orders: OpenOrders = [...mainOrders, ...extra.flatMap((e) => e?.[1] ?? [])];
+    const mids: Record<string, string> = Object.assign({}, mainMids, ...extra.map((e) => e?.[2] ?? {}));
     const usdc = spot.balances.find((b) => b.coin === "USDC");
     const free = spot.tokenToAvailableAfterMaintenance?.find(([token]) => token === 0)?.[1];
     const spotUsdc = {
