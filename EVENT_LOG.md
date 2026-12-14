@@ -2,6 +2,21 @@
 
 Backend and integration changes, newest first.
 
+## 2026-12-14 — Public (Hyperliquid) trades are never shown as shielded
+
+The Hyperliquid desk reported the account value as `shieldedBal`, so Public
+money showed up as "Shielded" across the app.
+- `useHyperliquidDesk`: `shieldedBal` 0, `shieldedDisplay` "0.00".
+- Portfolio, Public mode: Shielded = 0; Unshielded and All = Hyperliquid
+  account value (positions included) + Robinhood wallet USDG + ETH; the
+  Unshielded row reads "X USDC · Y USDG". Hyperliquid USDC is read the same
+  way in both modes (`hlBalances`).
+- Order form, Public: "Private: Off · Public", no Proof row, no
+  Shielded/Total balance menu (falls back to Available).
+- Positions panel, Public: no Notes tab, "No positions yet", Balances shows
+  USDC available on Hyperliquid with "—" for Shielded and no Unshield.
+- Footer, Public: "Public · Hyperliquid" instead of "Private settlement".
+
 ## 2026-12-14 — Portfolio chips follow the All / Shielded / Unshielded tab
 
 Under Total Portfolio, the currency chips now match the selected tab:

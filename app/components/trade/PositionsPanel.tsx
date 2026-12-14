@@ -238,6 +238,8 @@ export function PositionsPanel({
     return () => window.removeEventListener("pointerdown", onPointer);
   }, [ordersOpen]);
 
+  // Public (Hyperliquid) trades are not shielded: no Notes, no Shielded column.
+  const isPublic = venue === "hyperliquid";
   const tabs = [
     ["positions", positions.length > 0 ? `Positions (${positions.length})` : "Positions"],
     ["balances", "Balances"],
@@ -245,7 +247,10 @@ export function PositionsPanel({
     ["orders", openLimitOrders.length > 0 ? `Open orders (${openLimitOrders.length})` : "Open orders"],
     ["history", "Trade history"],
     ["orderHistory", "Order history"],
-  ] as const;
+  ].filter(([key]) => !(isPublic && key === "notes")) as [typeof bottomTab, string][];
+  useEffect(() => {
+    if (isPublic && bottomTab === "notes") setBottomTab("balances");
+  }, [isPublic, bottomTab, setBottomTab]);
 
   return (
     <div className="trade-panel flex min-h-[220px] flex-col overflow-hidden bg-black/70 lg:min-h-[280px]">
@@ -379,7 +384,7 @@ export function PositionsPanel({
               <p className="px-3 py-8 text-center text-sm text-fog">
                 {positions.length > 0 && filtered
                   ? "No positions match this filter."
-                  : "No private positions yet. Place an order to open one."}
+                  : isPublic ? "No positions yet. Place an order to open one." : "No private positions yet. Place an order to open one."}
               </p>
             )}
             {shown.map((p) => {
@@ -479,7 +484,7 @@ export function PositionsPanel({
                 <EmptyRow>
                   {positions.length > 0 && filtered
                     ? "No positions match this filter."
-                    : "No private positions yet. Place an order to open one."}
+                    : isPublic ? "No positions yet. Place an order to open one." : "No private positions yet. Place an order to open one."}
                 </EmptyRow>
               )}
               {shown.map((p) => {
@@ -577,13 +582,15 @@ export function PositionsPanel({
         {(bottomTab === "balances" || bottomTab === "notes") && (
           <div className="pos-info lg:hidden">
             <div className="pos-info-row">
-              <span>USDG wallet</span>
+              <span>{isPublic ? "USDC available (Hyperliquid)" : "USDG wallet"}</span>
               <b>{usdwDisplay}</b>
             </div>
-            <div className="pos-info-row">
-              <span>Shielded</span>
-              <b>{shieldedDisplay}</b>
-            </div>
+            {isPublic ? null : (
+              <div className="pos-info-row">
+                <span>Shielded</span>
+                <b>{shieldedDisplay}</b>
+              </div>
+            )}
             <div className="pos-info-row">
               <span>ETH</span>
               <b>{ethDisplay}</b>
@@ -604,18 +611,24 @@ export function PositionsPanel({
 
         {bottomTab === "balances" && (
           <div className="hidden lg:block">
-            <TableHead cols={["Asset", "Wallet", "Shielded (Live notes)"]} />
+            <TableHead cols={isPublic ? ["Asset", "Available (Hyperliquid)", "Shielded"] : ["Asset", "Wallet", "Shielded (Live notes)"]} />
             <div className="flex flex-col gap-0.5">
               <TableRow
                 cells={[
-                  "USDG",
+                  isPublic ? "USDC" : "USDG",
                   usdwDisplay,
-                  <span
-                    key="shielded"
-                    title="Sum of unspent Live notes only. Trade/Withdraw tags are spent."
-                  >
-                    {shieldedDisplay}
-                  </span>,
+                  isPublic ? (
+                    <span key="shielded" className="opacity-50" title="Public trades are not shielded.">
+                      —
+                    </span>
+                  ) : (
+                    <span
+                      key="shielded"
+                      title="Sum of unspent Live notes only. Trade/Withdraw tags are spent."
+                    >
+                      {shieldedDisplay}
+                    </span>
+                  ),
                 ]}
                 action={
                   shieldedBal > 0n ? (
@@ -636,7 +649,7 @@ export function PositionsPanel({
           </div>
         )}
 
-        {(bottomTab === "notes" || bottomTab === "balances") && (
+        {!isPublic && (bottomTab === "notes" || bottomTab === "balances") && (
           <div className="flex flex-col gap-2 p-3 lg:hidden">
             <div className="flex items-center justify-between gap-3">
               <p className="text-[11px] text-fog">

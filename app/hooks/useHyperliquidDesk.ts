@@ -535,8 +535,10 @@ export function useHyperliquidDesk<T extends DeskInput>(real: T): T {
     openLimitOrders,
     usdwBal: usdcBal,
     usdwDisplay: user ? (account?.loaded ? formatUsdw(withdrawable) : "…") : "—",
-    shieldedBal: valueBal,
-    shieldedDisplay: user ? (account?.loaded ? formatUsdw(accountValue) : "…") : "—",
+    // Public trading is not shielded: Hyperliquid funds and positions are
+    // public, so nothing is reported as shielded.
+    shieldedBal: 0n,
+    shieldedDisplay: user ? "0.00" : "—",
     onOpen,
     onPlaceLimitOrder: onOpen,
     onClosePosition,

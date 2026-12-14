@@ -125,7 +125,23 @@ export function PortfolioPage() {
       : picked
         ? picked.eth.toFixed(6)
         : desk.ethDisplay;
-  const shielded = Number(desk.shieldedBal) / 1e6;
+  // Wallet USDG on Robinhood Chain, read for the trading address in both venues.
+  const { data: walletUsdwRaw } = useReadContract({
+    address: addresses.usdw,
+    abi: erc20Abi,
+    functionName: "balanceOf",
+    args: desk.address ? [desk.address] : undefined,
+    chainId: robinhoodTestnet.id,
+    query: { enabled: Boolean(desk.address), refetchInterval: 8_000 },
+  });
+  const walletUsdw = walletUsdwRaw != null ? Number(walletUsdwRaw) / 1e6 : 0;
+  // USDC in the user's Hyperliquid account (positions included), in both venues.
+  const hlAccount = useHlAccount(desk.address ?? undefined);
+  const hlUsdc = hlBalances(hlAccount).value;
+  // Public (Hyperliquid) trading is not shielded: in Public mode nothing counts
+  // as Shielded, and the Hyperliquid account (with its positions) plus the
+  // Robinhood wallet are the Unshielded side.
+  const shielded = hl ? 0 : Number(desk.shieldedBal) / 1e6;
   // Wallet ETH, priced at the ETH mark, so the total is USDG plus that dollar value.
   const ethQty = picked ? picked.eth : Number(desk.ethDisplay);
   const ethHeld = Number.isFinite(ethQty) ? ethQty : 0;
@@ -136,31 +152,24 @@ export function PortfolioPage() {
   // doesn't cancel out the others' value.
   const perpsEquity = rows.reduce((sum, row) => sum + Math.max(0, row.margin + row.pnl), 0);
   const pnl = rows.reduce((sum, row) => sum + row.pnl, 0);
-  const totalEquity = wallet + shielded + perpsEquity + ethUsd;
+  const totalEquity = hl ? hlUsdc + walletUsdw + ethUsd : wallet + shielded + perpsEquity + ethUsd;
   // Private positions are shielded, so the Shielded tab counts them (and moves
   // with their P&L). Unshielded is the wallet's USDG plus its ETH. Together they make All.
   const headline =
-    view === "shielded" ? shielded + perpsEquity : view === "unshielded" ? wallet + ethUsd : totalEquity;
+    view === "shielded"
+      ? hl
+        ? 0
+        : shielded + perpsEquity
+      : view === "unshielded"
+        ? hl
+          ? totalEquity
+          : wallet + ethUsd
+        : totalEquity;
   const connected = Boolean(desk.address) || desk.usdwBal !== undefined;
   // The chips under the headline follow the balance tab: Shielded is the
   // shielded USDG and the private positions (no ETH: it only sits in the
   // wallet, for gas); Unshielded is the wallet's USDG and ETH (no positions).
   const chipUsdw = view === "shielded" ? shielded : view === "unshielded" ? wallet : wallet + shielded;
-  // Wallet USDG on Robinhood testnet. On Hyperliquid the first chip is USDC
-  // in the trading account, so this balance gets its own chip and icon.
-  const { data: walletUsdwRaw } = useReadContract({
-    address: addresses.usdw,
-    abi: erc20Abi,
-    functionName: "balanceOf",
-    args: desk.address ? [desk.address] : undefined,
-    chainId: robinhoodTestnet.id,
-    query: { enabled: Boolean(desk.address), refetchInterval: 8_000 },
-  });
-  const walletUsdw = walletUsdwRaw != null ? Number(walletUsdwRaw) / 1e6 : 0;
-  // USDC in the user's Hyperliquid account, shown in both venues. On
-  // Hyperliquid the desk already reports it; on Private it is read directly.
-  const hlAccount = useHlAccount(hl ? undefined : (desk.address ?? undefined));
-  const hlUsdc = hl ? shielded : hlBalances(hlAccount).value;
 
   const curvePositions = useMemo(
     () =>
@@ -181,7 +190,9 @@ export function PortfolioPage() {
   const usdw = useUsdwSeries(
     desk.address,
     connected
-      ? { total: book + ethUsd, shielded: book - wallet, wallet: wallet + ethUsd }
+      ? hl
+        ? { total: totalEquity, shielded: 0, wallet: totalEquity }
+        : { total: book + ethUsd, shielded: book - wallet, wallet: wallet + ethUsd }
       : { total: 0, shielded: 0, wallet: 0 },
     curvePositions,
     range,
@@ -200,7 +211,14 @@ export function PortfolioPage() {
 
   const stats = [
     ["shielded", "Shielded", `${money(connected ? shielded : 0)} USDG`, false],
-    ["unshielded", "Unshielded", `${money(connected ? wallet : 0)} USDG`, false],
+    [
+      "unshielded",
+      "Unshielded",
+      hl
+        ? `${money(connected ? hlUsdc : 0)} USDC · ${money(connected ? walletUsdw : 0)} USDG`
+        : `${money(connected ? wallet : 0)} USDG`,
+      false,
+    ],
     ["pnl", "PNL", `${connected && pnl < 0 ? "" : "+"}${money(connected ? pnl : 0)} USDG`, pnl >= 0],
     ["volume", "Volume", "—", false],
     ["drawdown", "Max drawdown", "—", false],

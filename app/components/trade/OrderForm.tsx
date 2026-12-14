@@ -149,6 +149,10 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
   const [slUnit, setSlUnit] = useState<TpslUnit>("%");
   /** Which balance the Available row shows. */
   const [balance, setBalance] = useState<BalanceView>("Available");
+  // Public (Hyperliquid) funds are never shielded: only the Available view applies.
+  useEffect(() => {
+    if (venue === "hyperliquid" && balance !== "Available") setBalance("Available");
+  }, [venue, balance]);
   const [triggerBy, setTriggerBy] = useState<TriggerBy>("Mark price");
   /** Limit / trigger price as a USD price or as a % offset from the mark. */
   const [priceUnit, setPriceUnit] = useState<"USD" | "%">("USD");
@@ -388,7 +392,7 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
                   k={balance}
                   v={balanceText}
                   num
-                  menu={{ label: "Balance", options: BALANCE_VIEWS, value: balance, onChange: setBalance, pickKey: true }}
+                  menu={venue === "hyperliquid" ? undefined : { label: "Balance", options: BALANCE_VIEWS, value: balance, onChange: setBalance, pickKey: true }}
                 />
                 {desk.needsDeposit ? (
                   // Hyperliquid, nothing deposited yet: one click to fund it,
@@ -565,7 +569,7 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
             />
             <Row k="Order value" v={notional ? `${formatUsdw(notional, 0)} ${coll}` : "N/A"} num />
             <Row k="Margin required" v={marginUsd ? `${formatUsdw(marginUsd)} ${coll}` : "N/A"} num />
-            <Row k="Private" v="On" />
+            {venue === "hyperliquid" ? <Row k="Private" v="Off · Public" /> : <Row k="Private" v="On" />}
             <Row k="Leverage" v={`${leverage}x`} num />
             <div className="flex h-5 items-center justify-between gap-3">
               <span className="flex items-center gap-1.5 opacity-50">
@@ -583,7 +587,7 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
             </div>
             <Row k="Market" v={market.label} />
             <Row k="Side" v={isLong ? "Long" : "Short"} />
-            <Row k="Proof" v="Groth16" />
+            {venue === "hyperliquid" ? null : <Row k="Proof" v="Groth16" />}
           </div>
         </div>
 

@@ -1,4 +1,5 @@
 import { Link } from "react-router";
+import { useVenue } from "../../lib/venue";
 
 /**
  * Figma "Footer": 32px tall, #121315, 25px side padding, 8px top and 6px
@@ -9,6 +10,7 @@ import { Link } from "react-router";
  * is. A 32px spacer keeps its place in the page, so nothing slides under it.
  */
 export function TradeFooter() {
+  const venue = useVenue();
   return (
     <>
       <div aria-hidden className="hidden h-8 shrink-0 lg:block" />
@@ -17,9 +19,15 @@ export function TradeFooter() {
           <FooterBadge dot="/icons/dot-online.svg" className="bg-[rgba(19,221,197,0.15)] text-[#13ddc5]">
             Online
           </FooterBadge>
-          <FooterBadge dot="/icons/dot-private.svg" className="bg-[rgba(177,95,248,0.15)] text-[#b15ff8]">
-            Private settlement
-          </FooterBadge>
+          {venue === "hyperliquid" ? (
+            <FooterBadge dot="/icons/dot-online.svg" className="bg-[rgba(255,255,255,0.08)] text-white">
+              Public · Hyperliquid
+            </FooterBadge>
+          ) : (
+            <FooterBadge dot="/icons/dot-private.svg" className="bg-[rgba(177,95,248,0.15)] text-[#b15ff8]">
+              Private settlement
+            </FooterBadge>
+          )}
         </div>
         <div className="flex items-center gap-5">
           <Link
