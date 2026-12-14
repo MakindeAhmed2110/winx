@@ -421,9 +421,9 @@ function MarketRow({
         <button type="button" className="market-picker-select">
           <MarketIcon symbol={m.pair.split("-")[0] ?? ""} icon={m.icon} size={19} />
           <span className="market-picker-pair">{m.label}</span>
-          {listedLeverage(m.maxLeverage) > 0 ? (
+          {listedLeverage(m.maxLeverage, m) > 0 ? (
             <span className="market-picker-lev">
-              <span>{listedLeverage(m.maxLeverage)}x</span>
+              <span>{listedLeverage(m.maxLeverage, m)}x</span>
             </span>
           ) : null}
         </button>

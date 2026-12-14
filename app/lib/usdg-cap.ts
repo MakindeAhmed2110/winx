@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react";
+import { hlCoinFor, loadHlAssets, type HlAsset } from "./hyperliquid/client";
 import { getVenue, useVenue, type Venue } from "./venue";
 
 /** USDG orders are limited while the house pool is small. */
@@ -12,8 +14,32 @@ export function listedLeverage(maxLeverage: number, venue: Venue = getVenue()) {
   return Math.min(maxLeverage, USDG_MAX_LEVERAGE);
 }
 
-/** `listedLeverage` for a component: re-renders when the venue toggle switches. */
+/**
+ * The leverage badge for a market on the current venue, for a component
+ * (re-renders when the venue toggle switches):
+ * - Private: Winx's listing, capped while USDG is capped.
+ * - Hyperliquid: Hyperliquid's own max for that coin (BTC 40x, not Winx's
+ *   50x listing); 0 when Hyperliquid doesn't list the market, so no badge.
+ *   Until Hyperliquid's list loads, Winx's listing is shown.
+ */
 export function useListedLeverage() {
   const venue = useVenue();
-  return (maxLeverage: number) => listedLeverage(maxLeverage, venue);
+  const [hl, setHl] = useState<Map<string, HlAsset> | null>(null);
+  useEffect(() => {
+    if (venue !== "hyperliquid" || hl) return;
+    let cancelled = false;
+    loadHlAssets()
+      .then((map) => !cancelled && setHl(map))
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [venue, hl]);
+  return (maxLeverage: number, market?: { pair: string; category?: string }) => {
+    if (venue === "hyperliquid" && market && hl) {
+      const coin = hlCoinFor(market);
+      return (coin && hl.get(coin)?.maxLeverage) || 0;
+    }
+    return listedLeverage(maxLeverage, venue);
+  };
 }

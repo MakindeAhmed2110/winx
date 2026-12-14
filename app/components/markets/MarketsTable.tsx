@@ -8,6 +8,7 @@ import {
   formatPct,
   formatUsd,
 } from "../../lib/format";
+import { markets } from "../../lib/config";
 import { rangeSpec, type ListedMarket, type RangeId } from "../../lib/markets-board";
 import { useListedLeverage } from "../../lib/usdg-cap";
 import { BlurMorph } from "../BlurMorph";
@@ -258,9 +259,9 @@ export function MarketsTable({
                   <span className="markets-mobile-pair">
                     <MarketIcon symbol={row.symbol} icon={row.icon} size={19} />
                     <span>{row.label}</span>
-                    {row.maxLeverage > 0 ? (
+                    {listedLeverage(row.maxLeverage, markets[row.key]) > 0 ? (
                       <span className="markets-mobile-lev">
-                        <span>{listedLeverage(row.maxLeverage)}x</span>
+                        <span>{listedLeverage(row.maxLeverage, markets[row.key])}x</span>
                       </span>
                     ) : null}
                   </span>
@@ -345,9 +346,9 @@ export function MarketsTable({
                     </button>
                     <MarketIcon symbol={row.symbol} icon={row.icon} size={19} className="markets-name-icon" />
                     <span className="markets-name-pair">{row.label}</span>
-                    {row.maxLeverage > 0 ? (
+                    {listedLeverage(row.maxLeverage, markets[row.key]) > 0 ? (
                       <span className="markets-lev">
-                        <span>{listedLeverage(row.maxLeverage)}x</span>
+                        <span>{listedLeverage(row.maxLeverage, markets[row.key])}x</span>
                       </span>
                     ) : null}
                   </div>

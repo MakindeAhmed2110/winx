@@ -2,6 +2,15 @@
 
 Backend and integration changes, newest first.
 
+## 2026-12-14 — Markets leverage follows Hyperliquid in Hyperliquid mode
+
+In Hyperliquid mode the Markets page and the market picker showed Winx's own
+listed leverage (BTC 50x) while Hyperliquid allows BTC 40x.
+- `useListedLeverage()` now takes the market: in Hyperliquid mode it shows
+  Hyperliquid's max for that coin (from `loadHlAssets`, cached), and no badge
+  for markets Hyperliquid doesn't list (stocks). Private mode is unchanged
+  (Winx listing, capped at 2x while USDG is capped).
+
 ## 2026-12-13 — Private orders: reserve less ETH for gas on Robinhood Chain
 
 A wallet with 0.000143 ETH on Robinhood Chain got "needs ETH for gas": before
