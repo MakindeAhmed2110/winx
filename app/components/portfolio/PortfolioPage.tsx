@@ -341,37 +341,46 @@ export function PortfolioPage() {
               </div>
             ) : null}
             <div className="portfolio-chips">
-              {/* Always the three Winx currencies: USDG (Private, Robinhood
-                  Chain), USDC (Hyperliquid account) and ETH (gas). */}
-              <span>
-                {/* The icon morphs with its value, so the whole chip blurs across. */}
-                <BlurMorph morphKey={view} variant="stage">
-                  <img src="/assets/usdg.png" alt="USDG" width={16} height={16} />
-                  {!connected
-                    ? money(0, 2)
-                    : hl
-                      ? !desk.address
+              {/* The Winx currencies per tab: All shows USDG (Private, Robinhood
+                  Chain), USDC (Hyperliquid account) and ETH (gas); Shielded
+                  shows only USDG; Unshielded only USDC. */}
+              {[
+                view !== "unshielded" ? (
+                  <span key="usdg">
+                    {/* The icon morphs with its value, so the whole chip blurs across. */}
+                    <BlurMorph morphKey={view} variant="stage">
+                      <img src="/assets/usdg.png" alt="USDG" width={16} height={16} />
+                      {!connected
                         ? money(0, 2)
-                        : walletUsdwRaw == null
-                        ? "…"
-                        : money(view === "shielded" ? 0 : walletUsdw, 2)
-                      : money(chipUsdw, 2)}
-                </BlurMorph>
-              </span>
-              <i />
-              <span>
-                <BlurMorph morphKey={view} variant="stage">
-                  <img src="/assets/usdc.svg" alt="USDC" width={16} height={16} />
-                  {money(connected ? hlUsdc : 0, 2)}
-                </BlurMorph>
-              </span>
-              <i />
-              <span>
-                <BlurMorph morphKey={view} variant="stage">
-                  <img src="/assets/eth.svg" alt="" width={16} height={16} />
-                  {ethText}
-                </BlurMorph>
-              </span>
+                        : hl
+                          ? !desk.address
+                            ? money(0, 2)
+                            : walletUsdwRaw == null
+                            ? "…"
+                            : money(view === "shielded" ? 0 : walletUsdw, 2)
+                          : money(chipUsdw, 2)}
+                    </BlurMorph>
+                  </span>
+                ) : null,
+                view !== "shielded" ? (
+                  <span key="usdc">
+                    <BlurMorph morphKey={view} variant="stage">
+                      <img src="/assets/usdc.svg" alt="USDC" width={16} height={16} />
+                      {money(connected ? hlUsdc : 0, 2)}
+                    </BlurMorph>
+                  </span>
+                ) : null,
+                view === "all" ? (
+                  <span key="eth">
+                    <BlurMorph morphKey={view} variant="stage">
+                      <img src="/assets/eth.svg" alt="" width={16} height={16} />
+                      {ethText}
+                    </BlurMorph>
+                  </span>
+                ) : null,
+              ]
+                .filter(Boolean)
+                .flatMap((chip, i) => (i === 0 ? [chip] : [<i key={`sep-${i}`} />, chip]))}
             </div>
           </div>
           <div className="portfolio-overview-chart">

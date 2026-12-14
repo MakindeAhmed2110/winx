@@ -2,6 +2,14 @@
 
 Backend and integration changes, newest first.
 
+## 2026-12-14 — Portfolio chips follow the All / Shielded / Unshielded tab
+
+Under Total Portfolio, the currency chips now match the selected tab:
+- All: USDG, USDC and ETH (unchanged).
+- Shielded: USDG only.
+- Unshielded: USDC only.
+Separators are drawn only between the chips shown. Values are unchanged.
+
 ## 2026-12-14 — Highest-leverage Hyperliquid exchange per market
 
 Each market now trades on the live, USDC-margined Hyperliquid exchange that
