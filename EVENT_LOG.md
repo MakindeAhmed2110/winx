@@ -2,6 +2,18 @@
 
 Backend and integration changes, newest first.
 
+## 2026-12-14 — External wallets: no signature prompt on every visit
+
+Every page load asked the connected wallet (OKX, Rabby, …) to sign again: the
+private-notes backup derives its AES key from a wallet signature and kept it
+only in memory.
+- `lib/privacy/backup.ts`: the derived key is saved in this browser
+  (localStorage `winx.backupKey.v1:<address>:<scope>`) and reused on later
+  visits; the wallet signs once per wallet and scope. The notes it protects
+  already live in this browser's localStorage, so this adds no new exposure.
+- Unchanged: the Privy sign-in session (kept by Privy between visits), the
+  Hyperliquid trading key (already stored after the first approval), and the
+  signature on each backup upload after notes change.
 ## 2026-12-14 — Public (Hyperliquid) trades are never shown as shielded
 
 The Hyperliquid desk reported the account value as `shieldedBal`, so Public

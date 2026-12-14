@@ -64,22 +64,53 @@ function hexToBytes(hex: `0x${string}`) {
   return bytes;
 }
 
-async function deriveKey(signature: `0x${string}`) {
-  const raw = await crypto.subtle.digest("SHA-256", hexToBytes(signature));
+function importKey(raw: ArrayBuffer) {
   return crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]);
+}
+
+/**
+ * The backup key is derived from one wallet signature. It is kept in this
+ * browser (next to the notes it protects, which already live in
+ * localStorage) so the wallet is asked once per wallet, not on every visit.
+ */
+const KEY_STORE = "winx.backupKey.v1:";
+
+function savedKey(id: string): Uint8Array | null {
+  try {
+    const value = window.localStorage.getItem(KEY_STORE + id);
+    return value ? b64ToBytes(value) : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveKey(id: string, raw: ArrayBuffer) {
+  try {
+    window.localStorage.setItem(KEY_STORE + id, bytesToB64(new Uint8Array(raw)));
+  } catch {
+    // Storage blocked: the wallet is asked again next visit.
+  }
 }
 
 async function keyFor(address: string, signMessage: SignMessage, scope: string) {
   const id = `${address.toLowerCase()}:${scope}`;
   const cached = keys.get(id);
   if (cached) return cached;
+  const stored = savedKey(id);
+  if (stored) {
+    const key = await importKey(stored.buffer as ArrayBuffer);
+    keys.set(id, key);
+    return key;
+  }
   let signature: `0x${string}`;
   try {
     signature = await signMessage(backupKeyMessage(scope));
   } catch {
     throw new BackupSignatureDenied();
   }
-  const key = await deriveKey(signature);
+  const raw = await crypto.subtle.digest("SHA-256", hexToBytes(signature));
+  saveKey(id, raw);
+  const key = await importKey(raw);
   keys.set(id, key);
   return key;
 }
