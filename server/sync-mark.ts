@@ -146,6 +146,10 @@ async function robinhoodAnswer(symbol: string): Promise<bigint> {
   return BigInt(Math.round(mid * 1e8));
 }
 
+/**
+ * RETIRED (2026-12-15): the old testnet feeds. On mainnet settlementFeed reads
+ * the feed from the engine; this is only its leftover fallback.
+ */
 export function testnetFeed(marketId: number): `0x${string}` | null {
   return PAIRS.find((row) => row.marketId === marketId)?.testnet ?? null;
 }

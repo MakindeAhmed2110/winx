@@ -40,6 +40,10 @@ function apiMiddleware() {
   };
 }
 
+/**
+ * Legacy name: the faucet is retired (2026-12-15), but this plugin is still in
+ * use. It serves every /api route in dev and starts the private stop watcher.
+ */
 function faucetPlugin(): Plugin {
   return {
     name: "winx-faucet",

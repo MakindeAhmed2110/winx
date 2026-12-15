@@ -2,6 +2,9 @@ import { createPublicClient, http, parseEther } from "viem";
 import { addresses, robinhoodTestnet } from "./config";
 
 /**
+ * RETIRED (2026-12-15): testnet only, no longer used. Swaps go through
+ * lib/coin-swap on mainnet. Kept for reference.
+ *
  * Winx pool on Robinhood Chain testnet: send ETH, receive USDW.
  * `quote` is the amount the payable `swap()` will mint for that ETH.
  */

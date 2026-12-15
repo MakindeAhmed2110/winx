@@ -2,6 +2,17 @@
 
 Backend and integration changes, newest first.
 
+## 2026-12-15 — Faucet and testnet marked as retired
+
+Winx runs on mainnet only. Nothing was removed and no behaviour changed; the
+old code now carries descriptions.
+- Marked RETIRED: the faucet popup, server route and styles, the testnet price
+  feeds, the testnet ETH → USDW pool, and the testnet block in `.env.example`.
+- Marked "legacy name, still in use on mainnet": `server/faucet-key.ts` (the
+  relayer key for price updates, closes and limit orders), `robinhoodTestnet`
+  in `lib/config.ts` (the mainnet chain Private trades on) and `faucetPlugin`
+  in `vite.config.ts` (serves every /api route in dev).
+
 ## 2026-12-14 — Portfolio ETH chip shows its dollar value
 
 The ETH chip under Total Portfolio now reads "0.002472 / $3.65": the amount

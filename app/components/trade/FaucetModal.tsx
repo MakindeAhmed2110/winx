@@ -1,3 +1,4 @@
+/** RETIRED (2026-12-15): Winx runs on mainnet only and no longer uses the faucet. Kept for reference; do not add it back to a screen. */
 import { useCallback, useEffect, useState } from "react";
 import { Popup, PopupRow } from "../Popup";
 import { explorerTx } from "../../lib/config";

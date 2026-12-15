@@ -1,3 +1,9 @@
+/**
+ * The names here are legacy. The faucet itself is retired (2026-12-15), but
+ * this loader is STILL IN USE on mainnet: it reads the server's relayer key,
+ * which updates the price feeds (sync-mark.ts) and sends closes and private
+ * limit orders (timed-tx.ts). Keep it, and keep the setting it reads.
+ */
 import fs from "node:fs";
 import path from "node:path";
 
@@ -18,7 +24,7 @@ function fromFile(file: string): `0x${string}` | null {
   }
 }
 
-/** Server-only. Never expose to the client bundle. */
+/** The mainnet relayer key (legacy name). Server-only. Never expose to the client bundle. */
 export function loadFaucetPrivateKey(): `0x${string}` | null {
   const env =
     pickKey(process.env.FAUCET_PRIVATE_KEY) || pickKey(process.env.PRIVATE_KEY);

@@ -18,6 +18,11 @@ export const robinhoodMainnet = defineChain({
   },
 });
 
+/**
+ * The name is legacy: this is the chain Private trades on, which is Robinhood
+ * Chain MAINNET (4663). The testnet is retired (2026-12-15), so the testnet
+ * values below are no longer used and are kept only for reference.
+ */
 const configuredChainId = Number(import.meta.env.VITE_CHAIN_ID || 4663);
 
 export const robinhoodTestnet = defineChain({

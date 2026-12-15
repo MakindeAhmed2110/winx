@@ -1,3 +1,4 @@
+/** RETIRED (2026-12-15): Winx runs on mainnet only and no longer uses the faucet. Kept for reference; nothing in the app calls it. */
 import {
   createPublicClient,
   createWalletClient,

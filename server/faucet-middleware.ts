@@ -1,3 +1,4 @@
+/** RETIRED (2026-12-15): Winx runs on mainnet only and no longer uses the faucet. The route is kept, but no screen calls it. */
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { isAddress } from "viem";
 import { loadFaucetPrivateKey } from "./faucet-key.ts";

@@ -10929,6 +10929,8 @@ html.is-resizing-x * {
   }
 }
 
+/* RETIRED (2026-12-15): the faucet is no longer used. Its popup styles are kept
+   because other popups share .fig-note. */
 /* Faucet popup: the success line in the gain colour, and the USDW / ETH
    transaction links 12px apart. */
 .fig-note p.is-up {
