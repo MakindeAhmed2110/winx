@@ -2,6 +2,15 @@
 
 Backend and integration changes, newest first.
 
+## 2026-12-15 — Test: total of Private trades without seeing them
+
+Standalone prototype in `prototypes/private-total/` (not used by the app, the
+server or the contracts). Trades are split into three pieces for three separate
+programs, and only a group's total comes out. Totals are exact and wrong pieces
+or sums are caught. Known gaps: fake traders can isolate a real one, pieces
+aren't tied to real deposits yet, and few trades a day means waits of hours.
+Results and waiting times are in its README.
+
 ## 2026-12-15 — Private trading ready for every market
 
 On mainnet the Private engine lists only BTC and ETH. The app and price relayer
