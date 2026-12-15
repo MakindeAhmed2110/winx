@@ -2,6 +2,14 @@
 
 Backend and integration changes, newest first.
 
+## 2026-12-15 — Plan: copy Private trades to Hyperliquid
+
+Decision: Winx's server copies Private trades to Winx's own Hyperliquid
+account, so Winx isn't the other side. Winx sees the trades; the $1-a-day limit
+stands. `docs/private-copy-plan.md` has the steps, costs and three contract
+blockers (opens can skip the server, losses can't leave the vault, prices stay
+valid for 300 seconds). No code changed.
+
 ## 2026-12-15 — Test: total of Private trades without seeing them
 
 Standalone prototype in `prototypes/private-total/` (not used by the app, the
