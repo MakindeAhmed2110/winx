@@ -1,15 +1,17 @@
 import { parseAbiItem, type PublicClient } from "viem";
 import { addresses } from "../config";
 import { vaultAbi } from "../abis";
-import { confirmNote, loadStore, replaceLeaves, setNoteLeafIndex, type LocalNote } from "./notes";
+import { createHasher, toHex32 } from "./commitments";
+import { rootOf } from "./merkle";
+import { confirmNote, loadStore, replaceLeaves, type LocalNote } from "./notes";
 
 /** Mainnet vault creation block. History scans start here. */
 export const VAULT_SYNC_FROM_BLOCK = BigInt(
   import.meta.env.VITE_VAULT_FROM_BLOCK || "135588881",
 );
 
-/** Robinhood testnet accepts ~250k-block eth_getLogs windows. 2k-block scans skip most of history. */
-const LOG_SPAN = 250_000n;
+/** Mainnet answers one event over millions of blocks. A refused window is halved and retried. */
+const LOG_SPAN = 5_000_000n;
 const MIN_LOG_SPAN = 2_000n;
 
 const shieldedEvent = parseAbiItem(
@@ -94,30 +96,7 @@ function applyIndices(leaves: `0x${string}`[], notes: LocalNote[]): LocalNote[] 
   });
 }
 
-/**
- * Rebuild local merkle leaves from vault history.
- * Never replace a complete local tree with a partial log scan.
- */
-export async function resyncVaultLeaves(client: PublicClient): Promise<{
-  leaves: `0x${string}`[];
-  notes: LocalNote[];
-}> {
-  const store = loadStore();
-  const latest = await client.getBlockNumber();
-  const nextIndex = Number(
-    await client.readContract({
-      address: addresses.vault,
-      abi: vaultAbi,
-      functionName: "nextLeafIndex",
-    }),
-  );
-
-  if (store.leaves.length === nextIndex && nextIndex > 0) {
-    const notes = applyIndices(store.leaves, store.notes);
-    replaceLeaves(store.leaves, notes);
-    return { leaves: store.leaves, notes };
-  }
-
+async function leavesFromLogs(client: PublicClient, latest: bigint) {
   const hits = await logsInChunks(VAULT_SYNC_FROM_BLOCK, latest, async (fromBlock, toBlock) => {
     const base = { address: addresses.vault, fromBlock, toBlock } as const;
     const [shielded, inserted, spent] = await Promise.all([
@@ -126,110 +105,84 @@ export async function resyncVaultLeaves(client: PublicClient): Promise<{
       client.getLogs({ ...base, event: noteSpentEvent }),
     ]);
     const chunk: LeafHit[] = [];
-    for (const log of shielded) {
-      const commitment = log.args.commitment;
-      if (!commitment) continue;
-      chunk.push({
-        commitment,
-        blockNumber: log.blockNumber ?? 0n,
-        logIndex: log.logIndex ?? 0,
-      });
-    }
-    for (const log of inserted) {
-      const commitment = log.args.commitment;
-      if (!commitment) continue;
-      chunk.push({
-        commitment,
-        blockNumber: log.blockNumber ?? 0n,
-        logIndex: log.logIndex ?? 0,
-      });
-    }
-    for (const log of spent) {
-      const change = log.args.changeCommitment;
-      if (!change || change === ZERO) continue;
-      chunk.push({
-        commitment: change,
-        blockNumber: log.blockNumber ?? 0n,
-        logIndex: log.logIndex ?? 0,
-      });
-    }
+    const add = (log: { blockNumber: bigint | null; logIndex: number | null }, commitment?: `0x${string}`) => {
+      if (!commitment || commitment === ZERO) return;
+      chunk.push({ commitment, blockNumber: log.blockNumber ?? 0n, logIndex: log.logIndex ?? 0 });
+    };
+    for (const log of shielded) add(log, log.args.commitment);
+    for (const log of inserted) add(log, log.args.commitment);
+    for (const log of spent) add(log, log.args.changeCommitment);
     return chunk;
   });
-
-  const fromLogs = uniqLeaves(hits);
-
-  // Only a full ordered history matches the on-chain root. A short scan must not
-  // be stored: appending the new leaf onto a hole produces a proof the vault rejects.
-  let leaves = store.leaves;
-  if (fromLogs.length === nextIndex) {
-    leaves = fromLogs;
-  } else if (store.leaves.length === nextIndex) {
-    leaves = store.leaves;
-  } else if (fromLogs.length === nextIndex - 1 && fromLogs.length > store.leaves.length) {
-    // Newest insert is not in logs yet. The scan did not skip windows, so this is the prefix.
-    leaves = fromLogs;
-  }
-
-  const notes = applyIndices(leaves, store.notes);
-  replaceLeaves(leaves, notes);
-  return { leaves, notes };
+  return uniqLeaves(hits);
 }
 
+export type VaultTree = {
+  leaves: `0x${string}`[];
+  notes: LocalNote[];
+  /** The vault root these leaves add up to. Prove against this one. */
+  root: `0x${string}`;
+};
+
+let hasher: ReturnType<typeof createHasher> | null = null;
+
 /**
- * After shield / insertNote, the new leaf is always `nextLeafIndex - 1`.
+ * Every vault leaf in on-chain order. A list is used, and saved, only when it
+ * adds up to the vault's own root: the right length alone can hide a wrong
+ * order or a leaf that was never inserted.
+ *
+ * `expect` is a note that was just inserted. Nodes can lag a block behind the
+ * one that confirmed it, so wait until it shows up.
  */
+export async function resyncVaultLeaves(client: PublicClient, expect?: `0x${string}`): Promise<VaultTree> {
+  const h = await (hasher ??= createHasher());
+  const wanted = expect?.toLowerCase();
+  const has = (list: `0x${string}`[]) => !wanted || list.some((c) => c.toLowerCase() === wanted);
+  let cause: unknown;
+
+  for (let attempt = 0; attempt < 5; attempt++) {
+    if (attempt) await new Promise((resolve) => setTimeout(resolve, 600 * attempt));
+    try {
+      const blockNumber = await client.getBlockNumber({ cacheTime: 0 });
+      const vault = { address: addresses.vault, abi: vaultAbi, blockNumber } as const;
+      const [next, root] = await Promise.all([
+        client.readContract({ ...vault, functionName: "nextLeafIndex" }),
+        client.readContract({ ...vault, functionName: "currentRoot" }),
+      ]);
+      const count = Number(next);
+      const matches = async (list: `0x${string}`[]) =>
+        list.length === count && has(list) && toHex32(await rootOf(list.map(BigInt), h)) === root.toLowerCase();
+
+      const known = loadStore().leaves;
+      let leaves: `0x${string}`[] | null = null;
+      if (await matches(known)) leaves = known;
+      else if (expect && (await matches([...known, expect]))) leaves = [...known, expect];
+      else {
+        const scanned = await leavesFromLogs(client, blockNumber);
+        if (await matches(scanned)) leaves = scanned;
+      }
+      if (!leaves) continue;
+
+      // Read the store again: notes may have changed while the chain answered.
+      const notes = applyIndices(leaves, loadStore().notes);
+      replaceLeaves(leaves, notes);
+      return { leaves, notes, root };
+    } catch (err) {
+      cause = err;
+    }
+  }
+  throw new Error("Couldn't match the vault's notes with the chain. Your funds are safe. Try again in a minute.", {
+    cause,
+  });
+}
+
+/** Finds the place of a note that was just shielded or paid out, and marks it confirmed. */
 export async function appendLeafAfterInsert(
   client: PublicClient,
   commitment: `0x${string}`,
 ): Promise<number> {
-  const next = await client.readContract({
-    address: addresses.vault,
-    abi: vaultAbi,
-    functionName: "nextLeafIndex",
-  });
-  const idx = Number(next) - 1;
-  if (idx < 0) throw new Error("Vault has no leaves after insert");
-
-  const store = loadStore();
-  const leaves = [...store.leaves];
-  const existing = leaves.findIndex((c) => c.toLowerCase() === commitment.toLowerCase());
-  if (existing >= 0 && leaves.length === idx + 1) {
-    setNoteLeafIndex(commitment, existing);
-    confirmNote(commitment, existing);
-    return existing;
-  }
-
-  if (leaves.length !== idx) {
-    const rebuilt = await resyncVaultLeaves(client);
-    const again = [...rebuilt.leaves];
-    const found = again.findIndex((c) => c.toLowerCase() === commitment.toLowerCase());
-    if (found >= 0) {
-      setNoteLeafIndex(commitment, found);
-      confirmNote(commitment, found);
-      return found;
-    }
-    if (again.length !== idx) {
-      throw new Error(
-        `Local merkle tree is missing leaves (have ${again.length}, need ${idx}). Retry after a moment.`,
-      );
-    }
-    return commitLeaf(again, rebuilt.notes, commitment, idx);
-  }
-  return commitLeaf(leaves, store.notes, commitment, idx);
-}
-
-function commitLeaf(
-  leaves: `0x${string}`[],
-  notes: LocalNote[],
-  commitment: `0x${string}`,
-  idx: number,
-): number {
-  leaves.push(commitment);
-  const nextNotes = notes.map((n) =>
-    n.commitment.toLowerCase() === commitment.toLowerCase()
-      ? { ...n, leafIndex: idx, pending: false }
-      : n,
-  );
-  replaceLeaves(leaves, nextNotes);
-  return idx;
+  const { leaves } = await resyncVaultLeaves(client, commitment);
+  const index = leaves.findIndex((c) => c.toLowerCase() === commitment.toLowerCase());
+  confirmNote(commitment, index);
+  return index;
 }

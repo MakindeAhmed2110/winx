@@ -2,6 +2,22 @@
 
 Backend and integration changes, newest first.
 
+## 2026-12-15 — Fix: "Merkle root mismatch" when opening a Private trade
+
+The app keeps a local copy of the vault's note list. Saving or restoring a note
+could add it to that list out of order, and the list was then trusted because
+its length matched the vault's. Every later open or withdrawal failed.
+- `lib/privacy/vaultSync.ts`: a list is used only if it adds up to the vault's
+  own root. Otherwise it is rebuilt from the chain, so broken lists repair
+  themselves. Retries when a node is a block behind.
+- `lib/privacy/notes.ts`: saving or restoring a note no longer touches the list.
+- `useTradeDesk.ts`: opens, limit fills and withdrawals prove against the root
+  that belongs to their list, so someone else's deposit in between is harmless.
+- Vault history is read in 3 requests instead of about 36.
+- Checked against the mainnet vault (14 notes): wrong order, an unknown note
+  and a list that is too long were all repaired, to the root in the bug report.
+  No trade was placed.
+
 ## 2026-12-15 — Undid the Hyperliquid copy dry run on main
 
 Josiah asked to undo the last push. `main` is back to the code at 1bac480: no

@@ -116,13 +116,8 @@ export function addNote(note: LocalNote) {
     (n) => n.commitment.toLowerCase() === note.commitment.toLowerCase(),
   );
   if (!exists) {
+    // Only the chain knows a note's place in the vault, so leaves stay untouched.
     store.notes.unshift(note); // newest / live first
-    if (
-      !note.pending &&
-      !store.leaves.some((c) => c.toLowerCase() === note.commitment.toLowerCase())
-    ) {
-      store.leaves.push(note.commitment);
-    }
   } else {
     const n = store.notes.find(
       (x) => x.commitment.toLowerCase() === note.commitment.toLowerCase(),
@@ -170,9 +165,6 @@ export function restorePayoutBackups(): number {
       );
       if (exists) continue;
       store.notes.unshift({ ...note, pending: true });
-      if (!store.leaves.some((c) => c.toLowerCase() === note.commitment.toLowerCase())) {
-        store.leaves.push(note.commitment);
-      }
       added += 1;
     }
     if (added > 0) save(store);
@@ -284,16 +276,6 @@ export function updatePositionTpSl(
 
 export function liveNotes(): LocalNote[] {
   return loadStore().notes.filter((n) => !n.spent && !n.pending);
-}
-
-export function setNoteLeafIndex(commitment: `0x${string}`, leafIndex: number) {
-  const store = loadStore();
-  const n = store.notes.find(
-    (x) => x.commitment.toLowerCase() === commitment.toLowerCase(),
-  );
-  if (n) n.leafIndex = leafIndex;
-  save(store);
-  return store;
 }
 
 export function confirmNote(commitment: `0x${string}`, leafIndex?: number) {
