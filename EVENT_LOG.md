@@ -2,6 +2,13 @@
 
 Backend and integration changes, newest first.
 
+## 2026-12-15 — Live /ops could not read the desk
+
+The page called `/api/desk`, and production answered with the site HTML.
+Vercel only serves the JavaScript bundles that are committed in `api/`, and
+`api/desk.js` had not been committed. The bundle is now included, the same way
+as the other API routes. A failed read no longer also says "Reading the desk…".
+
 ## 2026-12-15 — /ops opens only for one connected wallet
 
 The sign-in screen is gone. `/ops` renders the desk when the connected wallet

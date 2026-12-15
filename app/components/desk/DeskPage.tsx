@@ -110,7 +110,7 @@ function DeskBody({ stats, loadError }: { stats: DeskStats | null; loadError: st
         </div>
       </div>
       {loadError ? <p className="ops-gate">{loadError}</p> : null}
-      {!stats ? <p className="pool-sub">Reading the desk…</p> : null}
+      {!stats && !loadError ? <p className="pool-sub">Reading the desk…</p> : null}
 
       {stats ? (
         <>
