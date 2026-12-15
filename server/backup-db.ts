@@ -34,6 +34,10 @@ function connectionConfig() {
   return { host, port, user, password, database, ssl: { rejectUnauthorized: false } };
 }
 
+export function hasDb() {
+  return Boolean((process.env.SUPABASE_CONNECTION_STRING || "").trim());
+}
+
 async function withClient<T>(fn: (client: Client) => Promise<T>): Promise<T> {
   const client = new Client(connectionConfig());
   await client.connect();
@@ -42,6 +46,10 @@ async function withClient<T>(fn: (client: Client) => Promise<T>): Promise<T> {
   } finally {
     await client.end();
   }
+}
+
+export function withDb<T>(fn: (client: Client) => Promise<T>): Promise<T> {
+  return withClient(fn);
 }
 
 let schemaReady: Promise<void> | null = null;

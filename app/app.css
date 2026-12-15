@@ -11447,6 +11447,89 @@ html.is-resizing-x * {
   }
 }
 
+.ops-main {
+  max-width: 1040px;
+}
+
+.ops-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.ops-live {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  opacity: 0.7;
+}
+
+.ops-live i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #13ddc5;
+}
+
+.ops-nums {
+  margin-top: 22px;
+}
+
+.ops-gate {
+  margin: 14px 0 0;
+  color: #ff8fa3;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.ops-status {
+  margin: 16px 0;
+  padding: 18px 20px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+}
+
+.ops-status h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.ops-status p {
+  margin: 8px 0 0;
+  font-size: 13px;
+  line-height: 1.45;
+  opacity: 0.75;
+}
+
+.ops-status.is-ok {
+  border-color: rgba(19, 221, 197, 0.45);
+}
+
+.ops-status.is-thin {
+  border-color: rgba(230, 179, 90, 0.6);
+}
+
+.ops-status.is-short {
+  border-color: rgba(255, 92, 122, 0.6);
+}
+
+.markets-panel.ops-recent,
+.markets-panel.ops-book {
+  overflow-x: auto;
+}
+
+.ops-recent .pool-row,
+.ops-book .pool-row {
+  grid-template-columns: 1.2fr repeat(3, 1fr);
+}
+
 /* Header Deposit: opens the Portfolio Deposit popup. White, like Portfolio's
    Deposit / Withdraw / Swap buttons, at the Faucet button's size. */
 .trade-deposit-btn {

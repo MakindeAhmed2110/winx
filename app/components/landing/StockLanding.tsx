@@ -524,19 +524,20 @@ export function StockLanding() {
             Start trading
           </Link>
         </div>
-        {/* Two layers from Figma 1259:211373: the violet glow behind, and the
-            dashboard in front (tilted in CSS so both scale together). Phones
-            get the phone trade screen (Figma 456:47006) as the front layer. */}
+        {/* Two separate layers from Figma 1429:98798. The rings fill the
+            viewport edge to edge. The dashboard keeps its own size and
+            shrinks only when the viewport does. Phones swap in the phone
+            trade screen (Figma 456:47006). */}
         <div className="sl-hero-art">
+          <img
+            src="/landing/hero-rings.webp"
+            alt=""
+            aria-hidden
+            className="sl-hero-bg"
+            width={3426}
+            height={1871}
+          />
           <div className="sl-hero-stage">
-            <img
-              src="/landing/hero-bg.webp"
-              alt=""
-              aria-hidden
-              className="sl-hero-bg"
-              width={1800}
-              height={1376}
-            />
             <picture className="sl-hero-frame">
               <source
                 media="(max-width: 720px)"
@@ -545,10 +546,10 @@ export function StockLanding() {
                 height={1926}
               />
               <img
-                src="/landing/hero-dashboard.webp"
+                src="/landing/hero-dashboard-alpha.webp"
                 alt="The Winx trading desk: BTC chart, order book, order form and open positions"
-                width={2400}
-                height={1164}
+                width={2019}
+                height={1082}
                 fetchPriority="high"
               />
             </picture>

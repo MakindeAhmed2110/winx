@@ -3,6 +3,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { defineConfig, loadEnv, type Plugin } from "vite";
 import { nodePolyfills } from "vite-plugin-node-polyfills";
 import { handleBackupRequest, isBackupPath } from "./server/backup-middleware.ts";
+import { handleDeskRequest, isDeskPath } from "./server/desk-middleware.ts";
 import { handleFaucetRequest, isFaucetPath } from "./server/faucet-middleware.ts";
 import { handleStopsRequest, isStopsPath } from "./server/stops-middleware.ts";
 import { startStopWatcher } from "./server/stops-watch.ts";
@@ -12,7 +13,9 @@ import { handleWalletPegRequest, isWalletPegPath } from "./server/wallet-peg-mid
 
 function apiMiddleware() {
   return (req: import("node:http").IncomingMessage, res: import("node:http").ServerResponse, next: () => void) => {
-    const run = isFaucetPath(req.url)
+    const run = isDeskPath(req.url)
+      ? handleDeskRequest(req, res)
+      : isFaucetPath(req.url)
       ? handleFaucetRequest(req, res)
       : isBackupPath(req.url)
         ? handleBackupRequest(req, res)

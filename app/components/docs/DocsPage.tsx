@@ -164,9 +164,12 @@ export function DocsPage() {
             </p>
             <p>
               When a trade pays you, the payout is another note. Unshielding proves you own it and
-              sends USDG back to the same wallet. Gas is ETH on Robinhood Chain. $USDW, Winx's own
-              dollar token, isn't ready yet: we're still building the systems around it. Until
-              then, private collateral is $USDG.
+              sends USDG back to the same wallet. Gas is ETH on Robinhood Chain.
+            </p>
+            <p>
+              $USDW, Winx's own dollar token, is coming. The architecture behind it is not
+              confirmed yet, so how it is issued, backed, and used on the desk may still change.
+              These docs will cover it once it is settled. Until then, private collateral is $USDG.
             </p>
             <div className="docs-table" role="table" aria-label="What your wallet holds">
               <div role="row">

@@ -160,8 +160,9 @@
   margin-top: 26px;
 }
 
-/* Back layer: the glow, sized from the stage so it scales with the
-   dashboard. Front layer: the dashboard, tilted back in 3D. */
+/* Rings and dashboard are separate (Figma 1429:98798). The rings always
+   span the viewport. The dashboard is capped, and shrinks further when the
+   column is narrower than that cap. */
 .sl-hero-art {
   position: relative;
   margin-top: clamp(40px, 6vw, 72px);
@@ -170,23 +171,23 @@
 
 .sl-hero-stage {
   position: relative;
-  width: 100%;
+  z-index: 1;
+  width: min(100%, 1280px);
   margin: 0 auto;
 }
 
 .sl-hero-bg {
   position: absolute;
   z-index: 0;
-  left: 50%;
+  left: calc(50% + 3.45vw);
   top: 0;
-  width: 107%;
+  width: 176.75vw;
   max-width: none;
   height: auto;
-  transform: translate(-50%, -14.7%);
+  transform: translate(-50%, -15.8%);
+  opacity: 0.6;
   pointer-events: none;
   user-select: none;
-  -webkit-mask-image: linear-gradient(180deg, #000 60%, transparent 92%);
-  mask-image: linear-gradient(180deg, #000 60%, transparent 92%);
 }
 
 .sl-hero-frame {
@@ -195,16 +196,10 @@
   display: block;
 }
 
-/* The Figma render already has the perspective drawn in: an angled window
-   on a black box. Cut it to the window's outline so the glow shows around
-   it; the outline is the same at every size. */
 .sl-hero-frame img {
   display: block;
   width: 100%;
   height: auto;
-  clip-path: polygon(7.28% 0, 92.65% 0, 100% 100%, 0 100%);
-  -webkit-mask-image: linear-gradient(180deg, #000 80%, transparent);
-  mask-image: linear-gradient(180deg, #000 80%, transparent);
 }
 
 /* Sections */
@@ -1105,18 +1100,14 @@
     padding-top: 70px;
   }
 
-  /* Phones: the phone trade screen as the front layer, over the same glow. */
+  /* Phones: the phone trade screen stays narrow. The rings still fill
+     the viewport from the base rule. */
   .sl-hero-art {
     margin-top: 48px;
   }
 
   .sl-hero-stage {
     width: min(78vw, 320px);
-  }
-
-  .sl-hero-bg {
-    width: 300%;
-    transform: translate(-50%, -18%);
   }
 
   .sl-hero-frame img {

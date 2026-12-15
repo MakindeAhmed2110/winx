@@ -13,6 +13,42 @@ old code now carries descriptions.
   in `lib/config.ts` (the mainnet chain Private trades on) and `faucetPlugin`
   in `vite.config.ts` (serves every /api route in dev).
 
+## 2026-12-15 — Live /ops could not read the desk
+
+The page called `/api/desk`, and production answered with the site HTML.
+Vercel only serves the JavaScript bundles that are committed in `api/`, and
+`api/desk.js` had not been committed. The bundle is now included, the same way
+as the other API routes. A failed read no longer also says "Reading the desk…".
+
+## 2026-12-15 — /ops opens only for one connected wallet
+
+The sign-in screen is gone. `/ops` renders the desk when the connected wallet
+is `0x7224710300f8c18b2ed4928f43d6664ba613a812`, and the same 404 as any
+unknown URL otherwise. `GET /api/desk` answers only when that address is
+named on the request. `DESK_ADMINS` is no longer used.
+
+## 2026-12-14 — Operator page for trades, live users, and the pool
+
+A private page at `/ops`, not linked from the site. It stays locked until a
+wallet in `DESK_ADMINS` (server-only, comma-separated) signs a 12-hour message.
+- Trades: private opens and closes are read from the engine on Robinhood Chain.
+  Public fills are counted when a Winx session reports a Hyperliquid fill whose
+  client order id starts with WIN. The server checks the fill with Hyperliquid
+  and stores the fill id, kind, market and time. The wallet is not stored.
+- People on the site: each browser sends a random id every 20 seconds. The page
+  shows how many were seen in the last 45 seconds, and how many of those have a
+  wallet connected. No wallet address is stored.
+- Pool: house balance, fees, seized margin, vault reserve, traders' collateral,
+  and open interest. "Left to pay winners" is the pool's token balance plus the
+  vault reserve. The page says to increase the pool when that is below the
+  one-sided book or under 1 USDG, and that it is thin when what's left is
+  under twice the book or under 1,000 USDG. Private orders stay capped at $20
+  and 2x until that cap is changed in the app.
+- Counts live in memory on a single server. With `SUPABASE_CONNECTION_STRING`
+  they are stored in `desk_presence` and `desk_trades` so they survive restarts.
+- `GET /api/desk` requires the signed session. `POST /api/desk` takes a
+  presence beat, a fill report, or a sign-in.
+
 ## 2026-12-14 — Portfolio ETH chip shows its dollar value
 
 The ETH chip under Total Portfolio now reads "0.002472 / $3.65": the amount
