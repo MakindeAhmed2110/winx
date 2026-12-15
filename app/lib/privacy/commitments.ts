@@ -1,5 +1,3 @@
-import { buildPoseidon } from "circomlibjs";
-
 const NOTE = 1n;
 const POSITION = 2n;
 const NOTE_NULLIFIER = 3n;
@@ -8,6 +6,8 @@ const POSITION_NULLIFIER = 4n;
 export type Hasher = Awaited<ReturnType<typeof createHasher>>;
 
 export async function createHasher() {
+  // Large, and only Private trading needs it: loaded on first use (see loadProver).
+  const { buildPoseidon } = await import("circomlibjs");
   const poseidon = await buildPoseidon();
   const F = poseidon.F;
   const hash = (inputs: bigint[]) => F.toObject(poseidon(inputs.map((x) => BigInt(x))));

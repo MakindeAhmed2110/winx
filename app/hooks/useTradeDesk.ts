@@ -81,6 +81,7 @@ import { addressToOwner, createHasher, toHex32 } from "../lib/privacy/commitment
 import {
   absIndex,
   impactBpsFromSkew,
+  loadProver,
   proveClose,
   proveOpen,
   proveShield,
@@ -486,6 +487,14 @@ export function useTradeDesk() {
     setSuccess(null);
   }, [venue, marketKey]);
   const [limitOrders, setLimitOrders] = useState<LocalLimitOrder[]>([]);
+  // Fetch the proof code once the page has settled, so a Private order doesn't
+  // wait for it. Public-only visitors never download it.
+  const wantsProver = privateUpkeep || limitOrders.length > 0;
+  useEffect(() => {
+    if (!wantsProver) return;
+    const timer = window.setTimeout(() => void loadProver().catch(() => undefined), 3_000);
+    return () => window.clearTimeout(timer);
+  }, [wantsProver]);
   const [ethDisplay, setEthDisplay] = useState("—");
   const [bottomTab, setBottomTab] = useState<
     "positions" | "balances" | "notes" | "orders" | "history" | "orderHistory"
@@ -1211,6 +1220,8 @@ export function useTradeDesk() {
           return false;
         }
 
+        // The close is only valid for one second, so have the proof code in hand first.
+        await loadProver();
         const feed = await engineSettlementFeed(publicClient, pos.marketId);
 
         if (trigger) {
@@ -1551,6 +1562,7 @@ export function useTradeDesk() {
         throw new Error(`Need ${formatUsdw(formatUnits(noteAmount, 6))} USDG (available ${formatUsdw(formatUnits(usdwBal, 6))})`);
       }
 
+      await loadProver();
       // Shield proof does not need the mark. Start it while the feed check runs.
       const markReady = refreshSettlementMark(market.id);
       const shieldProof = reusable
@@ -2133,6 +2145,7 @@ export function useTradeDesk() {
       refreshLocal();
 
       try {
+        await loadProver();
         const orderFeed = await engineSettlementFeed(publicClient, order.marketId);
         const limit8 = BigInt(order.limitPrice);
 

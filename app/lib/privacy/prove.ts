@@ -1,4 +1,3 @@
-import { groth16 } from "snarkjs";
 import { addressToOwner, createHasher, randomBlinding, toHex32 } from "./commitments";
 import { pathForIndex, poseidonZeros } from "./merkle";
 
@@ -25,6 +24,21 @@ function parseProof(calldata: string): Groth16ProofArgs {
   };
 }
 
+let prover: Promise<unknown> | undefined;
+
+/**
+ * Downloads the proof libraries (about 1.4 MB) ahead of a Private order. They
+ * are kept out of the page's own code so it can show without them, and Public
+ * trading never fetches them. Await this before anything timed, like a close.
+ */
+export function loadProver(): Promise<unknown> {
+  prover ??= Promise.all([import("circomlibjs"), import("snarkjs")]).catch(() => {
+    prover = undefined;
+    throw new Error("Couldn't load the private trading code. Check your connection, reload the page and try again.");
+  });
+  return prover;
+}
+
 async function fullProve(
   name: "shield" | "open" | "unshield" | "close",
   input: Record<string, unknown>,
@@ -32,6 +46,7 @@ async function fullProve(
   const root = (globalThis as { __WINX_CIRCUITS__?: string }).__WINX_CIRCUITS__;
   const wasm = root ? `${root}/${name}.wasm` : `/circuits/${name}.wasm`;
   const zkey = root ? `${root}/${name}.zkey` : `/circuits/${name}.zkey`;
+  const { groth16 } = await import("snarkjs");
   const t0 = performance.now();
   const { proof, publicSignals } = await groth16.fullProve(input, wasm, zkey);
   const proveMs = Math.round(performance.now() - t0);

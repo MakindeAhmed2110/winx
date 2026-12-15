@@ -2,6 +2,24 @@
 
 Backend and integration changes, newest first.
 
+## 2026-12-15 — Faster first load, mainly on phones
+
+The trade page waits for all its code and images before it shows, and 1.4 MB
+of that was the Private proof code (circomlibjs, snarkjs).
+- Proof code is loaded on demand (`loadProver` in `lib/privacy/prove.ts`):
+  about 3 s after the desk starts in Private mode, or when private positions or limit
+  orders exist. Public-only visitors never download it. Opens, closes and
+  limit fills await it before anything timed. The trade page's own JavaScript
+  went from 1,832 KB to 354 KB compressed, Portfolio from 1,814 KB to 336 KB.
+- `assets/usdg.png` resized from 1000 px to 128 px: 286 KB to 11 KB.
+- `vercel.json`: hashed JS/CSS files are cached for a year. A missing file
+  under /assets now returns 404 instead of the page's HTML, so a browser can
+  never keep HTML in place of a script.
+- The USDW notice, with its 310 KB coin video, opens 1.2 s after the page has
+  finished loading instead of 1.2 s after it starts.
+- Checked on a production build: the same shield proof comes out in the
+  browser and in Node.
+
 ## 2026-12-15 — Dry run of the Hyperliquid copy
 
 Step 1 of `docs/private-copy-plan.md`. The server works out what it would copy

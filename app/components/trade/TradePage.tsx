@@ -334,7 +334,7 @@ export function TradePage() {
       </div>
 
       <TradeFooter />
-      <UsdwNotice />
+      <UsdwNotice pageReady={phase === "done"} />
 
       {flowOpen && flowHost
         ? createPortal(

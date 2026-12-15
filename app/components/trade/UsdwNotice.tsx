@@ -3,7 +3,7 @@ import { appReducesMotion } from "./SettingsMenu";
 
 const SEEN_KEY = "winx.usdwNotice.dismissed";
 
-/** Wait before it slides in, so it doesn't land on top of the page loading. */
+/** Wait after the page is showing before it slides in. */
 const SHOW_DELAY_MS = 1200;
 
 const STEPS = [
@@ -33,7 +33,7 @@ function readDismissed(): boolean {
  * this device. Each step loops its own coin video (USDW, then USDG); both
  * are transparent VP9 WebM with a still poster while they load.
  */
-export function UsdwNotice() {
+export function UsdwNotice({ pageReady }: { pageReady: boolean }) {
   const [open, setOpen] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [step, setStep] = useState(0);
@@ -41,13 +41,14 @@ export function UsdwNotice() {
   const [motionOff, setMotionOff] = useState(false);
 
   useEffect(() => {
-    if (readDismissed()) return;
+    // The coin video is heavy: nothing here loads until the page itself is in.
+    if (!pageReady || readDismissed()) return;
     setMotionOff(
       appReducesMotion() || window.matchMedia("(prefers-reduced-motion: reduce)").matches,
     );
     const t = window.setTimeout(() => setOpen(true), SHOW_DELAY_MS);
     return () => window.clearTimeout(t);
-  }, []);
+  }, [pageReady]);
 
   const dismiss = () => {
     try {

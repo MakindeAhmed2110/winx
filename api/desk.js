@@ -19493,9 +19493,6 @@ async function takeHyperliquidFills(user, requested) {
   return rows.length;
 }
 
-// app/lib/privacy/commitments.ts
-import { buildPoseidon } from "circomlibjs";
-
 // server/copy-book.ts
 var MIN_ORDER = 10;
 var FEE = 45e-5;

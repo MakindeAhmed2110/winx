@@ -18818,12 +18818,12 @@ function isDeskOperator(address) {
 }
 
 // app/lib/privacy/commitments.ts
-import { buildPoseidon } from "circomlibjs";
 var NOTE = 1n;
 var POSITION = 2n;
 var NOTE_NULLIFIER = 3n;
 var POSITION_NULLIFIER = 4n;
 async function createHasher3() {
+  const { buildPoseidon } = await import("circomlibjs");
   const poseidon = await buildPoseidon();
   const F = poseidon.F;
   const hash3 = (inputs) => F.toObject(poseidon(inputs.map((x) => BigInt(x))));
