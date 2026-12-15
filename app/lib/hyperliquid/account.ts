@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { noteHyperliquidFills } from "../desk-note";
 import { HL_EXTRA_DEXES, hlInfo } from "./client";
 import { rememberOrderLots } from "./lots";
 
@@ -101,6 +102,7 @@ async function poll(user: string) {
       fillsSeen.set(user, { key, at: Date.now() });
     }
     accounts.set(user, { user, state, orders, mids, spotUsdc, fills, loaded: true, error: null });
+    if (fills !== prev.fills && fills.length) noteHyperliquidFills(user, fills);
   } catch (err) {
     accounts.set(user, { ...prev, loaded: true, error: err instanceof Error ? err.message : String(err) });
   }
