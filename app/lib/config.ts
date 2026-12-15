@@ -38,7 +38,7 @@ export const robinhoodTestnet = defineChain({
     ? { fees: { baseFeeMultiplier: 1.2, defaultPriorityFee: 50_000_000n } }
     : {}),
   rpcUrls: {
-    default: { http: [import.meta.env.VITE_RPC_URL || "https://rpc.testnet.chain.robinhood.com/rpc"] },
+    default: { http: [import.meta.env.VITE_RPC_URL || "https://rpc.mainnet.chain.robinhood.com"] },
   },
   blockExplorers: {
     default: {
@@ -357,7 +357,7 @@ export const markFeedPairs: MarkFeedPair[] = [...listedMarkPairs];
 
 export type MarketKey = keyof typeof markets;
 
-/** Markets listed on the mainnet engine. BTC is 40x, ETH is 30x. */
+/** Open on the Private engine before its live listing is read (lib/engine-markets). */
 export const ENGINE_MARKETS = ["btc", "eth"] as const satisfies readonly MarketKey[];
 
 export function marketById(marketId: number) {
@@ -371,4 +371,4 @@ export function feedForMarketId(marketId: number): `0x${string}` {
 }
 
 export const explorerTx = (hash: string) =>
-  `${import.meta.env.VITE_EXPLORER_URL || "https://explorer.testnet.chain.robinhood.com"}/tx/${hash}`;
+  `${import.meta.env.VITE_EXPLORER_URL || "https://robinhoodchain.blockscout.com"}/tx/${hash}`;

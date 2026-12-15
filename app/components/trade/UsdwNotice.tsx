@@ -15,7 +15,7 @@ const STEPS = [
   {
     title: "Using $USDG for now",
     coin: "usdg",
-    body: "Until $USDW is fully live, trading collateral is $USDG on Robinhood Chain. For now it pays for BTC and ETH trades only, up to $20 margin at 2x.",
+    body: "Until $USDW is fully live, trading collateral is $USDG on Robinhood Chain. For now it pays for Private trades, up to $20 margin at 2x.",
   },
 ] as const;
 

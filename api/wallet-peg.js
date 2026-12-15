@@ -3529,6 +3529,18 @@ function ensureSchema() {
         alter table note_backups add column if not exists external_address text
       `);
       await client.query(`
+        create table if not exists note_backups_scoped (
+          address text not null,
+          scope text not null,
+          version bigint not null,
+          nonce text not null,
+          ciphertext text not null,
+          external_address text,
+          updated_at timestamptz not null default now(),
+          primary key (address, scope)
+        )
+      `);
+      await client.query(`
         create table if not exists wallet_pegs (
           external_address text primary key,
           embedded_address text not null unique,

@@ -200,7 +200,7 @@ export function MobileOrderSheet({
   };
 
   // Signed out, Review stays disabled, as Place order does on desktop.
-  const reviewLabel = !market.tradable ? "Price only" : soon ? "Coming soon" : "Review";
+  const reviewLabel = !market.tradable ? (coll === "USDG" ? "Not open in Private yet" : "Price only") : soon ? "Coming soon" : "Review";
 
   return (
     <>

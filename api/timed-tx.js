@@ -2249,15 +2249,15 @@ var init_address = __esm({
 });
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/address/getAddress.js
-function checksumAddress(address_, chainId) {
+function checksumAddress(address_, chainId2) {
   const lower = address_.toLowerCase();
-  const cacheKey2 = `${lower}.${chainId}`;
+  const cacheKey2 = `${lower}.${chainId2}`;
   const cached = checksumAddressCache.get(cacheKey2);
   if (cached)
     return cached;
-  const hexAddress = chainId ? `${chainId}${lower}` : lower.substring(2);
+  const hexAddress = chainId2 ? `${chainId2}${lower}` : lower.substring(2);
   const hash3 = keccak256(stringToBytes(hexAddress), "bytes");
-  const address = (chainId ? hexAddress.substring(`${chainId}0x`.length) : hexAddress).split("");
+  const address = (chainId2 ? hexAddress.substring(`${chainId2}0x`.length) : hexAddress).split("");
   for (let i = 0; i < 40; i += 2) {
     if (hash3[i >> 1] >> 4 >= 8 && address[i]) {
       address[i] = address[i].toUpperCase();
@@ -2270,10 +2270,10 @@ function checksumAddress(address_, chainId) {
   checksumAddressCache.set(cacheKey2, result);
   return result;
 }
-function getAddress(address, chainId) {
+function getAddress(address, chainId2) {
   if (!isAddress(address, { strict: false }))
     throw new InvalidAddressError({ address });
-  return checksumAddress(address, chainId);
+  return checksumAddress(address, chainId2);
 }
 var checksumAddressCache;
 var init_getAddress = __esm({
@@ -7735,8 +7735,8 @@ var init_chain = __esm({
       }
     };
     InvalidChainIdError = class extends BaseError2 {
-      constructor({ chainId }) {
-        super(typeof chainId === "number" ? `Chain ID "${chainId}" is invalid.` : "Chain ID is invalid.", { name: "InvalidChainIdError" });
+      constructor({ chainId: chainId2 }) {
+        super(typeof chainId2 === "number" ? `Chain ID "${chainId2}" is invalid.` : "Chain ID is invalid.", { name: "InvalidChainIdError" });
       }
     };
   }
@@ -10516,12 +10516,12 @@ function getSizeOfLength(length) {
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/authorization/hashAuthorization.js
 init_keccak256();
 function hashAuthorization(parameters) {
-  const { chainId, nonce, to } = parameters;
+  const { chainId: chainId2, nonce, to } = parameters;
   const address = parameters.contractAddress ?? parameters.address;
   const hash3 = keccak256(concatHex([
     "0x05",
     toRlp([
-      chainId ? numberToHex(chainId) : "0x",
+      chainId2 ? numberToHex(chainId2) : "0x",
       address,
       nonce ? numberToHex(nonce) : "0x"
     ])
@@ -11140,10 +11140,10 @@ async function fillTransaction(client, parameters) {
     if (typeof nonce_ !== "undefined")
       return nonce_;
     const account_ = parseAccount(account);
-    const chainId = chain2 ? chain2.id : await getAction(client, getChainId, "getChainId")({});
+    const chainId2 = chain2 ? chain2.id : await getAction(client, getChainId, "getChainId")({});
     return await nonceManager.consume({
       address: account_.address,
-      chainId,
+      chainId: chainId2,
       client
     });
   })();
@@ -11273,17 +11273,17 @@ async function prepareTransactionRequest(client, args) {
       };
     return void 0;
   })();
-  let chainId;
+  let chainId2;
   async function getChainId2() {
-    if (chainId)
-      return chainId;
+    if (chainId2)
+      return chainId2;
     if (typeof request.chainId !== "undefined")
       return request.chainId;
     if (chain2)
       return chain2.id;
     const chainId_ = await getAction(client, getChainId, "getChainId")({});
-    chainId = chainId_;
-    return chainId;
+    chainId2 = chainId_;
+    return chainId2;
   }
   let account = account_ ? parseAccount(account_) : account_;
   let nonce = request.nonce;
@@ -11297,10 +11297,10 @@ async function prepareTransactionRequest(client, args) {
     account = sender ? parseAccount(sender) : void 0;
   }
   if (parameters.includes("nonce") && typeof nonce === "undefined" && account && nonceManager) {
-    const chainId2 = await getChainId2();
+    const chainId3 = await getChainId2();
     nonce = await nonceManager.consume({
       address: account.address,
-      chainId: chainId2,
+      chainId: chainId3,
       client
     });
   }
@@ -11326,12 +11326,12 @@ async function prepareTransactionRequest(client, args) {
   })();
   let filledChainId;
   const fill = (request2) => getAction(client, fillTransaction, "fillTransaction")({ ...request2, nonce }).then((result) => {
-    const { chainId: chainId2, from: from16, gas: gas2, gasPrice, nonce: nonce2, maxFeePerBlobGas, maxFeePerGas, maxPriorityFeePerGas, type: type2, ...rest } = result.transaction;
+    const { chainId: chainId3, from: from16, gas: gas2, gasPrice, nonce: nonce2, maxFeePerBlobGas, maxFeePerGas, maxPriorityFeePerGas, type: type2, ...rest } = result.transaction;
     const feeToken = "feeToken" in rest ? rest.feeToken : void 0;
     const hasFilledFeePayerSignature = "feePayerSignature" in rest && rest.feePayerSignature !== null && typeof rest.feePayerSignature !== "undefined";
     const shouldUseFilledFeeToken = typeof feeToken !== "undefined" && feeToken !== null && (!("feeToken" in request2) || hasFilledFeePayerSignature);
     supportsFillTransaction.set(client.uid, true);
-    filledChainId = chainId2;
+    filledChainId = chainId3;
     const { feeToken: _feeToken, ...unsponsored } = request2;
     return {
       ...hasFilledFeePayerSignature ? unsponsored : request2,
@@ -12594,12 +12594,12 @@ async function sendTransaction(client, parameters) {
       return void 0;
     })();
     if (account?.type === "json-rpc" || account === null) {
-      let chainId;
+      let chainId2;
       if (chain2 !== null) {
-        chainId = await getAction(client, getChainId, "getChainId")({});
+        chainId2 = await getAction(client, getChainId, "getChainId")({});
         if (assertChainId)
           assertCurrentChain({
-            currentChainId: chainId,
+            currentChainId: chainId2,
             chain: chain2
           });
       }
@@ -12612,7 +12612,7 @@ async function sendTransaction(client, parameters) {
         account,
         authorizationList,
         blobs,
-        chainId,
+        chainId: chainId2,
         data: dataSuffix ? concat([data ?? "0x", dataSuffix]) : data,
         gas,
         gasPrice,
@@ -13005,7 +13005,7 @@ async function getCallsStatus(client, parameters) {
   async function getStatus(id) {
     const isTransactions = id.endsWith(fallbackMagicIdentifier.slice(2));
     if (isTransactions) {
-      const chainId2 = trim(sliceHex(id, -64, -32));
+      const chainId3 = trim(sliceHex(id, -64, -32));
       const hashes = sliceHex(id, 0, -64).slice(2).match(/.{1,64}/g);
       const receipts2 = await Promise.all(hashes.map((hash3) => fallbackTransactionErrorMagicIdentifier.slice(2) !== hash3 ? client.request({
         method: "eth_getTransactionReceipt",
@@ -13022,7 +13022,7 @@ async function getCallsStatus(client, parameters) {
       })();
       return {
         atomic: false,
-        chainId: hexToNumber(chainId2),
+        chainId: hexToNumber(chainId3),
         receipts: receipts2.filter(Boolean),
         status: status2,
         version: "2.0.0"
@@ -13033,7 +13033,7 @@ async function getCallsStatus(client, parameters) {
       params: [id]
     });
   }
-  const { atomic = false, chainId, receipts, version: version4 = "2.0.0", ...response } = await getStatus(parameters.id);
+  const { atomic = false, chainId: chainId2, receipts, version: version4 = "2.0.0", ...response } = await getStatus(parameters.id);
   const [status, statusCode] = (() => {
     const statusCode2 = response.status;
     if (statusCode2 >= 100 && statusCode2 < 200)
@@ -13052,7 +13052,7 @@ async function getCallsStatus(client, parameters) {
     ...response,
     atomic,
     // @ts-expect-error: for backwards compatibility
-    chainId: chainId ? hexToNumber(chainId) : void 0,
+    chainId: chainId2 ? hexToNumber(chainId2) : void 0,
     receipts: receipts?.map((receipt) => ({
       ...receipt,
       blockNumber: hexToBigInt(receipt.blockNumber),
@@ -14224,7 +14224,7 @@ var Eip712DomainNotFoundError = class extends BaseError2 {
 async function getEip712Domain(client, parameters) {
   const { address, factory, factoryData } = parameters;
   try {
-    const [fields, name, version4, chainId, verifyingContract, salt, extensions] = await getAction(client, readContract, "readContract")({
+    const [fields, name, version4, chainId2, verifyingContract, salt, extensions] = await getAction(client, readContract, "readContract")({
       abi,
       address,
       functionName: "eip712Domain",
@@ -14235,7 +14235,7 @@ async function getEip712Domain(client, parameters) {
       domain: {
         name,
         version: version4,
-        chainId: Number(chainId),
+        chainId: Number(chainId2),
         verifyingContract,
         salt
       },
@@ -14342,12 +14342,12 @@ function assertTransactionEIP7702(transaction) {
   const { authorizationList } = transaction;
   if (authorizationList) {
     for (const authorization of authorizationList) {
-      const { chainId } = authorization;
+      const { chainId: chainId2 } = authorization;
       const address = authorization.address;
       if (!isAddress(address))
         throw new InvalidAddressError({ address });
-      if (chainId < 0)
-        throw new InvalidChainIdError({ chainId });
+      if (chainId2 < 0)
+        throw new InvalidChainIdError({ chainId: chainId2 });
     }
   }
   assertTransactionEIP1559(transaction);
@@ -14372,9 +14372,9 @@ function assertTransactionEIP4844(transaction) {
   assertTransactionEIP1559(transaction);
 }
 function assertTransactionEIP1559(transaction) {
-  const { chainId, maxPriorityFeePerGas, maxFeePerGas, to } = transaction;
-  if (chainId <= 0)
-    throw new InvalidChainIdError({ chainId });
+  const { chainId: chainId2, maxPriorityFeePerGas, maxFeePerGas, to } = transaction;
+  if (chainId2 <= 0)
+    throw new InvalidChainIdError({ chainId: chainId2 });
   if (to && !isAddress(to))
     throw new InvalidAddressError({ address: to });
   if (maxFeePerGas && maxFeePerGas > maxUint256)
@@ -14383,9 +14383,9 @@ function assertTransactionEIP1559(transaction) {
     throw new TipAboveFeeCapError({ maxFeePerGas, maxPriorityFeePerGas });
 }
 function assertTransactionEIP2930(transaction) {
-  const { chainId, maxPriorityFeePerGas, gasPrice, maxFeePerGas, to } = transaction;
-  if (chainId <= 0)
-    throw new InvalidChainIdError({ chainId });
+  const { chainId: chainId2, maxPriorityFeePerGas, gasPrice, maxFeePerGas, to } = transaction;
+  if (chainId2 <= 0)
+    throw new InvalidChainIdError({ chainId: chainId2 });
   if (to && !isAddress(to))
     throw new InvalidAddressError({ address: to });
   if (maxPriorityFeePerGas || maxFeePerGas)
@@ -14394,11 +14394,11 @@ function assertTransactionEIP2930(transaction) {
     throw new FeeCapTooHighError({ maxFeePerGas: gasPrice });
 }
 function assertTransactionLegacy(transaction) {
-  const { chainId, maxPriorityFeePerGas, gasPrice, maxFeePerGas, to } = transaction;
+  const { chainId: chainId2, maxPriorityFeePerGas, gasPrice, maxFeePerGas, to } = transaction;
   if (to && !isAddress(to))
     throw new InvalidAddressError({ address: to });
-  if (typeof chainId !== "undefined" && chainId <= 0)
-    throw new InvalidChainIdError({ chainId });
+  if (typeof chainId2 !== "undefined" && chainId2 <= 0)
+    throw new InvalidChainIdError({ chainId: chainId2 });
   if (maxPriorityFeePerGas || maxFeePerGas)
     throw new BaseError2("`maxFeePerGas`/`maxPriorityFeePerGas` is not a valid Legacy Transaction attribute.");
   if (gasPrice && gasPrice > maxUint256)
@@ -14442,14 +14442,14 @@ function serializeTransaction(transaction, signature) {
   return serializeTransactionLegacy(transaction, signature);
 }
 function serializeTransactionEIP7702(transaction, signature) {
-  const { authorizationList, chainId, gas, nonce, to, value, maxFeePerGas, maxPriorityFeePerGas, accessList, data } = transaction;
+  const { authorizationList, chainId: chainId2, gas, nonce, to, value, maxFeePerGas, maxPriorityFeePerGas, accessList, data } = transaction;
   assertTransactionEIP7702(transaction);
   const serializedAccessList = serializeAccessList(accessList);
   const serializedAuthorizationList = serializeAuthorizationList(authorizationList);
   return concatHex([
     "0x04",
     toRlp([
-      numberToHex(chainId),
+      numberToHex(chainId2),
       nonce ? numberToHex(nonce) : "0x",
       maxPriorityFeePerGas ? numberToHex(maxPriorityFeePerGas) : "0x",
       maxFeePerGas ? numberToHex(maxFeePerGas) : "0x",
@@ -14464,7 +14464,7 @@ function serializeTransactionEIP7702(transaction, signature) {
   ]);
 }
 function serializeTransactionEIP4844(transaction, signature) {
-  const { chainId, gas, nonce, to, value, maxFeePerBlobGas, maxFeePerGas, maxPriorityFeePerGas, accessList, data } = transaction;
+  const { chainId: chainId2, gas, nonce, to, value, maxFeePerBlobGas, maxFeePerGas, maxPriorityFeePerGas, accessList, data } = transaction;
   assertTransactionEIP4844(transaction);
   let blobVersionedHashes = transaction.blobVersionedHashes;
   let sidecars = transaction.sidecars;
@@ -14486,7 +14486,7 @@ function serializeTransactionEIP4844(transaction, signature) {
   }
   const serializedAccessList = serializeAccessList(accessList);
   const serializedTransaction = [
-    numberToHex(chainId),
+    numberToHex(chainId2),
     nonce ? numberToHex(nonce) : "0x",
     maxPriorityFeePerGas ? numberToHex(maxPriorityFeePerGas) : "0x",
     maxFeePerGas ? numberToHex(maxFeePerGas) : "0x",
@@ -14521,11 +14521,11 @@ function serializeTransactionEIP4844(transaction, signature) {
   ]);
 }
 function serializeTransactionEIP1559(transaction, signature) {
-  const { chainId, gas, nonce, to, value, maxFeePerGas, maxPriorityFeePerGas, accessList, data } = transaction;
+  const { chainId: chainId2, gas, nonce, to, value, maxFeePerGas, maxPriorityFeePerGas, accessList, data } = transaction;
   assertTransactionEIP1559(transaction);
   const serializedAccessList = serializeAccessList(accessList);
   const serializedTransaction = [
-    numberToHex(chainId),
+    numberToHex(chainId2),
     nonce ? numberToHex(nonce) : "0x",
     maxPriorityFeePerGas ? numberToHex(maxPriorityFeePerGas) : "0x",
     maxFeePerGas ? numberToHex(maxFeePerGas) : "0x",
@@ -14542,11 +14542,11 @@ function serializeTransactionEIP1559(transaction, signature) {
   ]);
 }
 function serializeTransactionEIP2930(transaction, signature) {
-  const { chainId, gas, data, nonce, to, value, accessList, gasPrice } = transaction;
+  const { chainId: chainId2, gas, data, nonce, to, value, accessList, gasPrice } = transaction;
   assertTransactionEIP2930(transaction);
   const serializedAccessList = serializeAccessList(accessList);
   const serializedTransaction = [
-    numberToHex(chainId),
+    numberToHex(chainId2),
     nonce ? numberToHex(nonce) : "0x",
     gasPrice ? numberToHex(gasPrice) : "0x",
     gas ? numberToHex(gas) : "0x",
@@ -14562,7 +14562,7 @@ function serializeTransactionEIP2930(transaction, signature) {
   ]);
 }
 function serializeTransactionLegacy(transaction, signature) {
-  const { chainId = 0, gas, data, nonce, to, value, gasPrice } = transaction;
+  const { chainId: chainId2 = 0, gas, data, nonce, to, value, gasPrice } = transaction;
   assertTransactionLegacy(transaction);
   let serializedTransaction = [
     nonce ? numberToHex(nonce) : "0x",
@@ -14580,8 +14580,8 @@ function serializeTransactionLegacy(transaction, signature) {
           return signature.v;
         return 27n + (signature.v === 35n ? 0n : 1n);
       }
-      if (chainId > 0)
-        return BigInt(chainId * 2) + BigInt(35n + signature.v - 27n);
+      if (chainId2 > 0)
+        return BigInt(chainId2 * 2) + BigInt(35n + signature.v - 27n);
       const v2 = 27n + (signature.v === 27n ? 0n : 1n);
       if (signature.v !== v2)
         throw new InvalidLegacyVError({ v: signature.v });
@@ -14595,10 +14595,10 @@ function serializeTransactionLegacy(transaction, signature) {
       r === "0x00" ? "0x" : r,
       s === "0x00" ? "0x" : s
     ];
-  } else if (chainId > 0) {
+  } else if (chainId2 > 0) {
     serializedTransaction = [
       ...serializedTransaction,
-      numberToHex(chainId),
+      numberToHex(chainId2),
       "0x",
       "0x"
     ];
@@ -14634,13 +14634,13 @@ function serializeAuthorizationList(authorizationList) {
     return [];
   const serializedAuthorizationList = [];
   for (const authorization of authorizationList) {
-    const { chainId, nonce, ...signature } = authorization;
+    const { chainId: chainId2, nonce, ...signature } = authorization;
     const contractAddress = authorization.address;
     const signatureArray = toYParitySignatureArray({}, signature);
     if (signatureArray.length > 0 && signature.yParity)
       signatureArray[0] = toHex(signature.yParity);
     serializedAuthorizationList.push([
-      chainId ? toHex(chainId) : "0x",
+      chainId2 ? toHex(chainId2) : "0x",
       contractAddress,
       nonce ? toHex(nonce) : "0x",
       ...signatureArray
@@ -17042,13 +17042,13 @@ function from9(authorization, options = {}) {
   return { ...authorization, ...options.signature };
 }
 function fromRpc3(authorization) {
-  const { address, chainId, nonce } = authorization;
+  const { address, chainId: chainId2, nonce } = authorization;
   const signature = fromRpc2(authorization);
   assert5({ r: signature.r, s: signature.s });
   assertYParity(signature.yParity);
   return {
     address,
-    chainId: toChainId(chainId),
+    chainId: toChainId(chainId2),
     nonce: BigInt(nonce),
     ...signature
   };
@@ -17065,12 +17065,12 @@ function hash2(authorization, options = {}) {
   } : authorization))));
 }
 function toTuple(authorization) {
-  const { address, chainId, nonce, r, s, yParity } = authorization;
+  const { address, chainId: chainId2, nonce, r, s, yParity } = authorization;
   const signature = extract2({ r, s });
   if (signature && typeof yParity !== "undefined")
     assertYParity(yParity);
   return [
-    chainId ? fromNumber(chainId) : "0x",
+    chainId2 ? fromNumber(chainId2) : "0x",
     address,
     nonce ? fromNumber(nonce) : "0x",
     // EIP-7702 permits any `y_parity` below 2**8 in an authorization tuple, and a
@@ -17083,8 +17083,8 @@ function toTuple(authorization) {
     ] : []
   ];
 }
-function toChainId(chainId) {
-  const value = Number(chainId);
+function toChainId(chainId2) {
+  const value = Number(chainId2);
   if (Number.isSafeInteger(value))
     return value;
   throw new IntegerOutOfRangeError2({
@@ -19464,12 +19464,12 @@ function parseSiweDateTime(value) {
 }
 function parseSiweMessage(message) {
   const { scheme, statement, ...prefix } = message.match(prefixRegex)?.groups ?? {};
-  const { chainId, expirationTime, issuedAt, notBefore, requestId, resources: resources_, ...suffix } = message.match(suffixRegex)?.groups ?? {};
+  const { chainId: chainId2, expirationTime, issuedAt, notBefore, requestId, resources: resources_, ...suffix } = message.match(suffixRegex)?.groups ?? {};
   const resources = resources_?.split("\n- ").slice(1);
   return {
     ...prefix,
     ...suffix,
-    ...chainId ? { chainId: Number(chainId) } : {},
+    ...chainId2 ? { chainId: Number(chainId2) } : {},
     ...expirationTime ? { expirationTime: parseSiweDateTime(expirationTime) } : {},
     ...issuedAt ? { issuedAt: parseSiweDateTime(issuedAt) } : {},
     ...notBefore ? { notBefore: parseSiweDateTime(notBefore) } : {},
@@ -19593,24 +19593,24 @@ function resolveToken(client, parameters) {
 }
 function findDeclaredToken(client, token) {
   const tokens = client.tokens;
-  const chainId = client.chain?.id;
-  if (!tokens || chainId === void 0)
+  const chainId2 = client.chain?.id;
+  if (!tokens || chainId2 === void 0)
     return void 0;
   const bySymbol = findTokenBySymbol(tokens, token);
   if (bySymbol)
-    return resolveTokenForChain(bySymbol, chainId);
+    return resolveTokenForChain(bySymbol, chainId2);
   if (isAddress(token, { strict: false }))
     for (const token_ of tokens) {
-      const resolved = resolveTokenForChain(token_, chainId);
+      const resolved = resolveTokenForChain(token_, chainId2);
       if (resolved && isAddressEqual(resolved.address, token))
         return resolved;
     }
   return void 0;
 }
-function resolveTokenForChain(token, chainId) {
-  if (!token.addresses[chainId])
+function resolveTokenForChain(token, chainId2) {
+  if (!token.addresses[chainId2])
     return void 0;
-  return token(chainId);
+  return token(chainId2);
 }
 function findTokenBySymbol(tokens, symbol) {
   const lowerSymbol = symbol.toLowerCase();
@@ -19622,10 +19622,10 @@ function findTokenBySymbol(tokens, symbol) {
 }
 function inferDecimals(client, address) {
   const tokens = client.tokens;
-  const chainId = client.chain?.id;
-  if (tokens && chainId !== void 0)
+  const chainId2 = client.chain?.id;
+  if (tokens && chainId2 !== void 0)
     for (const token of tokens) {
-      const resolved = resolveTokenForChain(token, chainId);
+      const resolved = resolveTokenForChain(token, chainId2);
       if (resolved && isAddressEqual(resolved.address, address))
         return resolved.decimals;
     }
@@ -19763,12 +19763,12 @@ async function sendTransactionSync(client, parameters) {
       return void 0;
     })();
     if (account?.type === "json-rpc" || account === null) {
-      let chainId;
+      let chainId2;
       if (chain2 !== null) {
-        chainId = await getAction(client, getChainId, "getChainId")({});
+        chainId2 = await getAction(client, getChainId, "getChainId")({});
         if (assertChainId)
           assertCurrentChain({
-            currentChainId: chainId,
+            currentChainId: chainId2,
             chain: chain2
           });
       }
@@ -19781,7 +19781,7 @@ async function sendTransactionSync(client, parameters) {
         account,
         authorizationList,
         blobs,
-        chainId,
+        chainId: chainId2,
         data: dataSuffix ? concat([data ?? "0x", dataSuffix]) : data,
         gas,
         gasPrice,
@@ -20311,23 +20311,23 @@ async function getAddresses(client) {
 init_parseAccount();
 init_toHex();
 async function getCapabilities(client, parameters = {}) {
-  const { account = client.account, chainId } = parameters;
+  const { account = client.account, chainId: chainId2 } = parameters;
   const account_ = account ? parseAccount(account) : void 0;
-  const params = chainId ? [account_?.address, [numberToHex(chainId)]] : [account_?.address];
+  const params = chainId2 ? [account_?.address, [numberToHex(chainId2)]] : [account_?.address];
   const capabilities_raw = await client.request({
     method: "wallet_getCapabilities",
     params
   });
   const capabilities = {};
-  for (const [chainId2, capabilities_] of Object.entries(capabilities_raw)) {
-    capabilities[Number(chainId2)] = {};
+  for (const [chainId3, capabilities_] of Object.entries(capabilities_raw)) {
+    capabilities[Number(chainId3)] = {};
     for (let [key, value] of Object.entries(capabilities_)) {
       if (key === "addSubAccount")
         key = "unstable_addSubAccount";
-      capabilities[Number(chainId2)][key] = value;
+      capabilities[Number(chainId3)][key] = value;
     }
   }
-  return typeof chainId === "number" ? capabilities[chainId] : capabilities;
+  return typeof chainId2 === "number" ? capabilities[chainId2] : capabilities;
 }
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/wallet/getPermissions.js
@@ -20340,7 +20340,7 @@ async function getPermissions(client) {
 init_parseAccount();
 init_isAddressEqual();
 async function prepareAuthorization(client, parameters) {
-  const { account: account_ = client.account, chainId, nonce } = parameters;
+  const { account: account_ = client.account, chainId: chainId2, nonce } = parameters;
   if (!account_)
     throw new AccountNotFoundError({
       docsPath: "/docs/eip7702/prepareAuthorization"
@@ -20355,7 +20355,7 @@ async function prepareAuthorization(client, parameters) {
   })();
   const authorization = {
     address: parameters.contractAddress ?? parameters.address,
-    chainId,
+    chainId: chainId2,
     nonce
   };
   if (typeof authorization.chainId === "undefined")
@@ -20470,10 +20470,10 @@ async function signTransaction(client, parameters) {
     account,
     ...parameters
   });
-  const chainId = await getAction(client, getChainId, "getChainId")({});
+  const chainId2 = await getAction(client, getChainId, "getChainId")({});
   if (chain2 !== null)
     assertCurrentChain({
-      currentChainId: chainId,
+      currentChainId: chainId2,
       chain: chain2
     });
   const formatters = chain2?.formatters || client.chain?.formatters;
@@ -20482,7 +20482,7 @@ async function signTransaction(client, parameters) {
     return account.signTransaction({
       ...transaction,
       account,
-      chainId
+      chainId: chainId2
     }, { serializer: client.chain?.serializers?.transaction });
   return await client.request({
     method: "eth_signTransaction",
@@ -20492,7 +20492,7 @@ async function signTransaction(client, parameters) {
           ...transaction,
           account
         }, "signTransaction"),
-        chainId: numberToHex(chainId),
+        chainId: numberToHex(chainId2),
         from: account.address
       }
     ]
@@ -20774,17 +20774,17 @@ async function sign({ hash: hash3, privateKey, to = "object" }) {
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/accounts/utils/signAuthorization.js
 async function signAuthorization2(parameters) {
-  const { chainId, nonce, privateKey, to = "object" } = parameters;
+  const { chainId: chainId2, nonce, privateKey, to = "object" } = parameters;
   const address = parameters.contractAddress ?? parameters.address;
   const signature = await sign({
-    hash: hashAuthorization({ address, chainId, nonce }),
+    hash: hashAuthorization({ address, chainId: chainId2, nonce }),
     privateKey,
     to
   });
   if (to === "object")
     return {
       address,
-      chainId,
+      chainId: chainId2,
       nonce,
       ...signature
     };
@@ -21051,11 +21051,12 @@ function loadTraderPrivateKey() {
 }
 
 // server/timed-tx.ts
-var ENGINE = "0x5135288399BCdDa309A5299244c46958477B7d91";
-var RPC = process.env.VITE_RPC_URL || process.env.RPC_URL || "https://rpc.testnet.chain.robinhood.com/rpc";
+var ENGINE = process.env.VITE_ENGINE || "0xd68542f7adA32875Da19699707f35E546f44A579";
+var RPC = process.env.VITE_RPC_URL || process.env.RPC_URL || "https://rpc.mainnet.chain.robinhood.com";
+var chainId = Number(process.env.VITE_CHAIN_ID || process.env.CHAIN_ID || 4663);
 var chain = defineChain({
-  id: Number(process.env.VITE_CHAIN_ID || process.env.CHAIN_ID || 46630),
-  name: "Robinhood Chain Testnet",
+  id: chainId,
+  name: chainId === 4663 ? "Robinhood Chain" : "Robinhood Chain Testnet",
   nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
   rpcUrls: { default: { http: [RPC] } }
 });
@@ -21070,6 +21071,13 @@ var OPEN_SELECTOR = toFunctionSelector(
 );
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+function relayFees(base) {
+  if (chainId === 4663) {
+    const maxPriorityFeePerGas = 50000000n;
+    return { maxPriorityFeePerGas, maxFeePerGas: base + maxPriorityFeePerGas * 2n };
+  }
+  return { maxPriorityFeePerGas: 1000000000n, maxFeePerGas: base + 2000000000n };
 }
 function traderAccount() {
   const key = loadTraderPrivateKey();
@@ -21130,8 +21138,7 @@ async function sendCloseInSecond(data, closedAt) {
   const head = await publicClient.getBlock();
   if (head.timestamp >= closedAt) throw new Error("Close second already passed");
   const base = head.baseFeePerGas ?? 0n;
-  const maxPriorityFeePerGas = 1000000000n;
-  const maxFeePerGas = base + 2000000000n;
+  const { maxPriorityFeePerGas, maxFeePerGas } = relayFees(base);
   const gas = 1600000n;
   const balance = await publicClient.getBalance({ address: account.address });
   if (balance < gas * maxFeePerGas) throw new Error("Close relayer is low on ETH");
@@ -21195,8 +21202,7 @@ async function sendRelayedOpen(data) {
   const publicClient = chainClient();
   const head = await publicClient.getBlock();
   const base = head.baseFeePerGas ?? 0n;
-  const maxPriorityFeePerGas = 1000000000n;
-  const maxFeePerGas = base + 2000000000n;
+  const { maxPriorityFeePerGas, maxFeePerGas } = relayFees(base);
   const gas = 1600000n;
   const balance = await publicClient.getBalance({ address: account.address });
   if (balance < gas * maxFeePerGas) throw new Error("Open relayer is low on ETH");

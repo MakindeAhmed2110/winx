@@ -2,6 +2,35 @@
 
 Backend and integration changes, newest first.
 
+## 2026-12-15 — Private trading ready for every market
+
+On mainnet the Private engine lists only BTC and ETH. The app and price relayer
+now handle every market; opening them on chain is one script, run by the
+engine's owner (`0xcF47…5F09`). Not run yet.
+- `scripts/list-private-markets.mjs`: for each unlisted market, deploys its
+  price feed, publishes the live price, checks the oracle reads it back, then
+  calls `listMarket`. Shows a plan only, unless given `--send`. New markets
+  are listed at **2x**, so the contract enforces the app's leverage cap. The
+  $20 margin cap is still only in the app.
+- `lib/engine-markets.ts`: the app reads the engine's markets, feeds and max
+  leverage once a minute, so a listed market opens in Private by itself. Open
+  proofs use the engine's max leverage, not a hard-coded one (the engine
+  rejects a mismatch). Unlisted markets say "Not open in Private yet" and
+  point to Public, before any wallet prompt.
+- `server/mark-sources.ts`: one list of all 19 price sources, shared by the
+  relayer and the script. Prices with a bid/ask gap over 2% are refused. TTEQ
+  (48% gap today) is therefore skipped.
+- Fix: without `VITE_CHAIN_ID` / `VITE_RPC_URL`, the price relayer, the stop
+  watcher and the app's RPC fell back to the wrong network. They now default
+  to mainnet.
+- Rebuilt the committed `api/` bundles. `sync-mark.js` and `timed-tx.js` still
+  held code from before the mainnet switch (old network and feed defaults).
+  Run `node scripts/bundle-api.mjs` and commit `api/` after any server change.
+- Checked on a local fork of mainnet: 16 markets listed, then a SOL long and a
+  TSLA short shielded, opened and closed with real proofs; 10x refused.
+- Open risk: profits are paid from the vault's USDG (40.66 today, which
+  includes users' own deposits). The pool holds almost nothing.
+
 ## 2026-12-15 — Faucet and testnet marked as retired
 
 Winx runs on mainnet only. Nothing was removed and no behaviour changed; the

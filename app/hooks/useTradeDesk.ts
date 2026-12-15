@@ -31,6 +31,8 @@ import {
   robinhoodTestnet,
   type MarketKey,
 } from "../lib/config";
+import { engineMarket, isEngineListed, useEngineMarkets } from "../lib/engine-markets";
+import { demoActive } from "../lib/demo-account";
 import { useCmcQuote } from "./useCmcQuote";
 import { useSettlementMarks } from "./useSettlementMarks";
 import { formatUsdw } from "../lib/format";
@@ -339,6 +341,14 @@ function priceIsFresh(now: bigint, updatedAt: bigint, maxAge: bigint) {
   return age >= 0n && age <= maxAge;
 }
 
+/** The market's own leverage cap. Throws when the engine doesn't list it, before any proof is made. */
+function engineMaxLeverage(row: unknown) {
+  const r = row as Record<string, unknown> & unknown[];
+  const max = BigInt(Number(r.maxLeverage ?? r[1] ?? 0));
+  if (!(r.listed ?? r[3]) || max <= 0n) throw new Error("This market isn't open in Private yet.");
+  return max;
+}
+
 function marketRisk(row: unknown) {
   const r = row as Record<string, unknown> & unknown[];
   return {
@@ -489,8 +499,16 @@ export function useTradeDesk() {
     setPrivyAddress(a);
   }, []);
 
-  const market = markets[marketKey];
-  const feed = market.feed;
+  // Private trades what the engine lists, at the engine's leverage and feed.
+  // Public and the demo account keep the catalog's market.
+  useEngineMarkets(venue === "private");
+  const listing = engineMarket(markets[marketKey].id);
+  const offEngine = venue === "private" && !demoActive() && !isEngineListed(marketKey);
+  const engineMax = venue === "private" && !demoActive() ? listing?.maxLeverage : undefined;
+  const market = useMemo(() => {
+    const base = markets[marketKey];
+    return { ...base, tradable: base.tradable && !offEngine, maxLeverage: engineMax ?? base.maxLeverage };
+  }, [marketKey, offEngine, engineMax]);
 
   const refreshLocal = useCallback(() => {
     const s = loadStore();
@@ -686,14 +704,14 @@ export function useTradeDesk() {
     address: addresses.oracle,
     abi: oracleAbi,
     functionName: "getPrice",
-    args: [feedId(feed)],
-    query: { refetchInterval: 12_000, enabled: markets[marketKey].tradable },
+    args: [listing?.feedId ?? feedId(market.feed)],
+    query: { refetchInterval: 12_000, enabled: market.tradable },
   });
 
   const cmc = useCmcQuote(markets[marketKey].cmcId);
   const markPrice = oraclePrice(mark) ?? undefined;
   const chainUsd = markPrice != null ? Number(markPrice) / 1e8 : null;
-  const markUsd = markets[marketKey].tradable ? chainUsd : cmc.price;
+  const markUsd = market.tradable ? chainUsd : cmc.price;
 
   useEffect(() => {
     if (!address || !publicClient) {
@@ -1496,7 +1514,7 @@ export function useTradeDesk() {
     if (!market.tradable) {
       setStatus({
         kind: "err",
-        text: `${market.label} is on the board for price only. BTC-PERP and ETH-PERP are the markets you can trade.`,
+        text: `${market.label} isn't open in Private yet. Switch to Public to trade it.`,
       });
       return;
     }
@@ -1670,7 +1688,8 @@ export function useTradeDesk() {
           isLong,
           leverage: lev,
           markPrice: openMark,
-          maxLeverage: BigInt(market.maxLeverage),
+          // The engine checks the proof against its own cap, so prove with that one.
+          maxLeverage: engineMaxLeverage(marketRow),
           marketId: market.id,
           openedAt,
           fundingIndex,
@@ -1828,7 +1847,6 @@ export function useTradeDesk() {
     ensureSigner,
     address,
     publicClient,
-    feed,
     sizeUsd,
     usdwBal,
     leverage,
@@ -1849,7 +1867,7 @@ export function useTradeDesk() {
     if (!market.tradable) {
       setStatus({
         kind: "err",
-        text: `${market.label} is on the board for price only.`,
+        text: `${market.label} isn't open in Private yet. Switch to Public to trade it.`,
       });
       return;
     }
@@ -2242,7 +2260,7 @@ export function useTradeDesk() {
             isLong: order.isLong,
             leverage: lev,
             markPrice: openMark,
-            maxLeverage: BigInt(meta.maxLeverage),
+            maxLeverage: engineMaxLeverage(marketRow),
             marketId: order.marketId,
             openedAt,
             fundingIndex,

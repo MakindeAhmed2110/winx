@@ -480,7 +480,9 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
                   />
                 ) : (
                   <p className={`${T11} text-white/50`}>
-                    Price market. Trading opens when this pair is listed on the engine.
+                    {venue === "hyperliquid"
+                      ? "Price market. This pair can't be traded yet."
+                      : `${market.label} isn't open in Private yet. Switch to Public to trade it.`}
                   </p>
                 )}
               </div>
@@ -549,6 +551,7 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
                 busy={busy}
                 soon={soon}
                 quoteOnly={!market.tradable}
+                quoteLabel={venue === "hyperliquid" ? undefined : "Not open in Private yet"}
                 isLimit={isLimit}
                 onOpen={placeOrder}
                 onSwitchNetwork={ensureNetwork}

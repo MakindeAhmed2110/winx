@@ -12,10 +12,10 @@ import { liveMark1e8, refreshOwnedMark, settlementFeed } from "./sync-mark.ts";
 import { stopTrigger } from "./stop-hit.ts";
 import { listStops, patchStop, type StopRecord } from "./stops-store.ts";
 
-const ENGINE = (process.env.VITE_ENGINE || "0x5135288399BCdDa309A5299244c46958477B7d91") as `0x${string}`;
-const ORACLE = (process.env.VITE_ORACLE || "0x59f63f4499A5136B53dB4Bdb83d11DFa9b303D8B") as `0x${string}`;
+const ENGINE = (process.env.VITE_ENGINE || "0xd68542f7adA32875Da19699707f35E546f44A579") as `0x${string}`;
+const ORACLE = (process.env.VITE_ORACLE || "0x75160d2D18b738483E8F10dd0a5d3910cF9b73f8") as `0x${string}`;
 const RPC =
-  process.env.VITE_RPC_URL || process.env.RPC_URL || "https://rpc.testnet.chain.robinhood.com/rpc";
+  process.env.VITE_RPC_URL || process.env.RPC_URL || "https://rpc.mainnet.chain.robinhood.com";
 
 /** How long a live tab's heartbeat keeps the server from closing the same position. */
 const TAB_HOLD_MS = 45_000;
@@ -28,8 +28,8 @@ let timer: ReturnType<typeof setInterval> | null = null;
 
 function chainClient(): PublicClient {
   const chain = defineChain({
-    id: Number(process.env.VITE_CHAIN_ID || process.env.CHAIN_ID || 46630),
-    name: "Robinhood Chain Testnet",
+    id: Number(process.env.VITE_CHAIN_ID || process.env.CHAIN_ID || 4663),
+    name: "Robinhood Chain",
     nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
     rpcUrls: { default: { http: [RPC] } },
   });
@@ -68,9 +68,9 @@ function marketRisk(row: unknown) {
 }
 
 async function chainPrice(client: PublicClient, marketId: number) {
-  const feed = await settlementFeed(marketId);
-  if (!feed) return null;
   try {
+    const feed = await settlementFeed(marketId);
+    if (!feed) return null;
     const mark = await client.readContract({
       address: ORACLE,
       abi: oracleAbi,

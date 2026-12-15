@@ -8,6 +8,7 @@ import {
 import { privateKeyToAccount } from "viem/accounts";
 import { withFaucetSenderLock } from "./faucet.server.ts";
 import { loadFaucetPrivateKey } from "./faucet-key.ts";
+import { MARK_SOURCES, sourceAnswer, type MarkSource } from "./mark-sources.ts";
 
 const RPC =
   process.env.VITE_RPC_URL ||
@@ -15,18 +16,8 @@ const RPC =
   "https://rpc.mainnet.chain.robinhood.com";
 const MAINNET_RPC =
   process.env.MAINNET_RPC_URL || "https://rpc.mainnet.chain.robinhood.com";
-const EXTENDED_API =
-  process.env.EXTENDED_API_URL || "https://api.starknet.extended.exchange/api/v1";
 const CHAINLINK_MAX_AGE_S = 120n;
 const FRESH_S = 30n;
-
-type Pair = {
-  marketId: number;
-  testnet: `0x${string}`;
-  extended?: string;
-  rh?: string;
-  mainnet?: `0x${string}`;
-};
 
 const ENGINE = (process.env.VITE_ENGINE ||
   "0xd68542f7adA32875Da19699707f35E546f44A579") as `0x${string}`;
@@ -41,21 +32,11 @@ const marketFeedAbi = [
   },
 ] as const;
 
-/** Price sources. The write target is the engine's current feed, which this server can update. */
-const PAIRS: Pair[] = [
-  {
-    marketId: 1,
-    extended: "BTC-USD",
-    mainnet: "0xa2c5184bF03d373Dc9dE4876eb4Bce595B460251",
-    testnet: "0xa2c5184bF03d373Dc9dE4876eb4Bce595B460251",
-  },
-  {
-    marketId: 2,
-    extended: "ETH-USD",
-    mainnet: "0x78F3556b67E17Df817D51Ef5a990cDaF09E8d3A9",
-    testnet: "0x78F3556b67E17Df817D51Ef5a990cDaF09E8d3A9",
-  },
-];
+/** Chainlink on Robinhood Chain, used only if the live source is down. */
+const CHAINLINK: Record<number, `0x${string}`> = {
+  1: "0xa2c5184bF03d373Dc9dE4876eb4Bce595B460251",
+  2: "0x78F3556b67E17Df817D51Ef5a990cDaF09E8d3A9",
+};
 
 const feedAbi = [
   {
@@ -82,8 +63,8 @@ const feedAbi = [
 
 function chainOf(rpc: string) {
   return defineChain({
-    id: Number(process.env.VITE_CHAIN_ID || process.env.CHAIN_ID || 46630),
-    name: "Robinhood Chain Testnet",
+    id: Number(process.env.VITE_CHAIN_ID || process.env.CHAIN_ID || 4663),
+    name: "Robinhood Chain",
     nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
     rpcUrls: { default: { http: [rpc] } },
   });
@@ -115,86 +96,36 @@ async function mainnetAnswerIfFresh(feed: `0x${string}`): Promise<bigint | null>
   }
 }
 
-async function extendedAnswer(market: string): Promise<bigint> {
-  const url = `${EXTENDED_API}/info/markets?market=${encodeURIComponent(market)}&_=${Date.now()}`;
-  const res = await fetch(url, { cache: "no-store" });
-  if (!res.ok) throw new Error(`Extended HTTP ${res.status}`);
-  const body = (await res.json()) as {
-    data?: {
-      marketStats?: { markPrice?: string | number; bidPrice?: string | number; askPrice?: string | number };
-    }[];
-  };
-  const stats = body.data?.[0]?.marketStats;
-  const bid = Number(stats?.bidPrice);
-  const ask = Number(stats?.askPrice);
-  const mid = bid > 0 && ask >= bid ? (bid + ask) / 2 : Number(stats?.markPrice ?? 0);
-  if (!Number.isFinite(mid) || mid <= 0) throw new Error(`No live mark for ${market}`);
-  return BigInt(Math.round(mid * 1e8));
-}
-
-async function robinhoodAnswer(symbol: string): Promise<bigint> {
-  const res = await fetch(`https://api.robinhood.com/rhj/prices/${encodeURIComponent(symbol)}`);
-  if (!res.ok) throw new Error(`Robinhood HTTP ${res.status}`);
-  const body = (await res.json()) as {
-    quotes?: { tokenBid?: string; tokenAsk?: string }[];
-  };
-  const quote = body.quotes?.[0];
-  const bid = Number(quote?.tokenBid);
-  const ask = Number(quote?.tokenAsk);
-  const mid = (bid + ask) / 2;
-  if (!Number.isFinite(mid) || mid <= 0) throw new Error(`No Robinhood mark for ${symbol}`);
-  return BigInt(Math.round(mid * 1e8));
-}
-
-/**
- * RETIRED (2026-12-15): the old testnet feeds. On mainnet settlementFeed reads
- * the feed from the engine; this is only its leftover fallback.
- */
-export function testnetFeed(marketId: number): `0x${string}` | null {
-  return PAIRS.find((row) => row.marketId === marketId)?.testnet ?? null;
-}
-
-/** Feed the engine currently settles, so a mark push lands on the market. */
+/** The feed the engine settles this market on, or null when Private doesn't list it. */
 export async function settlementFeed(marketId: number): Promise<`0x${string}` | null> {
-  try {
-    const id = await clientFor(RPC).readContract({
-      address: ENGINE,
-      abi: marketFeedAbi,
-      functionName: "marketFeed",
-      args: [marketId],
-    });
-    const addr = `0x${id.slice(-40)}` as `0x${string}`;
-    if (addr !== "0x0000000000000000000000000000000000000000") return addr;
-  } catch {
-    // Fall back to the configured pair below.
-  }
-  return testnetFeed(marketId);
+  const id = await clientFor(RPC).readContract({
+    address: ENGINE,
+    abi: marketFeedAbi,
+    functionName: "marketFeed",
+    args: [marketId],
+  });
+  return BigInt(id) === 0n ? null : (`0x${id.slice(-40)}` as `0x${string}`);
 }
 
 export async function liveMark1e8(marketId: number): Promise<bigint | null> {
-  const pair = PAIRS.find((row) => row.marketId === marketId);
-  if (!pair) return null;
+  const source = MARK_SOURCES.find((row) => row.marketId === marketId);
+  if (!source) return null;
   try {
-    return await liveAnswer(pair);
+    return await liveAnswer(source);
   } catch {
     return null;
   }
 }
 
-async function liveAnswer(pair: Pair): Promise<bigint> {
-  if (pair.rh) return robinhoodAnswer(pair.rh);
-  if (pair.extended) {
-    try {
-      return await extendedAnswer(pair.extended);
-    } catch {
-      // Chainlink below, when the book is unreachable.
-    }
-  }
-  if (pair.mainnet) {
-    const fromCl = await mainnetAnswerIfFresh(pair.mainnet);
+async function liveAnswer(source: MarkSource): Promise<bigint> {
+  try {
+    return await sourceAnswer(source);
+  } catch (error) {
+    const chainlink = CHAINLINK[source.marketId];
+    const fromCl = chainlink ? await mainnetAnswerIfFresh(chainlink) : null;
     if (fromCl != null) return fromCl;
+    throw error;
   }
-  throw new Error("No live price source");
 }
 
 /**
@@ -203,9 +134,10 @@ async function liveAnswer(pair: Pair): Promise<bigint> {
  */
 export async function refreshOwnedMark(marketId: number, opts?: { force?: boolean }) {
   const chainId = Number(process.env.VITE_CHAIN_ID || process.env.CHAIN_ID || 4663);
-  const pair = PAIRS.find((row) => row.marketId === marketId);
+  const source = MARK_SOURCES.find((row) => row.marketId === marketId);
+  if (!source) throw new Error("Unknown market");
   const feed = await settlementFeed(marketId);
-  if (!pair || !feed) throw new Error("Unknown market");
+  if (!feed) throw new Error(`${source.symbol}-PERP isn't open in Private yet.`);
   const key = loadFaucetPrivateKey();
   if (!key) throw new Error("Mark relayer is not configured");
   const account = privateKeyToAccount(key);
@@ -224,7 +156,7 @@ export async function refreshOwnedMark(marketId: number, opts?: { force?: boolea
     return { ok: true as const, skipped: true, answer: current.toString(), updatedAt: updatedAt.toString() };
   }
 
-  const next = await liveAnswer(pair);
+  const next = await liveAnswer(source);
   const base = block.baseFeePerGas ?? 0n;
   // Mainnet gas is a fraction of a gwei. A 1 gwei tip would drain the relayer.
   const maxPriorityFeePerGas = chainId === 4663 ? 50_000_000n : 1_000_000_000n;

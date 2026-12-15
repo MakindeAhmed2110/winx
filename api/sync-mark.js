@@ -20911,43 +20911,78 @@ function loadFaucetPrivateKey() {
   return null;
 }
 
-// server/sync-mark.ts
-var RPC = process.env.VITE_RPC_URL || process.env.RPC_URL || "https://rpc.testnet.chain.robinhood.com/rpc";
-var MAINNET_RPC = process.env.MAINNET_RPC_URL || "https://rpc.mainnet.chain.robinhood.com";
+// server/mark-sources.ts
+var MARK_SOURCES = [
+  { marketId: 1, symbol: "BTC", extended: "BTC-USD" },
+  { marketId: 2, symbol: "ETH", extended: "ETH-USD" },
+  { marketId: 3, symbol: "BNB", extended: "BNB-USD" },
+  { marketId: 4, symbol: "XRP", extended: "XRP-USD" },
+  { marketId: 5, symbol: "SOL", extended: "SOL-USD" },
+  { marketId: 6, symbol: "TRX", extended: "TRX-USD" },
+  { marketId: 7, symbol: "HYPE", extended: "HYPE-USD" },
+  { marketId: 8, symbol: "ZEC", extended: "ZEC-USD" },
+  { marketId: 9, symbol: "XMR", extended: "XMR-USD" },
+  { marketId: 10, symbol: "DOGE", extended: "DOGE-USD" },
+  { marketId: 11, symbol: "NVDA", rh: "NVDA" },
+  { marketId: 12, symbol: "SPCX", rh: "SPCX" },
+  { marketId: 13, symbol: "META", rh: "META" },
+  { marketId: 14, symbol: "COIN", rh: "COIN" },
+  { marketId: 15, symbol: "TTEQ", rh: "TTEQ" },
+  { marketId: 16, symbol: "TSLA", rh: "TSLA" },
+  { marketId: 17, symbol: "GOOGL", rh: "GOOGL" },
+  { marketId: 18, symbol: "AAPL", rh: "AAPL" },
+  { marketId: 19, symbol: "ANT", rh: "ANT" }
+];
+var MAX_SPREAD = 0.02;
 var EXTENDED_API = process.env.EXTENDED_API_URL || "https://api.starknet.extended.exchange/api/v1";
+function midpoint(symbol, bid, ask) {
+  if (!(bid > 0) || !(ask >= bid)) throw new Error(`No live price for ${symbol}`);
+  const mid = (bid + ask) / 2;
+  const spread = (ask - bid) / mid;
+  if (spread > MAX_SPREAD) {
+    throw new Error(`${symbol}'s buy and sell prices are ${(spread * 100).toFixed(1)}% apart, too wide to settle on. Try again later.`);
+  }
+  return BigInt(Math.round(mid * 1e8));
+}
+async function sourceAnswer(source) {
+  if (source.rh) {
+    const res2 = await fetch(`https://api.robinhood.com/rhj/prices/${encodeURIComponent(source.rh)}`, {
+      signal: AbortSignal.timeout(8e3)
+    });
+    if (!res2.ok) throw new Error(`Robinhood HTTP ${res2.status}`);
+    const body2 = await res2.json();
+    const quote = body2.quotes?.[0];
+    return midpoint(source.symbol, Number(quote?.tokenBid), Number(quote?.tokenAsk));
+  }
+  const res = await fetch(
+    `${EXTENDED_API}/info/markets?market=${encodeURIComponent(source.extended ?? "")}&_=${Date.now()}`,
+    { cache: "no-store", signal: AbortSignal.timeout(8e3) }
+  );
+  if (!res.ok) throw new Error(`Extended HTTP ${res.status}`);
+  const body = await res.json();
+  const stats = body.data?.[0]?.marketStats;
+  return midpoint(source.symbol, Number(stats?.bidPrice), Number(stats?.askPrice));
+}
+
+// server/sync-mark.ts
+var RPC = process.env.VITE_RPC_URL || process.env.RPC_URL || "https://rpc.mainnet.chain.robinhood.com";
+var MAINNET_RPC = process.env.MAINNET_RPC_URL || "https://rpc.mainnet.chain.robinhood.com";
 var CHAINLINK_MAX_AGE_S = 120n;
 var FRESH_S = 30n;
-var PAIRS = [
+var ENGINE = process.env.VITE_ENGINE || "0xd68542f7adA32875Da19699707f35E546f44A579";
+var marketFeedAbi = [
   {
-    marketId: 1,
-    extended: "BTC-USD",
-    mainnet: "0xa2c5184bF03d373Dc9dE4876eb4Bce595B460251",
-    testnet: "0x104D9Fd02A550496cB35137D8333172b6CC5E77A"
-  },
-  {
-    marketId: 2,
-    extended: "ETH-USD",
-    mainnet: "0x78F3556b67E17Df817D51Ef5a990cDaF09E8d3A9",
-    testnet: "0x380a51874789e4d1362c07ecB27BE7FC3D040F38"
-  },
-  { marketId: 3, extended: "BNB-USD", testnet: "0xf102995e7c8a734afb233695ae2f087cd3592673" },
-  { marketId: 4, extended: "XRP-USD", testnet: "0xe20eaa6c23ad12b6098419a47cd8d3fb33074e8a" },
-  { marketId: 5, extended: "SOL-USD", testnet: "0x484a3059926254d6530fa081ea36eb6b9aba9a37" },
-  { marketId: 6, extended: "TRX-USD", testnet: "0xb30f901585c963bb14b1b396f530344fca357608" },
-  { marketId: 7, extended: "HYPE-USD", testnet: "0xa68974da343520dd9154c41c62a5f4fd088eb91c" },
-  { marketId: 8, extended: "ZEC-USD", testnet: "0x2b6a9e3885ae9ed4ff3462ad970b960588be5a21" },
-  { marketId: 9, extended: "XMR-USD", testnet: "0xd00dcb8212f6645facdef9b6d410e5430f01f23e" },
-  { marketId: 10, extended: "DOGE-USD", testnet: "0xda60fb0fdf6879e62d342e77e6400804ca06f124" },
-  { marketId: 11, rh: "NVDA", testnet: "0x0b009227430f1a2cebcae5c6394c6c1cdecf4dc6" },
-  { marketId: 12, rh: "SPCX", testnet: "0x351893c0d4452fddeae372eaf19c08f80650cef6" },
-  { marketId: 13, rh: "META", testnet: "0xff00ae8921c1c0767daa60d4a9e992530d2808e4" },
-  { marketId: 14, rh: "COIN", testnet: "0x17bdb6f1708bc16c80b98e9b0b6bd13a5877566e" },
-  { marketId: 15, rh: "TTEQ", testnet: "0xd7f166698ea8385962aa166250fcd2198ab51698" },
-  { marketId: 16, rh: "TSLA", testnet: "0x2b340256d6fedb5179ad27f8bed87524cf744279" },
-  { marketId: 17, rh: "GOOGL", testnet: "0x18960eb5c718ae39bd1ded471ddedb22d4a28313" },
-  { marketId: 18, rh: "AAPL", testnet: "0xd0cab71210f7f74fba56200b68240153e804edf2" },
-  { marketId: 19, rh: "ANT", testnet: "0xb2508c331fac13f0afeefdaa7f5f247088c7e09e" }
+    type: "function",
+    name: "marketFeed",
+    stateMutability: "view",
+    inputs: [{ name: "marketId", type: "uint32" }],
+    outputs: [{ type: "bytes32" }]
+  }
 ];
+var CHAINLINK = {
+  1: "0xa2c5184bF03d373Dc9dE4876eb4Bce595B460251",
+  2: "0x78F3556b67E17Df817D51Ef5a990cDaF09E8d3A9"
+};
 var feedAbi = [
   {
     type: "function",
@@ -20972,8 +21007,8 @@ var feedAbi = [
 ];
 function chainOf(rpc) {
   return defineChain({
-    id: Number(process.env.VITE_CHAIN_ID || process.env.CHAIN_ID || 46630),
-    name: "Robinhood Chain Testnet",
+    id: Number(process.env.VITE_CHAIN_ID || process.env.CHAIN_ID || 4663),
+    name: "Robinhood Chain",
     nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
     rpcUrls: { default: { http: [rpc] } }
   });
@@ -21002,57 +21037,51 @@ async function mainnetAnswerIfFresh(feed) {
     return null;
   }
 }
-async function extendedAnswer(market) {
-  const res = await fetch(`${EXTENDED_API}/info/markets?market=${encodeURIComponent(market)}`);
-  if (!res.ok) throw new Error(`Extended HTTP ${res.status}`);
-  const body = await res.json();
-  const mark = Number(body.data?.[0]?.marketStats?.markPrice ?? 0);
-  if (!Number.isFinite(mark) || mark <= 0) throw new Error(`No live mark for ${market}`);
-  return BigInt(Math.round(mark * 1e8));
+async function settlementFeed(marketId) {
+  const id = await clientFor(RPC).readContract({
+    address: ENGINE,
+    abi: marketFeedAbi,
+    functionName: "marketFeed",
+    args: [marketId]
+  });
+  return BigInt(id) === 0n ? null : `0x${id.slice(-40)}`;
 }
-async function robinhoodAnswer(symbol) {
-  const res = await fetch(`https://api.robinhood.com/rhj/prices/${encodeURIComponent(symbol)}`);
-  if (!res.ok) throw new Error(`Robinhood HTTP ${res.status}`);
-  const body = await res.json();
-  const quote = body.quotes?.[0];
-  const bid = Number(quote?.tokenBid);
-  const ask = Number(quote?.tokenAsk);
-  const mid = (bid + ask) / 2;
-  if (!Number.isFinite(mid) || mid <= 0) throw new Error(`No Robinhood mark for ${symbol}`);
-  return BigInt(Math.round(mid * 1e8));
-}
-async function liveAnswer(pair) {
-  if (pair.rh) return robinhoodAnswer(pair.rh);
-  if (pair.mainnet) {
-    const fromCl = await mainnetAnswerIfFresh(pair.mainnet);
+async function liveAnswer(source) {
+  try {
+    return await sourceAnswer(source);
+  } catch (error) {
+    const chainlink = CHAINLINK[source.marketId];
+    const fromCl = chainlink ? await mainnetAnswerIfFresh(chainlink) : null;
     if (fromCl != null) return fromCl;
+    throw error;
   }
-  if (!pair.extended) throw new Error("No live price source");
-  return extendedAnswer(pair.extended);
 }
-async function refreshOwnedMark(marketId) {
-  const pair = PAIRS.find((row) => row.marketId === marketId);
-  if (!pair) throw new Error("Unknown market");
+async function refreshOwnedMark(marketId, opts) {
+  const chainId = Number(process.env.VITE_CHAIN_ID || process.env.CHAIN_ID || 4663);
+  const source = MARK_SOURCES.find((row) => row.marketId === marketId);
+  if (!source) throw new Error("Unknown market");
+  const feed = await settlementFeed(marketId);
+  if (!feed) throw new Error(`${source.symbol}-PERP isn't open in Private yet.`);
   const key = loadFaucetPrivateKey();
   if (!key) throw new Error("Mark relayer is not configured");
   const account = privateKeyToAccount(key);
   const publicClient = clientFor(RPC);
   const chain = chainOf(RPC);
   const round = await publicClient.readContract({
-    address: pair.testnet,
+    address: feed,
     abi: feedAbi,
     functionName: "latestRoundData"
   });
   const current = BigInt(round[1]);
   const updatedAt = BigInt(round[3]);
   const block = await publicClient.getBlock();
-  if (current > 0n && block.timestamp - updatedAt < FRESH_S) {
+  if (!opts?.force && current > 0n && block.timestamp - updatedAt < FRESH_S) {
     return { ok: true, skipped: true, answer: current.toString(), updatedAt: updatedAt.toString() };
   }
-  const next = await liveAnswer(pair);
+  const next = await liveAnswer(source);
   const base = block.baseFeePerGas ?? 0n;
-  const maxPriorityFeePerGas = 1000000000n;
-  const maxFeePerGas = base + 2000000000n;
+  const maxPriorityFeePerGas = chainId === 4663 ? 50000000n : 1000000000n;
+  const maxFeePerGas = base + maxPriorityFeePerGas * 2n;
   const hash3 = await withFaucetSenderLock(async () => {
     const wallet = createWalletClient({
       account,
@@ -21066,7 +21095,7 @@ async function refreshOwnedMark(marketId) {
     let nonce = BigInt(pending > latest ? pending : latest);
     const tx = {
       account,
-      address: pair.testnet,
+      address: feed,
       abi: feedAbi,
       functionName: "setAnswer",
       args: [next],
@@ -21124,10 +21153,12 @@ async function handleSyncMarkRequest(req, res) {
     return;
   }
   let marketId;
+  let force = false;
   try {
     const raw = await readBody(req);
     const payload = raw.trim() ? JSON.parse(raw) : {};
     marketId = Number(payload.marketId);
+    force = payload.force === true;
   } catch {
     json(res, 400, { error: "Invalid JSON" });
     return;
@@ -21137,7 +21168,7 @@ async function handleSyncMarkRequest(req, res) {
     return;
   }
   try {
-    const sent = await refreshOwnedMark(marketId);
+    const sent = await refreshOwnedMark(marketId, { force });
     json(res, 200, sent);
   } catch (error) {
     const message = error instanceof Error ? error.message : "Mark update failed";
