@@ -11525,19 +11525,6 @@ html.is-resizing-x * {
   overflow-x: auto;
 }
 
-.copy-unlock {
-  justify-self: start;
-  align-self: flex-start;
-  margin-top: 14px;
-  padding: 9px 16px;
-  border-radius: 8px;
-  background: #fff;
-  color: #0b0b12;
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-}
-
 .ops-recent .pool-row,
 .ops-book .pool-row {
   grid-template-columns: 1.2fr repeat(3, 1fr);

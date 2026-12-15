@@ -2,50 +2,14 @@
 
 Backend and integration changes, newest first.
 
-## 2026-12-15 — Dry run of the Hyperliquid copy
+## 2026-12-15 — Undid the Hyperliquid copy dry run on main
 
-Step 1 of `docs/private-copy-plan.md`. The server works out what it would copy
-to Hyperliquid, at real prices. No orders are sent, no key is involved, and
-Private trading itself is unchanged.
-- New `/api/copy`. The app reports each Private position after it opens. The
-  server rebuilds the sealed position from those details and checks it is open
-  on chain, so a false report is refused.
-- `server/copy-book.ts`: one net position per market, the $10 minimum, fees,
-  and the limits ($1 a day, 10 open trades, $20 margin, 2x, BTC and ETH, 0.2%
-  price move). `server/copy-run.ts` follows opens, closes and liquidations on
-  chain, and counts opens that were never reported.
-- `/ops` has a "Hyperliquid copy · dry run" panel. It needs a signature from
-  the operator wallet, because the totals can give a single trader away.
-- Stored in the backups database (`copy_dry_run`): market, side, size, entry
-  and the position's commitment, not the wallet. The commitment can still be
-  matched to a wallet on chain. Details are dropped 30 days after a trade ends.
-- It updates while anyone has the site open, at most once a minute per server.
-  A job that runs every minute is still needed before real copying.
-- Docs and FAQ no longer say only the trader sees a Private trade. Winx's
-  server does. The live app already sent each trade to the server set in
-  `VITE_KEEPER_URL`.
-- `circomlibjs` is now loaded as a package by `api/copy.js` and `api/desk.js`.
-- Checked: 11 tests (`node --test server/copy-book.test.mjs`), the full route
-  on a local fork with a stand-in engine, and exit prices read from the four
-  real mainnet closes. The database path has not been run yet.
-- Left out: funding payments. Gas is the plan's estimate, not measured.
-
-## 2026-12-15 — Plan: copy Private trades to Hyperliquid
-
-Decision: Winx's server copies Private trades to Winx's own Hyperliquid
-account, so Winx isn't the other side. Winx sees the trades; the $1-a-day limit
-stands. `docs/private-copy-plan.md` has the steps, costs and three contract
-blockers (opens can skip the server, losses can't leave the vault, prices stay
-valid for 300 seconds). No code changed.
-
-## 2026-12-15 — Test: total of Private trades without seeing them
-
-Standalone prototype in `prototypes/private-total/` (not used by the app, the
-server or the contracts). Trades are split into three pieces for three separate
-programs, and only a group's total comes out. Totals are exact and wrong pieces
-or sums are caught. Known gaps: fake traders can isolate a real one, pieces
-aren't tied to real deposits yet, and few trades a day means waits of hours.
-Results and waiting times are in its README.
+Josiah asked to undo the last push. `main` is back to the code at 1bac480: no
+`/api/copy`, no dry run panel on `/ops`, and the Docs and FAQ wording as
+before. The undone work (the dry run, the copy plan and the private-total
+prototype) is kept on `claude/gracious-banach-8d2268`. To bring it back, revert
+this commit; merging that branch again won't do it. The `copy_dry_run` table
+stays in the database, unused.
 
 ## 2026-12-15 — Private trading ready for every market
 

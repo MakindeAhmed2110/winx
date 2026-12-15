@@ -4,11 +4,47 @@ import { isDeskOperator } from "../app/lib/desk-operator.ts";
 import type { DeskStats } from "../app/lib/desk-types.ts";
 import { privateTradeError, privateTradesIndexing, readPool, syncPrivateTrades } from "./desk-chain.ts";
 import { takeHyperliquidFills } from "./desk-hl.ts";
-import { syncCopiesIfDue } from "./copy-run.ts";
 import { beat, presenceCounts, tradeSummary } from "./desk-store.ts";
-import { crossSite, json, readBody } from "./http.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function json(res: ServerResponse, status: number, body: unknown) {
+  res.statusCode = status;
+  res.setHeader("Content-Type", "application/json");
+  res.setHeader("Cache-Control", "no-store");
+  res.end(JSON.stringify(body));
+}
+
+function readBody(req: IncomingMessage): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    req.on("data", (chunk: Buffer | string) => {
+      const buf = typeof chunk === "string" ? Buffer.from(chunk) : chunk;
+      size += buf.length;
+      if (size > 20_000) {
+        reject(new Error("too large"));
+        req.destroy();
+        return;
+      }
+      chunks.push(buf);
+    });
+    req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
+    req.on("error", reject);
+  });
+}
+
+function crossSite(req: IncomingMessage) {
+  if (req.headers["sec-fetch-site"] === "cross-site") return true;
+  const origin = req.headers.origin;
+  const host = req.headers.host;
+  if (!origin || !host) return false;
+  try {
+    return new URL(origin).host !== host;
+  } catch {
+    return true;
+  }
+}
 
 function fillsOf(value: unknown) {
   if (!Array.isArray(value) || value.length === 0 || value.length > 40) return null;
@@ -91,8 +127,7 @@ export async function handleDeskRequest(req: IncomingMessage, res: ServerRespons
         json(res, 400, { error: "Bad session" });
         return;
       }
-      // An open site keeps the copy dry run following the chain.
-      await Promise.all([beat(body.id, body.connected === true), syncCopiesIfDue()]);
+      await beat(body.id, body.connected === true);
       json(res, 200, { ok: true });
       return;
     }

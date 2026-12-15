@@ -37,7 +37,6 @@ import { useCmcQuote } from "./useCmcQuote";
 import { useSettlementMarks } from "./useSettlementMarks";
 import { formatUsdw } from "../lib/format";
 import { handoffPosition } from "../lib/keeper";
-import { reportClose, reportPositions } from "../lib/copy-report";
 import {
   ackFired,
   claimPayouts,
@@ -553,11 +552,6 @@ export function useTradeDesk() {
       }).catch(() => {});
     }
   }, [address]);
-
-  /** Dry run of the Hyperliquid copy: the server works out what it would copy. */
-  useEffect(() => {
-    if (address) reportPositions(address, positions);
-  }, [address, positions]);
 
   /** Drop ghost positions and confirm pending notes against the vault. */
   useEffect(() => {
@@ -1427,7 +1421,6 @@ export function useTradeDesk() {
         removePosition(pos.commitment);
             void clearRemoteStop(pos.commitment);
         refreshLocal();
-        reportClose();
         const backed = await pushBackup();
 
         const triggerLabel =

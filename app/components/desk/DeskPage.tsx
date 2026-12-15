@@ -5,7 +5,6 @@ import type { DeskStats, DeskTrade } from "../../lib/desk-types";
 import { formatNumber } from "../../lib/format";
 import { useOperatingAddress, useTradingAddress, useLinkedWallet } from "../../lib/operating-wallet";
 import { usePrivyStatus } from "../auth/privy-status";
-import { CopyPanel } from "./CopyPanel";
 import { TradeHeader } from "../trade/TradeHeader";
 
 const POLL_MS = 10_000;
@@ -92,7 +91,6 @@ export function DeskPage() {
       <TradeHeader />
       <main className="markets-main ops-main">
         <DeskBody stats={stats} loadError={loadError} />
-        <CopyPanel wallet={wallet as `0x${string}`} />
       </main>
     </div>
   );

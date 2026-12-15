@@ -23,7 +23,7 @@ const FAQS = [
   },
   {
     q: "What stays private?",
-    a: "Your positions, size, side, and PnL. The orderbook clears without disclosing your intent. There is no public map of who is long or short. Winx's own server does see your trades, so it can handle liquidations and plan its hedging.",
+    a: "Your positions, size, side, and PnL. The orderbook clears without disclosing your intent. There is no public map of who is long or short.",
   },
 ] as const;
 
