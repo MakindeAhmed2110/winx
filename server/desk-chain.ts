@@ -4,12 +4,13 @@ import {
   http,
   toFunctionSelector,
   type Hex,
+  type Log,
 } from "viem";
 import { engineAbi, erc20Abi } from "../app/lib/abis.ts";
 import type { DeskPool, DeskVerdict } from "../app/lib/desk-types.ts";
 import { insertTrades, type StoredTrade } from "./desk-store.ts";
 
-const ENGINE = (process.env.VITE_ENGINE || "0xd68542f7adA32875Da19699707f35E546f44A579") as `0x${string}`;
+export const ENGINE = (process.env.VITE_ENGINE || "0xd68542f7adA32875Da19699707f35E546f44A579") as `0x${string}`;
 const VAULT = (process.env.VITE_VAULT || "0xBb15002623e2986b4B8A3483E6C9ceb3f10680CF") as `0x${string}`;
 const USDG = (process.env.VITE_USDW || "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168") as `0x${string}`;
 const RPC = process.env.VITE_RPC_URL || process.env.RPC_URL || "https://rpc.mainnet.chain.robinhood.com";
@@ -41,6 +42,7 @@ const vaultPoolAbi = [
 const client = createPublicClient({
   transport: http(RPC, { batch: false, timeout: 8_000 }),
 });
+export const deskClient = client;
 
 const MARKET_NAMES: [string, number][] = [
   ["BTC", 1],
@@ -236,7 +238,7 @@ async function rpcBatch(calls: { method: string; params: unknown[] }[]) {
   }
 }
 
-async function logsBetween(from: bigint, to: bigint): Promise<{ transactionHash: Hex | null; blockNumber: bigint | null }[]> {
+export async function logsBetween(from: bigint, to: bigint): Promise<Log[]> {
   try {
     return await client.getLogs({ address: ENGINE, fromBlock: from, toBlock: to });
   } catch (err) {

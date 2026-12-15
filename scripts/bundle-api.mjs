@@ -4,7 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const routes = ["faucet", "backup", "timed-tx", "wallet-peg", "sync-mark", "desk"];
+const routes = ["faucet", "backup", "timed-tx", "wallet-peg", "sync-mark", "desk", "copy"];
 const outDir = path.join(root, "api");
 
 await mkdir(outDir, { recursive: true });
@@ -20,8 +20,9 @@ for (const name of routes) {
     platform: "node",
     format: "esm",
     target: "node22",
-    // pg stays a real package so its optional native binding can load.
-    external: ["pg"],
+    // pg stays a real package so its optional native binding can load, and
+    // circomlibjs because its dependencies don't survive ESM bundling.
+    external: ["pg", "circomlibjs"],
     logLevel: "info",
   });
 }

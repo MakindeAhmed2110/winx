@@ -1,6 +1,6 @@
 # Plan: Private trades copied to Hyperliquid
 
-Decided by Josiah on 2026-12-15. Nothing here is built yet.
+Decided by Josiah on 2026-12-15. Step 1, the dry run, is built. The rest is not.
 
 **In one line:** users trade on Robinhood Chain in USDG. Winx's server opens
 the same trade on Winx's own Hyperliquid account, so Hyperliquid's traders are

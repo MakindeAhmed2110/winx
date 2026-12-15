@@ -128,7 +128,7 @@ export function DocsPage() {
               </div>
               <div role="row">
                 <span role="cell">Who sees the trade</span>
-                <span role="cell">Only you</span>
+                <span role="cell">You and Winx, not the public</span>
                 <span role="cell">Everyone, like any open book</span>
               </div>
               <div role="row">
@@ -257,7 +257,8 @@ export function DocsPage() {
             </p>
             <p>
               The position then lives with you, not on a public positions table. You still see your
-              own entry, mark, and unrealized PnL. Nobody else gets that row. Closing proves the
+              own entry, mark, and unrealized PnL. The public does not get that row. Winx's server
+              does, so it can handle liquidations and plan its hedging. Closing proves the
               payout: what the note should be worth after the move, the fees, and the side you
               took. A winning close leaves a new note you can withdraw. A losing close consumes
               margin and can leave no payout.
