@@ -11526,6 +11526,8 @@ html.is-resizing-x * {
 }
 
 .copy-unlock {
+  justify-self: start;
+  align-self: flex-start;
   margin-top: 14px;
   padding: 9px 16px;
   border-radius: 8px;
