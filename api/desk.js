@@ -9299,19 +9299,19 @@ var init_encodeFunctionResult = __esm({
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/ens/localBatchGatewayRequest.js
 function createCcipReadBudget() {
   let active = 0;
-  const queue2 = [];
+  const queue = [];
   return {
     bytes: ccipReadLimit.bytes,
     queries: ccipReadLimit.queries,
     async run(fn) {
       if (active >= ccipReadLimit.concurrency)
-        await new Promise((resolve) => queue2.push(resolve));
+        await new Promise((resolve) => queue.push(resolve));
       else
         active++;
       try {
         return await fn();
       } finally {
-        const next = queue2.shift();
+        const next = queue.shift();
         if (next)
           next();
         else
@@ -10065,9 +10065,6 @@ var init_call = __esm({
     requestOptionsIds = /* @__PURE__ */ new WeakMap();
   }
 });
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/index.js
-init_exports();
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/getAction.js
 function getAction(client2, actionFn, name) {
@@ -18801,7 +18798,6 @@ function http(url, config = {}) {
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/index.js
 init_decodeFunctionData();
 init_isAddress();
-init_toEventSelector();
 init_toFunctionSelector();
 
 // app/lib/desk-operator.ts
@@ -19189,7 +19185,6 @@ var vaultPoolAbi = [
 var client = createPublicClient({
   transport: http(RPC, { batch: false, timeout: 8e3 })
 });
-var deskClient = client;
 var MARKET_NAMES = [
   ["BTC", 1],
   ["ETH", 2],
@@ -19372,8 +19367,8 @@ async function logsBetween(from15, to) {
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     if (to - from15 < 50000n || !/span|range|limit|exceed|too many|query/i.test(message)) throw err;
-    const mid2 = from15 + (to - from15) / 2n;
-    const [left, right] = await Promise.all([logsBetween(from15, mid2), logsBetween(mid2 + 1n, to)]);
+    const mid = from15 + (to - from15) / 2n;
+    const [left, right] = await Promise.all([logsBetween(from15, mid), logsBetween(mid + 1n, to)]);
     return [...left, ...right];
   }
 }
@@ -19493,273 +19488,8 @@ async function takeHyperliquidFills(user, requested) {
   return rows.length;
 }
 
-// server/copy-book.ts
-var MIN_ORDER = 10;
-var FEE = 45e-5;
-var KEEP_S = 30 * 86400;
-var COPY_MARKETS = {
-  1: { coin: "BTC", label: "BTC-PERP", decimals: 5 },
-  2: { coin: "ETH", label: "ETH-PERP", decimals: 4 }
-};
-function newState(now, block) {
-  return {
-    startedAt: now,
-    block: block.toString(),
-    trades: [],
-    orders: [],
-    held: {},
-    cash: 0,
-    fees: 0,
-    gas: 0,
-    copied: 0,
-    closed: 0,
-    closedPnl: 0,
-    refused: {},
-    day: "",
-    spent: 0,
-    waiting: [],
-    unseen: []
-  };
-}
-var mid = (book) => book?.bids[0] && book.asks[0] ? (book.bids[0].px + book.asks[0].px) / 2 : null;
-function fillPrice(book, qty) {
-  let left = Math.abs(qty);
-  let paid = 0;
-  for (const level of qty > 0 ? book.asks : book.bids) {
-    const take = Math.min(left, level.sz);
-    paid += take * level.px;
-    left -= take;
-    if (left <= 1e-12) return paid / Math.abs(qty);
-  }
-  return null;
-}
-function tradePnl(trade, price) {
-  return Math.max(-trade.margin, trade.qty * (price - trade.entry));
-}
-function rollDay(state, now) {
-  const day = new Date(now * 1e3).toISOString().slice(0, 10);
-  if (state.day === day) return;
-  state.day = day;
-  state.spent = 0;
-}
-function rebalance(state, market, book, now) {
-  const meta = COPY_MARKETS[market];
-  const price = mid(book);
-  if (!meta || !book || !price) return;
-  const held = state.held[market] ?? 0;
-  const net = state.trades.reduce((sum, t) => t.status === "open" && t.market === market ? sum + t.qty : sum, 0);
-  const target = Number(net.toFixed(meta.decimals));
-  const change = Number((target - held).toFixed(meta.decimals));
-  if (change === 0) return;
-  if (target !== 0 && Math.abs(change) * price < MIN_ORDER) return;
-  const at = fillPrice(book, change);
-  if (!at) return;
-  const fee = Math.abs(change) * at * FEE;
-  rollDay(state, now);
-  state.held[market] = target;
-  state.cash -= change * at;
-  state.fees += fee;
-  state.spent += fee;
-  state.orders.unshift({ at: now, market, qty: change, price: at, fee });
-}
-function takeClose(state, id, price, book, now) {
-  const trade = state.trades.find((t) => t.id === id && t.status === "open");
-  if (!trade) return;
-  trade.status = "closed";
-  trade.closedAt = now;
-  trade.pnl = tradePnl(trade, price);
-  state.closed += 1;
-  state.closedPnl += trade.pnl;
-  rebalance(state, trade.market, book, now);
-}
-function ageWaiting(state, now) {
-  for (const row of state.waiting) if (now - row.at > 120) state.unseen.push(row.id);
-  state.waiting = state.waiting.filter((row) => now - row.at <= 120);
-}
-function prune(state, now) {
-  state.trades = state.trades.filter((t) => t.status === "open" || now - (t.closedAt ?? t.at) < KEEP_S);
-  state.orders = state.orders.filter((o) => now - o.at < KEEP_S);
-}
-
-// server/copy-store.ts
-var memory = null;
-var queue = Promise.resolve();
-var schemaReady2 = null;
-function ensureSchema2() {
-  schemaReady2 ??= withDb(
-    (client2) => client2.query("create table if not exists copy_dry_run (id int primary key, state jsonb not null)")
-  ).catch((err) => {
-    schemaReady2 = null;
-    throw err;
-  });
-  return schemaReady2;
-}
-async function readCopyState() {
-  if (!hasDb()) return memory;
-  await ensureSchema2();
-  const result = await withDb((client2) => client2.query("select state from copy_dry_run where id = 1"));
-  return result.rows[0]?.state ?? null;
-}
-async function startCopyState(fresh) {
-  if (!hasDb()) {
-    memory ??= fresh;
-    return;
-  }
-  await ensureSchema2();
-  await withDb(
-    (client2) => client2.query("insert into copy_dry_run (id, state) values (1, $1) on conflict (id) do nothing", [
-      JSON.stringify(fresh)
-    ])
-  );
-}
-async function changeCopyState(change) {
-  if (!hasDb()) {
-    const run = queue.then(() => {
-      if (!memory) throw new Error("Dry run hasn't started");
-      const draft = structuredClone(memory);
-      const result = change(draft);
-      memory = draft;
-      return result;
-    });
-    queue = run.catch(() => void 0);
-    return run;
-  }
-  await ensureSchema2();
-  return withDb(async (client2) => {
-    await client2.query("begin");
-    try {
-      const row = await client2.query("select state from copy_dry_run where id = 1 for update");
-      const state = row.rows[0]?.state;
-      if (!state) throw new Error("Dry run hasn't started");
-      const result = change(state);
-      await client2.query("update copy_dry_run set state = $1 where id = 1", [JSON.stringify(state)]);
-      await client2.query("commit");
-      return result;
-    } catch (err) {
-      await client2.query("rollback").catch(() => void 0);
-      throw err;
-    }
-  });
-}
-
-// server/copy-run.ts
-var OPENED = toEventSelector(parseAbiItem("event PositionOpened(bytes32 indexed, bytes32 indexed, uint32 indexed)"));
-var CLOSED = toEventSelector(parseAbiItem("event PositionClosed(bytes32 indexed, bytes32 indexed, bytes32)"));
-var LIQUIDATED = toEventSelector(parseAbiItem("event PositionLiquidated(bytes32 indexed, bytes32 indexed, bytes32)"));
-var clock = () => Math.floor(Date.now() / 1e3);
-async function askBook(coin) {
-  try {
-    const res = await fetch("https://api.hyperliquid.xyz/info", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ type: "l2Book", coin }),
-      signal: AbortSignal.timeout(6e3)
-    });
-    if (!res.ok) return void 0;
-    const json2 = await res.json();
-    if (!json2?.levels || json2.levels.length !== 2 || Math.abs(Date.now() - Number(json2.time)) > 6e4) return void 0;
-    const [bids, asks] = json2.levels.map((side) => side.map((l) => ({ px: Number(l.px), sz: Number(l.sz) })));
-    return { bids, asks };
-  } catch {
-    return void 0;
-  }
-}
-async function readBook(coin) {
-  for (let i = 0; i < 3; i++) {
-    if (i) await new Promise((resolve) => setTimeout(resolve, 300));
-    const book = await askBook(coin);
-    if (book) return book;
-  }
-  return void 0;
-}
-async function readBooks() {
-  const ids = Object.keys(COPY_MARKETS).map(Number);
-  const books = await Promise.all(ids.map((id) => readBook(COPY_MARKETS[id].coin)));
-  return Object.fromEntries(ids.map((id, i) => [id, books[i]]));
-}
-var isOpen = (commitment, blockNumber) => deskClient.readContract({
-  address: ENGINE,
-  abi: engineAbi,
-  functionName: "positions",
-  args: [commitment],
-  ...blockNumber ? { blockNumber } : {}
-});
-function exitPriceOf(input, commitment) {
-  const word = (i) => input.slice(10 + i * 64, 10 + (i + 1) * 64).toLowerCase();
-  if (word(8) !== commitment.slice(2).toLowerCase() || word(11).length !== 64) return null;
-  return Number(BigInt(`0x${word(11)}`)) / 1e8;
-}
-async function ensureStarted() {
-  const state = await readCopyState();
-  if (state) return state;
-  await startCopyState(newState(clock(), await deskClient.getBlockNumber({ cacheTime: 0 })));
-  return await readCopyState();
-}
-async function sync() {
-  const state = await ensureStarted();
-  const latest = await deskClient.getBlockNumber({ cacheTime: 0 });
-  const from15 = BigInt(state.block) + 1n;
-  const [logs, books] = await Promise.all([from15 <= latest ? logsBetween(from15, latest) : [], readBooks()]);
-  const live = state.trades.filter((t) => t.status === "open");
-  const exits = /* @__PURE__ */ new Map();
-  for (const log of logs) {
-    const id = log.topics[1]?.toLowerCase();
-    if (!id || log.topics[0] !== CLOSED && log.topics[0] !== LIQUIDATED || !log.transactionHash) continue;
-    if (!live.some((t) => t.id === id)) continue;
-    const tx = await deskClient.getTransaction({ hash: log.transactionHash });
-    exits.set(id, exitPriceOf(tx.input, id));
-  }
-  await Promise.all(
-    live.map(async (t) => {
-      if (!exits.has(t.id) && !await isOpen(t.id, latest)) exits.set(t.id, null);
-    })
-  );
-  const opened = logs.flatMap((log) => log.topics[0] === OPENED && log.topics[1] ? [log.topics[1].toLowerCase()] : []);
-  await changeCopyState((draft) => {
-    const now = clock();
-    const fresh = BigInt(draft.block) < latest;
-    for (const [id, exit] of exits) {
-      const trade = draft.trades.find((t) => t.id === id);
-      if (!trade) continue;
-      const price = exit ?? mid(books[trade.market]);
-      if (price) takeClose(draft, id, price, books[trade.market], now);
-    }
-    if (fresh) {
-      for (const id of opened) {
-        const known = draft.trades.some((t) => t.id === id) || draft.waiting.some((w) => w.id === id) || draft.unseen.includes(id);
-        if (!known) draft.waiting.push({ id, at: now });
-      }
-      draft.block = latest.toString();
-    }
-    ageWaiting(draft, now);
-    for (const market of Object.keys(COPY_MARKETS).map(Number)) rebalance(draft, market, books[market], now);
-    prune(draft, now);
-  });
-  return books;
-}
-var running = null;
-var lastSync = 0;
-var lastError = null;
-function syncCopies() {
-  running ??= sync().then((books) => {
-    lastError = null;
-    return books;
-  }).catch((err) => {
-    lastError = err instanceof Error ? err.message.split("\n")[0] : "Couldn't follow the chain";
-    console.error("[copy]", lastError);
-    return {};
-  }).finally(() => {
-    lastSync = Date.now();
-    running = null;
-  });
-  return running;
-}
-async function syncCopiesIfDue() {
-  if (Date.now() - lastSync < 6e4) return;
-  await syncCopies();
-}
-
-// server/http.ts
+// server/desk-middleware.ts
+var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function json(res, status, body) {
   res.statusCode = status;
   res.setHeader("Content-Type", "application/json");
@@ -19795,9 +19525,6 @@ function crossSite(req) {
     return true;
   }
 }
-
-// server/desk-middleware.ts
-var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function fillsOf(value) {
   if (!Array.isArray(value) || value.length === 0 || value.length > 40) return null;
   const fills = [];
@@ -19864,7 +19591,7 @@ async function handleDeskRequest(req, res) {
         json(res, 400, { error: "Bad session" });
         return;
       }
-      await Promise.all([beat(body.id, body.connected === true), syncCopiesIfDue()]);
+      await beat(body.id, body.connected === true);
       json(res, 200, { ok: true });
       return;
     }

@@ -37,7 +37,6 @@ import { useCmcQuote } from "./useCmcQuote";
 import { useSettlementMarks } from "./useSettlementMarks";
 import { formatUsdw } from "../lib/format";
 import { handoffPosition } from "../lib/keeper";
-import { reportClose, reportPositions } from "../lib/copy-report";
 import {
   ackFired,
   claimPayouts,
@@ -563,11 +562,6 @@ export function useTradeDesk() {
     }
   }, [address]);
 
-  /** Dry run of the Hyperliquid copy: the server works out what it would copy. */
-  useEffect(() => {
-    if (address) reportPositions(address, positions);
-  }, [address, positions]);
-
   /** Drop ghost positions and confirm pending notes against the vault. */
   useEffect(() => {
     if (!publicClient) return;
@@ -1072,12 +1066,6 @@ export function useTradeDesk() {
           );
         }
 
-        const root = await publicClient.readContract({
-          address: addresses.vault,
-          abi: vaultAbi,
-          functionName: "currentRoot",
-        });
-
         setStatus({
           kind: "work",
           text: `Unshield ${i}/${toWithdraw.length}: proving…`,
@@ -1089,7 +1077,7 @@ export function useTradeDesk() {
           noteBlinding: BigInt(syncedNote.blinding),
           leafIndex,
           leaves: syncedOnce.leaves.map((c) => BigInt(c)),
-          merkleRoot: root,
+          merkleRoot: syncedOnce.root,
           recipient: address,
         });
 
@@ -1438,7 +1426,6 @@ export function useTradeDesk() {
         removePosition(pos.commitment);
             void clearRemoteStop(pos.commitment);
         refreshLocal();
-        reportClose();
         const backed = await pushBackup();
 
         const triggerLabel =
@@ -1642,17 +1629,11 @@ export function useTradeDesk() {
         text: "Proving open…",
       });
       await appendLeafAfterInsert(publicClient, openCommitment);
-      const after = loadStore();
-      const syncedNote = after.notes.find(
+      const syncedNote = loadStore().notes.find(
         (n) => n.commitment.toLowerCase() === openCommitment.toLowerCase(),
       );
       if (!syncedNote) {
         throw new Error("Shielded note missing after vault sync — retry place order");
-      }
-      const leaves = after.leaves;
-      const idx = leaves.findIndex((c) => c.toLowerCase() === openCommitment.toLowerCase());
-      if (idx < 0 || leaves[idx]?.toLowerCase() !== openCommitment.toLowerCase()) {
-        throw new Error(`Note ${openCommitment.slice(0, 10)}… not in vault leaf tree`);
       }
       refreshLocal();
       await refetchUsdw();
@@ -1667,7 +1648,7 @@ export function useTradeDesk() {
       for (let attempt = 1; attempt <= 4 && !provedOpen; attempt++) {
         setStatus({ kind: "work", text: "Publishing the live price…" });
         await requestServerMarkSync(market.id, { force: true });
-        const [fresh, marketRow, root, openedBlock] = await Promise.all([
+        const [fresh, marketRow, tree, openedBlock] = await Promise.all([
           publicClient.readContract({
             address: addresses.oracle,
             abi: oracleAbi,
@@ -1680,11 +1661,7 @@ export function useTradeDesk() {
             functionName: "markets",
             args: [market.id],
           }),
-          publicClient.readContract({
-            address: addresses.vault,
-            abi: vaultAbi,
-            functionName: "currentRoot",
-          }),
+          resyncVaultLeaves(publicClient, openCommitment),
           publicClient.getBlock(),
         ]);
         const openMark = oraclePrice(fresh);
@@ -1700,9 +1677,9 @@ export function useTradeDesk() {
           ownerAddress: address,
           noteAmount,
           noteBlinding: BigInt(syncedNote.blinding),
-          leafIndex: idx,
-          leaves: leaves.map((c) => BigInt(c)),
-          merkleRoot: root,
+          leafIndex: tree.leaves.findIndex((c) => c.toLowerCase() === openCommitment.toLowerCase()),
+          leaves: tree.leaves.map((c) => BigInt(c)),
+          merkleRoot: tree.root,
           size,
           isLong,
           leverage: lev,
@@ -2186,36 +2163,13 @@ export function useTradeDesk() {
           }
         }
 
-        // Ensure local merkle tree has this note's leaf index.
-        let leaves = loadStore().leaves;
-        let idx = leaves.findIndex(
-          (c) => c.toLowerCase() === order.noteCommitment.toLowerCase(),
-        );
-        if (idx < 0) {
-          await appendLeafAfterInsert(publicClient, order.noteCommitment);
-          leaves = loadStore().leaves;
-          idx = leaves.findIndex(
-            (c) => c.toLowerCase() === order.noteCommitment.toLowerCase(),
-          );
-        }
-        if (idx < 0) {
-          const synced = await resyncVaultLeaves(publicClient);
-          leaves = synced.leaves;
-          idx = leaves.findIndex(
-            (c) => c.toLowerCase() === order.noteCommitment.toLowerCase(),
-          );
-        }
-        if (idx < 0) {
-          throw new Error("Reserved note missing from vault leaf tree");
-        }
-
         const noteAmount = BigInt(order.margin);
         const lev = BigInt(order.leverage);
         const size = BigInt(order.size);
 
         let provedOpen: Awaited<ReturnType<typeof proveOpen>> | null = null;
         for (let attempt = 1; attempt <= 3 && !provedOpen; attempt++) {
-          const [fresh, marketRow, root, openedBlock] = await Promise.all([
+          const [fresh, marketRow, tree, openedBlock] = await Promise.all([
             publicClient.readContract({
               address: addresses.oracle,
               abi: oracleAbi,
@@ -2228,11 +2182,7 @@ export function useTradeDesk() {
               functionName: "markets",
               args: [order.marketId],
             }),
-            publicClient.readContract({
-              address: addresses.vault,
-              abi: vaultAbi,
-              functionName: "currentRoot",
-            }),
+            resyncVaultLeaves(publicClient, order.noteCommitment),
             publicClient.getBlock(),
           ]);
 
@@ -2273,9 +2223,9 @@ export function useTradeDesk() {
             ownerAddress: address,
             noteAmount,
             noteBlinding: BigInt(note.blinding),
-            leafIndex: idx,
-            leaves: leaves.map((c) => BigInt(c)),
-            merkleRoot: root,
+            leafIndex: tree.leaves.findIndex((c) => c.toLowerCase() === order.noteCommitment.toLowerCase()),
+            leaves: tree.leaves.map((c) => BigInt(c)),
+            merkleRoot: tree.root,
             size,
             isLong: order.isLong,
             leverage: lev,

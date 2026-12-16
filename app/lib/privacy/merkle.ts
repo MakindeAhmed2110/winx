@@ -47,3 +47,10 @@ export function pathForIndex(index: number, leaves: bigint[], zeros: bigint[], h
 
   return { pathElements, pathIndices, computedRoot: current };
 }
+
+/** Root of the tree holding `leaves` in order, as the vault computes it. */
+export async function rootOf(leaves: bigint[], h: Hasher): Promise<bigint> {
+  const zeros = await poseidonZeros(h);
+  if (leaves.length === 0) return zeros[LEVELS]!;
+  return pathForIndex(leaves.length - 1, leaves, zeros, h).computedRoot;
+}
