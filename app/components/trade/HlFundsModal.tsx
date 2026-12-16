@@ -1,6 +1,6 @@
 import { ExchangeClient } from "@nktkas/hyperliquid";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { erc20Abi, type Address } from "viem";
+import { erc20Abi, isAddress, type Address } from "viem";
 import { mainnet } from "viem/chains";
 import { useAccount, useSendTransaction, useSwitchChain, useWalletClient, useWriteContract } from "wagmi";
 import { allowPrivyModal, blockPrivyModal } from "../../lib/dismiss-privy";
@@ -44,6 +44,9 @@ export function onOpenHlFunds(open: (tab: Tab) => void) {
   return () => window.removeEventListener(OPEN_EVENT, handler);
 }
 
+/** Token logos on the amount chips, as in the Private windows. */
+const TOKEN_ICONS: Record<string, string> = { USDG: "/assets/usdg.png", ETH: "/assets/eth.svg", USDC: "/assets/usdc.svg" };
+const short = (address: string) => `${address.slice(0, 6)}...${address.slice(-4)}`;
 const usd = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const usdc = (n: number) => `${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDC`;
 const label = (s: { symbol: string; chainName: string }) => `${s.symbol} · ${s.chainName}`;
@@ -158,25 +161,39 @@ function DepositBody({ onBusy, onClose }: { onBusy: (busy: boolean) => void; onC
   useEffect(() => {
     if (!user) {
       // Not signed in: still list the networks, starting with Robinhood Chain.
-      setBalances(FUNDING_SOURCES.map((s) => ({ ...s, raw: null, amount: 0, usd: 0 })));
+      setBalances(FUNDING_SOURCES.map((s) => ({ ...s, raw: null, nativeRaw: null, amount: 0, usd: 0 })));
       setSourceId((id) => id ?? FUNDING_SOURCES[0].id);
       return;
     }
     let cancelled = false;
-    loadSourceBalances(user).then((list) => {
-      if (cancelled) return;
-      setBalances(list);
-      // Start on whatever the wallet holds most of.
-      const best = [...list].sort((a, b) => b.usd - a.usd)[0];
-      setSourceId((id) => id ?? (best && best.usd > 0 ? best.id : list[0].id));
-    });
+    const load = () =>
+      loadSourceBalances(user).then((list) => {
+        if (cancelled) return;
+        // A network that didn't answer this time keeps its last known balance.
+        setBalances((old) =>
+          list.map((s) => {
+            const last = old?.find((o) => o.id === s.id);
+            return { ...s, raw: s.raw ?? last?.raw ?? null, nativeRaw: s.nativeRaw ?? last?.nativeRaw ?? null };
+          }),
+        );
+        // Start on whatever the wallet holds most of.
+        const best = [...list].sort((a, b) => b.usd - a.usd)[0];
+        setSourceId((id) => id ?? (best && best.usd > 0 ? best.id : list[0].id));
+      });
+    setBalances(null);
+    void load();
+    const timer = window.setInterval(() => void load(), 8_000);
     return () => {
       cancelled = true;
+      window.clearInterval(timer);
     };
   }, [user]);
 
   const source = balances?.find((s) => s.id === sourceId) ?? null;
-  const native = source ? balances?.find((s) => s.chain.id === source.chain.id && isNative(s)) : undefined;
+  /** The dollar token of the same network, for the External rows. */
+  const stable = source ? balances?.find((s) => s.chain.id === source.chain.id && !isNative(s)) : undefined;
+  const gasSymbol = source?.chain.nativeCurrency.symbol ?? "ETH";
+  const [copied, setCopied] = useState(false);
   const raw = source ? toRaw(amount, source.decimals) : null;
 
   // Quote after typing settles.
@@ -188,7 +205,10 @@ function DepositBody({ onBusy, onClose }: { onBusy: (busy: boolean) => void; onC
     const timer = setTimeout(() => {
       setQuoting(true);
       quoteDeposit(source, raw, user, controller.signal)
-        .then(setQuote)
+        .then((q) => {
+          setQuote(q);
+          setError(null);
+        })
         .catch((err) => {
           if (!controller.signal.aborted) setError(userText(err));
         })
@@ -218,8 +238,8 @@ function DepositBody({ onBusy, onClose }: { onBusy: (busy: boolean) => void; onC
     if (!quote) return null;
     if (quote.receive - (newAccount ? 1 : 0) < MIN_DEPOSIT_USD - 0.5) return `Add at least about ${usd(MIN_DEPOSIT_USD)}. Hyperliquid loses transfers under 5 USDC.`;
     // Gas, plus the amount itself when sending the native coin.
-    if ((native?.raw ?? 0n) < quote.nativeNeeded) {
-      return `You need a little ${native?.symbol ?? "gas"} on ${source.chainName} to pay the network fee.`;
+    if (source.nativeRaw != null && source.nativeRaw < quote.nativeNeeded) {
+      return `You need a little ${gasSymbol} on ${source.chainName} to pay the network fee.`;
     }
     return null;
   })();
@@ -336,15 +356,17 @@ function DepositBody({ onBusy, onClose }: { onBusy: (busy: boolean) => void; onC
   }
 
   const working = phase.kind !== "idle";
+  const openFee = quote && newAccount && quote.route !== "Hyperliquid bridge" ? 1 : 0;
   return (
     <>
       <div className="fig-body">
         <AmountBox
-          label="Amount"
+          label="You receive"
           value={amount}
           onChange={working ? undefined : setAmount}
-          token={source ? label(source) : "Loading…"}
-          icon={source?.icon ?? ""}
+          token={source ? label(source) : "USDG"}
+          tokenText={source?.symbol ?? "USDG"}
+          icon={TOKEN_ICONS[source?.symbol ?? "USDG"]}
           options={options}
           onToken={(name) => {
             const next = balances?.find((s) => label(s) === name);
@@ -354,13 +376,11 @@ function DepositBody({ onBusy, onClose }: { onBusy: (busy: boolean) => void; onC
             }
           }}
           hint={
-            source
-              ? source.raw == null
-                ? "Balance unavailable"
-                : `Balance: ${fromRaw(source.raw, source.decimals, isNative(source) ? 5 : 2)}`
-              : balances
-                ? ""
-                : "Checking balances…"
+            !user
+              ? "Connect the wallet that holds the funds"
+              : source?.raw != null
+                ? `External ${fromRaw(source.raw, source.decimals, isNative(source) ? 6 : 2)} ${source.symbol}`
+                : `External … ${source?.symbol ?? "USDG"}`
           }
           onHint={
             source?.raw && !working
@@ -372,40 +392,64 @@ function DepositBody({ onBusy, onClose }: { onBusy: (busy: boolean) => void; onC
               : undefined
           }
         />
+        {/* The same rows as the Private window; the price joins them once an
+            amount is typed. */}
         <div className="fig-rows">
-          <PopupRow label="You receive approx.">
-            {quote ? usdc(quote.receive - (newAccount && quote.route !== "Hyperliquid bridge" ? 1 : 0)) : quoting ? "…" : "—"}
+          <PopupRow label="Token">{source?.symbol ?? "USDG"}</PopupRow>
+          <PopupRow label={`External ${stable?.symbol ?? "USDG"}`}>
+            {stable?.raw == null ? "…" : fromRaw(stable.raw, stable.decimals, 2)}
           </PopupRow>
-          <PopupRow label="Fees">
-            {quote ? usd(quote.feesUsd + (newAccount && quote.route !== "Hyperliquid bridge" ? 1 : 0)) : "—"}
+          <PopupRow label={`External ${gasSymbol}`}>
+            {source?.nativeRaw == null ? "…" : fromRaw(source.nativeRaw, 18, 6)}
           </PopupRow>
-          {newAccount ? <PopupRow label="First transfer">$1 opens your account</PopupRow> : null}
-          <PopupRow label="Network fee">
-            {quote ? `${usd(quote.gasUsd)} in ${native?.symbol ?? "gas"}` : "—"}
-          </PopupRow>
-          <PopupRow label="Route">{quote ? (quote.route === "Hyperliquid bridge" ? quote.route : `${quote.route} · LI.FI`) : "—"}</PopupRow>
-          <PopupRow label="Time">{quote ? duration(quote.seconds) : "—"}</PopupRow>
+          <PopupRow label="From">{user ? <span className="fig-addr">{short(user)}</span> : "Connected wallet"}</PopupRow>
           <PopupRow label="To">
-            {user ? <span className="fig-addr">{`${user.slice(0, 6)}…${user.slice(-4)}`}</span> : "Not connected"}
-            {" on Hyperliquid"}
+            {user ? (
+              <button
+                type="button"
+                className="fig-row-link"
+                title="Copy the trading account address"
+                onClick={() => {
+                  void navigator.clipboard
+                    ?.writeText(user)
+                    .then(() => setCopied(true))
+                    .catch(() => undefined);
+                }}
+              >
+                {copied ? "Copied" : "Trading account"}
+              </button>
+            ) : (
+              "Trading account"
+            )}
           </PopupRow>
+          <PopupRow label="Network">
+            {!source || source.chainName === "Robinhood" ? "Robinhood Chain" : source.chainName}
+          </PopupRow>
+          {quote ? (
+            <>
+              <PopupRow label="You receive approx.">{usdc(quote.receive - openFee)}</PopupRow>
+              <PopupRow label={openFee ? "Fees, with $1 to open account" : "Fees"}>
+                {usd(quote.feesUsd + quote.gasUsd + openFee)}
+              </PopupRow>
+              <PopupRow label="Time">{duration(quote.seconds)}</PopupRow>
+            </>
+          ) : null}
         </div>
         {working ? <p className="fig-progress">{phase.text}</p> : null}
       </div>
-      {error || problem ? <p className="fig-error">{error ?? problem}</p> : null}
+      {error || (user && problem) ? <p className="fig-error">{error ?? problem}</p> : null}
       <button
         type="button"
         className="fig-btn"
-        disabled={!quote || Boolean(problem) || working || quoting}
-        onClick={() => void run()}
+        disabled={working || quoting}
+        onClick={() => {
+          if (problem) setError(problem);
+          else if (raw == null || raw === 0n) setError("Enter an amount.");
+          else if (!quote) setError("Still getting the price. Try again in a moment.");
+          else void run();
+        }}
       >
-        <span>
-          {working
-            ? "Receiving…"
-            : quote
-              ? `Receive ${amount} ${source?.symbol ?? ""}`
-              : "Enter an amount"}
-        </span>
+        <span>{working ? "Receiving…" : "Receive"}</span>
       </button>
     </>
   );
@@ -420,6 +464,12 @@ function WithdrawBody({ onBusy, onClose }: { onBusy: (busy: boolean) => void; on
   const [working, setWorking] = useState(false);
   const [done, setDone] = useState<number | null>(null);
 
+  // Your own wallet, or any other address on Arbitrum.
+  const [dest, setDest] = useState<"own" | "other">("own");
+  const [wallet, setWallet] = useState("");
+  const destination = user && dest === "own" ? user : wallet;
+  useEffect(() => setError(null), [amount, wallet, dest]);
+
   const { available } = hlBalances(account);
   const value = Number(amount) || 0;
   const problem = !user
@@ -430,10 +480,12 @@ function WithdrawBody({ onBusy, onClose }: { onBusy: (busy: boolean) => void; on
         ? "More than you can send. Open positions keep some USDC as margin."
         : value <= WITHDRAW_FEE_USD
           ? `Send more than the ${usd(WITHDRAW_FEE_USD)} fee.`
-          : null;
+          : !isAddress(destination)
+            ? "Enter the wallet that should receive the USDC."
+            : null;
 
   async function run() {
-    if (!user || !walletClient || problem || value <= 0) return;
+    if (!user || !walletClient || problem || value <= 0 || !isAddress(destination)) return;
     onBusy(true);
     setWorking(true);
     setError(null);
@@ -441,7 +493,7 @@ function WithdrawBody({ onBusy, onClose }: { onBusy: (busy: boolean) => void; on
       const exchange = new ExchangeClient({ transport: hlTransport, wallet: walletClient });
       // Floor to cents: Hyperliquid rejects long decimals.
       const send = (Math.floor(value * 100) / 100).toFixed(2);
-      await withWallet(() => exchange.withdraw3({ destination: user, amount: send }));
+      await withWallet(() => exchange.withdraw3({ destination, amount: send }));
       refreshHlAccount(user);
       setDone(Number(send) - WITHDRAW_FEE_USD);
     } catch (err) {
@@ -458,7 +510,7 @@ function WithdrawBody({ onBusy, onClose }: { onBusy: (busy: boolean) => void; on
         <div className="fig-body">
           <div className="fig-note">
             <p className="is-up">Crypto sent</p>
-            <span>{`${usdc(done)} arrives in your wallet on Arbitrum in about 5 minutes.`}</span>
+            <span>{`${usdc(done)} arrives at ${short(destination)} on Arbitrum in about 5 minutes.`}</span>
           </div>
         </div>
         <button type="button" className="fig-btn" onClick={onClose}>
@@ -476,29 +528,59 @@ function WithdrawBody({ onBusy, onClose }: { onBusy: (busy: boolean) => void; on
           value={amount}
           onChange={working ? undefined : setAmount}
           token="USDC"
-          icon="https://raw.githubusercontent.com/lifinance/types/main/src/assets/icons/chains/arbitrum.svg"
-          options={[{ token: "USDC", icon: "https://raw.githubusercontent.com/lifinance/types/main/src/assets/icons/chains/arbitrum.svg" }]}
-          hint={`Available: ${available.toFixed(2)}`}
+          icon={TOKEN_ICONS.USDC}
+          options={[{ token: "USDC", icon: TOKEN_ICONS.USDC }]}
+          hint={`Available ${available.toFixed(2)} USDC`}
           onHint={available > 0 && !working ? () => setAmount((Math.floor(available * 100) / 100).toFixed(2)) : undefined}
         />
+        {!user || dest === "other" ? (
+          <label className="fig-field">
+            <span>Wallet</span>
+            <input
+              value={wallet}
+              readOnly={working}
+              onChange={(event) => setWallet(event.target.value.trim())}
+              placeholder="0x…"
+              spellCheck={false}
+              aria-label="Wallet on Arbitrum that receives the USDC"
+            />
+          </label>
+        ) : null}
         <div className="fig-rows">
-          <PopupRow label="Wallet receives">{value > WITHDRAW_FEE_USD ? usdc(value - WITHDRAW_FEE_USD) : "—"}</PopupRow>
-          <PopupRow label="Fee">{usd(WITHDRAW_FEE_USD)}</PopupRow>
-          <PopupRow label="To">
-            {user ? <span className="fig-addr">{`${user.slice(0, 6)}…${user.slice(-4)}`}</span> : "Not connected"}
-            {" on Arbitrum"}
+          <PopupRow label="To wallet">
+            {user ? (
+              <button
+                type="button"
+                className="fig-row-link"
+                disabled={working}
+                onClick={() => setDest((d) => (d === "own" ? "other" : "own"))}
+              >
+                {dest === "own" ? <span className="fig-addr">{short(user)}</span> : "Another wallet"}
+              </button>
+            ) : isAddress(wallet) ? (
+              <span className="fig-addr">{short(wallet)}</span>
+            ) : (
+              "—"
+            )}
           </PopupRow>
-          <PopupRow label="Time">About 5 min</PopupRow>
+          <PopupRow label="Wallet receives">{usdc(Math.max(0, value - WITHDRAW_FEE_USD))}</PopupRow>
+          <PopupRow label="Network fee">{usd(WITHDRAW_FEE_USD)}</PopupRow>
+          <PopupRow label="Network">Arbitrum</PopupRow>
         </div>
       </div>
-      {error || problem ? <p className="fig-error">{error ?? problem}</p> : null}
+      {error || (user && problem) ? <p className="fig-error">{error ?? problem}</p> : null}
       <button
         type="button"
         className="fig-btn"
-        disabled={!walletClient || value <= 0 || Boolean(problem) || working}
-        onClick={() => void run()}
+        disabled={working || !user}
+        onClick={() => {
+          if (problem) setError(problem);
+          else if (value <= 0) setError("Enter an amount.");
+          else if (!walletClient) setError("Wallet not ready. Reconnect and try again.");
+          else void run();
+        }}
       >
-        <span>{working ? "Sign in your wallet…" : value > 0 ? `Send ${usdc(value)}` : "Enter an amount"}</span>
+        <span>{working ? "Sending…" : "Send"}</span>
       </button>
     </>
   );

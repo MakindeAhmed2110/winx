@@ -86,6 +86,8 @@ export function chainClient(chain: Chain) {
 export type SourceBalance = FundingSource & {
   /** Raw units; null when the network didn't answer. */
   raw: bigint | null;
+  /** The network's own coin, which pays its fee; null when it didn't answer. */
+  nativeRaw: bigint | null;
   amount: number;
   usd: number;
 };
@@ -114,6 +116,7 @@ export async function loadSourceBalances(user: Address): Promise<SourceBalance[]
   for (const s of FUNDING_SOURCES) byChain.set(s.chain.id, [...(byChain.get(s.chain.id) ?? []), s]);
 
   const raws = new Map<string, bigint | null>();
+  const natives = new Map<number, bigint | null>();
   await Promise.all(
     [...byChain.values()].map(async (list) => {
       const client = chainClient(list[0].chain);
@@ -126,6 +129,7 @@ export async function loadSourceBalances(user: Address): Promise<SourceBalance[]
             .catch(() => null),
         ),
       ]);
+      natives.set(list[0].chain.id, native);
       for (const s of list) {
         raws.set(s.id, isNative(s) ? native : (erc20[tokens.indexOf(s)] ?? null));
       }
@@ -136,7 +140,7 @@ export async function loadSourceBalances(user: Address): Promise<SourceBalance[]
   return FUNDING_SOURCES.map((s) => {
     const raw = raws.get(s.id) ?? null;
     const amount = raw == null ? 0 : Number(raw) / 10 ** s.decimals;
-    return { ...s, raw, amount, usd: amount * (s.stable ? 1 : (price[s.chain.id] ?? 0)) };
+    return { ...s, raw, nativeRaw: natives.get(s.chain.id) ?? null, amount, usd: amount * (s.stable ? 1 : (price[s.chain.id] ?? 0)) };
   });
 }
 

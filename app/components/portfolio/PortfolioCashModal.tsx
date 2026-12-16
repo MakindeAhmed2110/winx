@@ -509,12 +509,15 @@ const DEPOSIT_OPTIONS: TokenOption[] = [
  */
 function TokenChip({
   token,
+  text = token,
   icon,
   label,
   options,
   onSelect,
 }: {
   token: string;
+  /** Shown on the chip instead of the option's full name. */
+  text?: string;
   icon: string;
   label: string;
   options: TokenOption[];
@@ -567,7 +570,7 @@ function TokenChip({
       <span className="fig-token" aria-label={`${label}: ${token}`}>
         <span className="fig-token-name">
           <img src={icon} alt="" width={24} height={24} />
-          <span>{token}</span>
+          <span>{text}</span>
         </span>
       </span>
     );
@@ -587,7 +590,7 @@ function TokenChip({
       >
         <span className="fig-token-name">
           <img src={icon} alt="" width={24} height={24} />
-          <span>{token}</span>
+          <span>{text}</span>
         </span>
         <img className="fig-token-caret" src="/icons/caret-down-16.svg" alt="" width={16} height={16} />
       </button>
@@ -648,6 +651,7 @@ export function AmountBox({
   value,
   onChange,
   token,
+  tokenText,
   icon,
   options = CASH_OPTIONS,
   onToken,
@@ -661,6 +665,8 @@ export function AmountBox({
   /** Without it the value is read-only (Swap's receive side). */
   onChange?: (value: string) => void;
   token: string;
+  /** Shorter name for the chip, e.g. "USDC" for "USDC · Arbitrum". */
+  tokenText?: string;
   icon: string;
   options?: TokenOption[];
   onToken?: (token: string) => void;
@@ -683,7 +689,7 @@ export function AmountBox({
         )}
       </div>
       <div className="fig-amount-row">
-        <TokenChip token={token} icon={icon} label={label} options={options} onSelect={onToken} />
+        <TokenChip token={token} text={tokenText} icon={icon} label={label} options={options} onSelect={onToken} />
         <input
           value={value}
           readOnly={!onChange}
