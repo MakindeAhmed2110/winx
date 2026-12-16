@@ -11670,6 +11670,87 @@ html.is-resizing-x * {
   background: rgba(47, 214, 167, 0.14);
 }
 
+/* One balance (BalanceSplit): a total that opens to show both sides. */
+.balance-split-head {
+  display: flex;
+  width: 100%;
+  height: 20px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+  letter-spacing: -0.24px;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.balance-split-head:disabled {
+  cursor: default;
+}
+
+.balance-split-key {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  opacity: 0.5;
+  transition: opacity 200ms;
+}
+
+.balance-split-head:not(:disabled):hover .balance-split-key,
+.balance-split-head.is-open .balance-split-key {
+  opacity: 0.8;
+}
+
+.balance-split-key img {
+  transition: transform 200ms;
+}
+
+.balance-split-head.is-open .balance-split-key img {
+  transform: rotate(180deg);
+}
+
+.balance-split-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 0 4px;
+  padding-left: 10px;
+  border-left: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: 11px;
+  letter-spacing: -0.22px;
+  text-transform: uppercase;
+}
+
+.balance-split-rows > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.balance-split-rows dt {
+  opacity: 0.5;
+}
+
+.balance-split-rows dd {
+  margin: 0;
+}
+
+.flow-money-note {
+  margin: 0;
+  padding: 0 10px;
+  font-size: 12px;
+  letter-spacing: -0.24px;
+  line-height: 1.35;
+  opacity: 0.7;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .balance-split-key,
+  .balance-split-key img {
+    transition: none;
+  }
+}
+
 /* USDW notice: Figma 1371:1378. Bottom right of the desk, above the 32px
    footer on desktop and above the dock on phones. */
 .usdw-notice {

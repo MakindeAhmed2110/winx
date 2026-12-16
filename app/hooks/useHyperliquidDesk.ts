@@ -229,45 +229,60 @@ export function useHyperliquidDesk<T extends DeskInput>(real: T): T {
     return asset;
   }, [asset, coin, market.label]);
 
+  /** Everything that can refuse an order, checked before any money or signature. */
+  const readOrder = useCallback(() => {
+    const a = needAsset();
+    const margin = Number(sizeUsd);
+    if (!Number.isFinite(margin) || margin <= 0) throw new Error("Enter a margin amount.");
+    const isLimit = orderType === "limit";
+    const mid = midOf(a.coin);
+    const refPx = isLimit ? Number(limitPrice.replace(/,/g, "")) : mid;
+    if (!refPx || !Number.isFinite(refPx) || refPx <= 0) {
+      throw new Error(isLimit ? "Enter a limit price." : "No Hyperliquid price yet. Try again in a moment.");
+    }
+    const size = formatHlSize((margin * leverage) / refPx, a.szDecimals);
+    if (Number(size) <= 0) throw new Error("Order is smaller than this market's minimum size.");
+    if (margin * leverage < 10) throw new Error("Hyperliquid's minimum order value is $10.");
+
+    const tpsl = validateTpSl({
+      isLong,
+      refPriceUsd: refPx,
+      tpRaw: real.takeProfitPrice,
+      slRaw: real.stopLossPrice,
+    });
+    if (tpsl.error) throw new Error(tpsl.error);
+
+    // Hyperliquid nets trades per coin: an opposite trade would close this
+    // one, and leverage is shared. Say so instead of surprising the user.
+    const held = account?.state?.assetPositions.find((x) => x.position.coin === a.coin)?.position;
+    if (held && Number(held.szi) !== 0) {
+      const heldLong = Number(held.szi) > 0;
+      if (heldLong !== isLong) {
+        throw new Error(
+          `You have a ${heldLong ? "long" : "short"} on ${market.label}. Hyperliquid can't hold a ${isLong ? "long" : "short"} at the same time; close it first.`,
+        );
+      }
+      if (held.leverage.value !== leverage) {
+        throw new Error(
+          `Your open ${market.label} trades use ${held.leverage.value}x. Hyperliquid uses one leverage per coin, so set ${held.leverage.value}x for this trade too.`,
+        );
+      }
+    }
+    return { a, margin, isLimit, refPx, size, tpsl, held };
+  }, [needAsset, sizeUsd, orderType, midOf, limitPrice, leverage, isLong, real.takeProfitPrice, real.stopLossPrice, market.label, account?.state]);
+
+  const checkOrder = useCallback((): string | null => {
+    try {
+      readOrder();
+      return null;
+    } catch (e) {
+      return hlErrorText(e);
+    }
+  }, [readOrder]);
+
   const onOpen = useCallback(async () => {
     try {
-      const a = needAsset();
-      const margin = Number(sizeUsd);
-      if (!Number.isFinite(margin) || margin <= 0) throw new Error("Enter a margin amount.");
-      const isLimit = orderType === "limit";
-      const mid = midOf(a.coin);
-      const refPx = isLimit ? Number(limitPrice.replace(/,/g, "")) : mid;
-      if (!refPx || !Number.isFinite(refPx) || refPx <= 0) {
-        throw new Error(isLimit ? "Enter a limit price." : "No Hyperliquid price yet. Try again in a moment.");
-      }
-      const size = formatHlSize((margin * leverage) / refPx, a.szDecimals);
-      if (Number(size) <= 0) throw new Error("Order is smaller than this market's minimum size.");
-      if (margin * leverage < 10) throw new Error("Hyperliquid's minimum order value is $10.");
-
-      const tpsl = validateTpSl({
-        isLong,
-        refPriceUsd: refPx,
-        tpRaw: real.takeProfitPrice,
-        slRaw: real.stopLossPrice,
-      });
-      if (tpsl.error) throw new Error(tpsl.error);
-
-      // Hyperliquid nets trades per coin: an opposite trade would close this
-      // one, and leverage is shared. Say so instead of surprising the user.
-      const held = account?.state?.assetPositions.find((x) => x.position.coin === a.coin)?.position;
-      if (held && Number(held.szi) !== 0) {
-        const heldLong = Number(held.szi) > 0;
-        if (heldLong !== isLong) {
-          throw new Error(
-            `You have a ${heldLong ? "long" : "short"} on ${market.label}. Hyperliquid can't hold a ${isLong ? "long" : "short"} at the same time; close it first.`,
-          );
-        }
-        if (held.leverage.value !== leverage) {
-          throw new Error(
-            `Your open ${market.label} trades use ${held.leverage.value}x. Hyperliquid uses one leverage per coin, so set ${held.leverage.value}x for this trade too.`,
-          );
-        }
-      }
+      const { a, margin, isLimit, refPx, size, tpsl, held } = readOrder();
 
       const lotId = newLotId();
       const exchange = await exchangeFor();
@@ -346,7 +361,7 @@ export function useHyperliquidDesk<T extends DeskInput>(real: T): T {
     } catch (e) {
       setStatus({ kind: "err", text: hlErrorText(e) });
     }
-  }, [needAsset, sizeUsd, orderType, midOf, limitPrice, leverage, isLong, real.takeProfitPrice, real.stopLossPrice, exchangeFor, market, setBottomTab, user, account?.state]);
+  }, [readOrder, leverage, isLong, exchangeFor, market, setBottomTab, user]);
 
   const onClosePosition = useCallback(
     async (pos: LocalPosition, opts?: { quiet?: boolean }) => {
@@ -541,6 +556,10 @@ export function useHyperliquidDesk<T extends DeskInput>(real: T): T {
     shieldedDisplay: user ? "0.00" : "—",
     onOpen,
     onPlaceLimitOrder: onOpen,
+    checkOrder,
+    // Hyperliquid orders are signed by the trading key, from any network.
+    needsNetworkSwitch: false,
+    canSign: Boolean(walletClient),
     onClosePosition,
     onCancelLimitOrder,
     onUpdatePositionTpSl,

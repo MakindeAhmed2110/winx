@@ -1,11 +1,10 @@
-import { ExchangeClient } from "@nktkas/hyperliquid";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { erc20Abi, isAddress, type Address } from "viem";
+import { erc20Abi, type Address } from "viem";
 import { mainnet } from "viem/chains";
-import { useAccount, useSendTransaction, useSwitchChain, useWalletClient, useWriteContract } from "wagmi";
+import { useAccount, useSendTransaction, useSwitchChain, useWriteContract } from "wagmi";
 import { allowPrivyModal, blockPrivyModal } from "../../lib/dismiss-privy";
 import { hlBalances, refreshHlAccount, useHlAccount } from "../../lib/hyperliquid/account";
-import { hlErrorText, hlTransport } from "../../lib/hyperliquid/client";
+import { hlErrorText } from "../../lib/hyperliquid/client";
 import {
   chainClient,
   depositStatus,
@@ -16,13 +15,14 @@ import {
   MIN_DEPOSIT_USD,
   quoteDeposit,
   toRaw,
-  WITHDRAW_FEE_USD,
   type DepositQuote,
   type SourceBalance,
 } from "../../lib/hyperliquid/funding";
 import { useOperatingAddress } from "../../lib/operating-wallet";
 import { AmountBox } from "../portfolio/PortfolioCashModal";
 import { CoinSwap } from "./CoinSwap";
+import { SendMoney } from "./SendMoney";
+import { ONE_BALANCE } from "../../hooks/useOneBalance";
 import { Popup, PopupRow } from "../Popup";
 
 export type FundsTab = "deposit" | "withdraw" | "swap";
@@ -73,7 +73,7 @@ function userText(err: unknown) {
  * Hyperliquid funds, in the three Winx currencies. Deposit takes USDG or ETH
  * on Robinhood Chain, or USDC from Ethereum, Arbitrum or BNB Chain, and lands
  * it as trading USDC in the connected wallet's Hyperliquid account. Withdraw
- * sends USDC back to the same wallet on Arbitrum. Swap (CoinSwap) moves
+ * (SendMoney) sends USDC on Arbitrum or USDG on Robinhood Chain. Swap (CoinSwap) moves
  * between Hyperliquid USDC and Robinhood USDG or ETH.
  */
 export function HlFundsModal({
@@ -118,7 +118,7 @@ export function HlFundsModal({
       {tab === "deposit" ? (
         <DepositBody onBusy={setBusy} onClose={onClose} />
       ) : tab === "withdraw" ? (
-        <WithdrawBody onBusy={setBusy} onClose={onClose} />
+        <SendMoney initial="USDC" onBusy={setBusy} onClose={onClose} />
       ) : (
         <CoinSwap initial={{ pay: "USDG", get: "USDC" }} onBusy={setBusy} onClose={onClose} />
       )}
@@ -132,7 +132,8 @@ type Phase =
   | { kind: "bridging"; text: string }
   | { kind: "done"; text: string };
 
-function DepositBody({ onBusy, onClose }: { onBusy: (busy: boolean) => void; onClose: () => void }) {
+/** Also the Private side's Receive when the connected wallet is the trading account. */
+export function DepositBody({ onBusy, onClose }: { onBusy: (busy: boolean) => void; onClose: () => void }) {
   const user = useOperatingAddress();
   const { chainId } = useAccount();
   const { switchChainAsync } = useSwitchChain();
@@ -177,7 +178,9 @@ function DepositBody({ onBusy, onClose }: { onBusy: (busy: boolean) => void; onC
           }),
         );
         // Start on whatever the wallet holds most of.
-        const best = [...list].sort((a, b) => b.usd - a.usd)[0];
+        // With one balance, Robinhood USDG already counts as received.
+        const fresh = ONE_BALANCE ? list.filter((s) => s.symbol !== "USDG" && s.usd >= 1) : [];
+        const best = [...(fresh.length ? fresh : list)].sort((a, b) => b.usd - a.usd)[0];
         setSourceId((id) => id ?? (best && best.usd > 0 ? best.id : list[0].id));
       });
     setBalances(null);
@@ -330,7 +333,7 @@ function DepositBody({ onBusy, onClose }: { onBusy: (busy: boolean) => void; onC
         await new Promise((resolve) => setTimeout(resolve, 5_000));
       }
       refreshHlAccount(user);
-      setPhase({ kind: "done", text: `≈ ${usdc(fresh.receive)} added to your Hyperliquid account.` });
+      setPhase({ kind: "done", text: `≈ ${usdc(fresh.receive)} added to your ${ONE_BALANCE ? "balance" : "Hyperliquid account"}.` });
     } catch (err) {
       setError(userText(err));
       setPhase({ kind: "idle" });
@@ -450,137 +453,6 @@ function DepositBody({ onBusy, onClose }: { onBusy: (busy: boolean) => void; onC
         }}
       >
         <span>{working ? "Receiving…" : "Receive"}</span>
-      </button>
-    </>
-  );
-}
-
-function WithdrawBody({ onBusy, onClose }: { onBusy: (busy: boolean) => void; onClose: () => void }) {
-  const user = useOperatingAddress();
-  const account = useHlAccount(user);
-  const { data: walletClient } = useWalletClient();
-  const [amount, setAmount] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [working, setWorking] = useState(false);
-  const [done, setDone] = useState<number | null>(null);
-
-  // Your own wallet, or any other address on Arbitrum.
-  const [dest, setDest] = useState<"own" | "other">("own");
-  const [wallet, setWallet] = useState("");
-  const destination = user && dest === "own" ? user : wallet;
-  useEffect(() => setError(null), [amount, wallet, dest]);
-
-  const { available } = hlBalances(account);
-  const value = Number(amount) || 0;
-  const problem = !user
-    ? "Connect your wallet first."
-    : value === 0
-      ? null
-      : value > available
-        ? "More than you can send. Open positions keep some USDC as margin."
-        : value <= WITHDRAW_FEE_USD
-          ? `Send more than the ${usd(WITHDRAW_FEE_USD)} fee.`
-          : !isAddress(destination)
-            ? "Enter the wallet that should receive the USDC."
-            : null;
-
-  async function run() {
-    if (!user || !walletClient || problem || value <= 0 || !isAddress(destination)) return;
-    onBusy(true);
-    setWorking(true);
-    setError(null);
-    try {
-      const exchange = new ExchangeClient({ transport: hlTransport, wallet: walletClient });
-      // Floor to cents: Hyperliquid rejects long decimals.
-      const send = (Math.floor(value * 100) / 100).toFixed(2);
-      await withWallet(() => exchange.withdraw3({ destination, amount: send }));
-      refreshHlAccount(user);
-      setDone(Number(send) - WITHDRAW_FEE_USD);
-    } catch (err) {
-      setError(userText(err));
-    } finally {
-      setWorking(false);
-      onBusy(false);
-    }
-  }
-
-  if (done != null) {
-    return (
-      <>
-        <div className="fig-body">
-          <div className="fig-note">
-            <p className="is-up">Crypto sent</p>
-            <span>{`${usdc(done)} arrives at ${short(destination)} on Arbitrum in about 5 minutes.`}</span>
-          </div>
-        </div>
-        <button type="button" className="fig-btn" onClick={onClose}>
-          <span>Done</span>
-        </button>
-      </>
-    );
-  }
-
-  return (
-    <>
-      <div className="fig-body">
-        <AmountBox
-          label="You send"
-          value={amount}
-          onChange={working ? undefined : setAmount}
-          token="USDC"
-          icon={TOKEN_ICONS.USDC}
-          options={[{ token: "USDC", icon: TOKEN_ICONS.USDC }]}
-          hint={`Available ${available.toFixed(2)} USDC`}
-          onHint={available > 0 && !working ? () => setAmount((Math.floor(available * 100) / 100).toFixed(2)) : undefined}
-        />
-        {!user || dest === "other" ? (
-          <label className="fig-field">
-            <span>Wallet</span>
-            <input
-              value={wallet}
-              readOnly={working}
-              onChange={(event) => setWallet(event.target.value.trim())}
-              placeholder="0x…"
-              spellCheck={false}
-              aria-label="Wallet on Arbitrum that receives the USDC"
-            />
-          </label>
-        ) : null}
-        <div className="fig-rows">
-          <PopupRow label="To wallet">
-            {user ? (
-              <button
-                type="button"
-                className="fig-row-link"
-                disabled={working}
-                onClick={() => setDest((d) => (d === "own" ? "other" : "own"))}
-              >
-                {dest === "own" ? <span className="fig-addr">{short(user)}</span> : "Another wallet"}
-              </button>
-            ) : isAddress(wallet) ? (
-              <span className="fig-addr">{short(wallet)}</span>
-            ) : (
-              "—"
-            )}
-          </PopupRow>
-          <PopupRow label="Wallet receives">{usdc(Math.max(0, value - WITHDRAW_FEE_USD))}</PopupRow>
-          <PopupRow label="Network fee">{usd(WITHDRAW_FEE_USD)}</PopupRow>
-          <PopupRow label="Network">Arbitrum</PopupRow>
-        </div>
-      </div>
-      {error || (user && problem) ? <p className="fig-error">{error ?? problem}</p> : null}
-      <button
-        type="button"
-        className="fig-btn"
-        disabled={working || !user}
-        onClick={() => {
-          if (problem) setError(problem);
-          else if (value <= 0) setError("Enter an amount.");
-          else if (!walletClient) setError("Wallet not ready. Reconnect and try again.");
-          else void run();
-        }}
-      >
-        <span>{working ? "Sending…" : "Send"}</span>
       </button>
     </>
   );

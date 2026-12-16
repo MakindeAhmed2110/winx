@@ -2,6 +2,34 @@
 
 Backend and integration changes, newest first.
 
+## 2026-12-16 — One balance across Private and Public
+
+Private money (USDG on Robinhood Chain) and Public money (USDC on Hyperliquid)
+now count as one. An order short on its own side moves the missing part over
+through LI.FI, waits for it, then places itself. No new token.
+- `lib/one-balance.ts`: the rules, as plain functions (what to move, largest
+  order, cost estimate, order of steps). Only the shortfall moves, at least
+  $6.10 into Public or $1 into Private. Shielded USDG never moves. Public money
+  stays put while a cross-margin position leans on it. The order is checked
+  before any money moves, and isn't placed if it was edited meanwhile.
+- `hooks/useOneBalance.ts` wraps both desks (`money`, `onOpen`). The estimate is
+  fitted to quotes from 2026-12-16; a live quote well above it stops the move.
+- `lib/moves.ts`, `hooks/useCoinMover.ts`: the Swap window's runner, now shared.
+  A sent transfer is saved (localStorage `winx.pendingMove.v1`) and picked up
+  after a reload. It then reports arrival; it never places the order by itself.
+- The Robinhood Chain guard holds off while a transfer is being signed: it used
+  to pull the wallet back between LI.FI's two signatures in Private mode.
+- Order form and phone sheet show one Balance that opens to show both sides.
+  Portfolio shows the same total in both modes, private positions included.
+- Send is one window for both modes (`SendMoney`): USDC on Arbitrum or USDG on
+  Robinhood Chain, from the whole balance. Receive in Private offers the same
+  sources as Public when the connected wallet is the trading account.
+- Public orders no longer ask to switch to Robinhood Chain; they don't need it.
+- Off in the demo and on test networks, where each side keeps its own balance.
+- Tested with a fake wallet and blocked sends in both directions: order placed,
+  refused, cancelled, reverted, refunded, edited midway, page closed midway.
+  Not yet run with real money.
+
 ## 2026-12-15 — Fix: "Merkle root mismatch" when opening a Private trade
 
 The app keeps a local copy of the vault's note list. Saving or restoring a note

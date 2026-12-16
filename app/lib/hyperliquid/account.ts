@@ -50,6 +50,50 @@ export function hlBalances(account: HlAccount | null) {
   return { available: withdrawable + spot.available, value: perpsValue + spot.total };
 }
 
+type SpotState = Awaited<ReturnType<typeof hlInfo.spotClearinghouseState>>;
+function spotUsdcOf(spot: SpotState) {
+  const usdc = spot.balances.find((b) => b.coin === "USDC");
+  const free = spot.tokenToAvailableAfterMaintenance?.find(([token]) => token === 0)?.[1];
+  return {
+    total: Number(usdc?.total ?? 0),
+    available: free != null ? Number(free) : Math.max(0, Number(usdc?.total ?? 0) - Number(usdc?.hold ?? 0)),
+  };
+}
+
+export type HlCash = {
+  available: number;
+  value: number;
+  /**
+   * An open cross-margin position leans on the whole balance, so taking money
+   * out could bring its liquidation closer. Winx only opens isolated ones.
+   */
+  cross: boolean;
+};
+
+const hasCross = (state: ClearinghouseState | null | undefined) =>
+  Boolean(state?.assetPositions.some((p) => p.position.leverage.type === "cross" && Number(p.position.szi) !== 0));
+
+export function hlCash(account: HlAccount | null): HlCash | null {
+  return account?.loaded && account.state ? { ...hlBalances(account), cross: hasCross(account.state) } : null;
+}
+
+/** Just the money, read once: far lighter on Hyperliquid's limits than the full account. */
+export async function fetchHlCash(user: string): Promise<HlCash> {
+  const id = user as `0x${string}`;
+  const [main, spot, ...extra] = await Promise.all([
+    hlInfo.clearinghouseState({ user: id }),
+    hlInfo.spotClearinghouseState({ user: id }),
+    ...HL_EXTRA_DEXES.map((dex) => hlInfo.clearinghouseState({ user: id, dex }).catch(() => null)),
+  ]);
+  const usdc = spotUsdcOf(spot);
+  return {
+    available: Number(main.withdrawable) + usdc.available,
+    value: Number(main.marginSummary.accountValue) + usdc.total,
+    // An exchange that didn't answer might hold one: assume it does.
+    cross: [main, ...extra].some((state) => !state || hasCross(state)),
+  };
+}
+
 /**
  * One poll per user, shared by every desk on the page: positions, margin,
  * open orders and mids. Stops when nothing is watching.
@@ -87,12 +131,7 @@ async function poll(user: string) {
     };
     const orders: OpenOrders = [...mainOrders, ...extra.flatMap((e) => e?.[1] ?? [])];
     const mids: Record<string, string> = Object.assign({}, mainMids, ...extra.map((e) => e?.[2] ?? {}));
-    const usdc = spot.balances.find((b) => b.coin === "USDC");
-    const free = spot.tokenToAvailableAfterMaintenance?.find(([token]) => token === 0)?.[1];
-    const spotUsdc = {
-      total: Number(usdc?.total ?? 0),
-      available: free != null ? Number(free) : Math.max(0, Number(usdc?.total ?? 0) - Number(usdc?.hold ?? 0)),
-    };
+    const spotUsdc = spotUsdcOf(spot);
     rememberOrderLots(orders);
     const key = state.assetPositions.map((p) => `${p.position.coin}:${p.position.szi}`).join("|");
     const seen = fillsSeen.get(user);

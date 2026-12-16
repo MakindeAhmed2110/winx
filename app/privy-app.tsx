@@ -8,6 +8,7 @@ import { useAccount, useSwitchChain } from "wagmi";
 import { NeutralizePrivyDialogs } from "./components/auth/NeutralizePrivyDialogs";
 import { robinhoodTestnet } from "./lib/config";
 import { FUNDING_CHAINS, useVenue } from "./lib/venue";
+import { useMoves } from "./lib/moves";
 import { tradingWalletForWagmi } from "./lib/operating-wallet";
 import { privyAppId, privyConfig } from "./lib/privy";
 
@@ -25,17 +26,19 @@ function RobinhoodChainGuard({ children }: { children: ReactNode }) {
   const { isConnected, chainId } = useAccount();
   const { switchChain } = useSwitchChain();
   const venue = useVenue();
+  const signing = useMoves().signing > 0;
 
   useEffect(() => {
     // Hyperliquid needs no particular network; deposits switch as they go.
-    if (venue === "hyperliquid" || !isConnected) return;
+    // Moving money between the two sides signs on other networks: leave the wallet be.
+    if (venue === "hyperliquid" || !isConnected || signing) return;
     if (chainId === robinhoodTestnet.id) return;
     try {
       switchChain({ chainId: robinhoodTestnet.id });
     } catch {
       // Wallet may reject — ConnectButton still offers a manual switch.
     }
-  }, [venue, isConnected, chainId, switchChain]);
+  }, [venue, isConnected, chainId, switchChain, signing]);
 
   return <>{children}</>;
 }

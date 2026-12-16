@@ -14,8 +14,9 @@ import { useOrderBook } from "../../hooks/use-order-book";
 import { formatUsd, formatUsdw } from "../../lib/format";
 import type { TradeDeskState } from "../../hooks/useTradeDesk";
 import { TICKS } from "./OrderBook";
-import { USDG_MAX_LEVERAGE, USDG_SCALE } from "../../lib/usdg-cap";
+import { USDG_MAX_LEVERAGE, USDG_MAX_MARGIN, USDG_SCALE } from "../../lib/usdg-cap";
 import { LeverageSlider } from "./LeverageSlider";
+import { BalanceSplit } from "./BalanceSplit";
 import { VenueToggle } from "./VenueToggle";
 
 type Step = "ticket" | "review" | "filled";
@@ -104,7 +105,10 @@ export function MobileOrderSheet({
   const margin = Number(sizeUsd) || 0;
   const notional = margin * leverage;
   const baseSize = px ? notional / px : 0;
-  const available = usdwBal !== undefined ? Number(formatUnits(usdwBal, 6)) : 0;
+  const { money } = desk;
+  // One balance: the most this order can use, wherever the money is.
+  const usable = money.on ? money.max : usdwBal !== undefined ? Number(formatUnits(usdwBal, 6)) : 0;
+  const available = coll === "USDG" ? Math.min(usable, USDG_MAX_MARGIN) : usable;
   const pct = available > 0 ? Math.min(100, Math.round((margin / available) * 100)) : 0;
   const isLimit = orderType === "limit";
   const limitNum = Number(limitPrice.replace(/,/g, ""));
@@ -326,9 +330,14 @@ export function MobileOrderSheet({
             <Row label="Est. margin required" help>
               {margin ? `${formatUsdw(margin)} ${coll}` : "—"}
             </Row>
-            <Row label="Isolated margin available" help dim>
-              {address ? `${usdwDisplay} ${coll}` : "—"}
-            </Row>
+            {money.on ? (
+              <BalanceSplit money={money} known={Boolean(address) || money.privateUsd != null} />
+            ) : (
+              <Row label="Isolated margin available" help dim>
+                {address ? `${usdwDisplay} ${coll}` : "—"}
+              </Row>
+            )}
+            {money.note ? <p className="flow-money-note" role="status">{money.note}</p> : null}
             {desk.needsDeposit ? (
               // Same prompt as the desktop order form.
               <button type="button" className="order-deposit-prompt" onClick={() => openHlFunds()}>
@@ -502,7 +511,14 @@ export function MobileOrderSheet({
               </>
             )}
           </p>
-          {status.kind === "err" ? <p className="flow-error">{status.text}</p> : null}
+          {status.kind === "err" ? (
+            <p className="flow-error">{status.text}</p>
+          ) : status.kind === "work" || money.planText ? (
+            <p className="flow-money-note" role="status">
+              {status.kind === "work" ? status.text : money.planText}
+            </p>
+          ) : null}
+          {money.note ? <p className="flow-money-note" role="status">{money.note}</p> : null}
 
           <SwipeToConfirm busy={busy} onConfirm={confirm} />
         </div>

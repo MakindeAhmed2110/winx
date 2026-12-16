@@ -25,6 +25,7 @@ import { LensOrderButton } from "./LensOrderButton";
 import { setOrderMotion } from "../../lib/order-motion";
 import { SIDE, SideButton, type Side } from "./SideButton";
 import { VenueToggle } from "./VenueToggle";
+import { BalanceSplit } from "./BalanceSplit";
 
 /** Figma trims text boxes to cap height; this keeps boxes the same size here. */
 const TRIM = "[text-box:trim-both_cap_alphabetic]";
@@ -87,6 +88,7 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
     status,
     collateralSymbol: coll,
     venue,
+    money,
   } = desk;
 
   const live = useLiveMark(market.extendedMarket);
@@ -298,7 +300,8 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
             : `${payRaw == null ? "…" : formatUsdw(payRaw)} ${payLabel}`;
 
   // Presets: a share of the balance the Available row counts.
-  const availableUsd = payRaw ? Number(payRaw) / 1e6 : 0;
+  // With one balance that is the most this order can use, wherever the money is.
+  const availableUsd = money.on ? money.max : payRaw ? Number(payRaw) / 1e6 : 0;
   const setSizeShare = (share: number) => {
     setSizeBase(null);
     setSizeUsd(
@@ -388,12 +391,16 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
           <div className="flex flex-col gap-8">
             <div className="flex flex-col gap-6">
               <div className="flex flex-col gap-2">
-                <Row
-                  k={balance}
-                  v={balanceText}
-                  num
-                  menu={venue === "hyperliquid" ? undefined : { label: "Balance", options: BALANCE_VIEWS, value: balance, onChange: setBalance, pickKey: true }}
-                />
+                {money.on ? (
+                  <BalanceSplit money={money} known={walletKnown || money.privateUsd != null} />
+                ) : (
+                  <Row
+                    k={balance}
+                    v={balanceText}
+                    num
+                    menu={venue === "hyperliquid" ? undefined : { label: "Balance", options: BALANCE_VIEWS, value: balance, onChange: setBalance, pickKey: true }}
+                  />
+                )}
                 {desk.needsDeposit ? (
                   // Hyperliquid, nothing deposited yet: one click to fund it,
                   // from Robinhood Chain, Ethereum, Arbitrum or BNB Chain.
@@ -544,6 +551,10 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
             </div>
 
             <div data-flip="place" className="flex flex-col gap-2">
+              {/* One balance: say what will be moved, and its cost, before the click. */}
+              {money.planText && market.tradable && status.kind !== "work" ? (
+                <p className={`${T11} text-white/70`}>{money.planText}</p>
+              ) : null}
               <PlaceOrderButton
                 isConnected={isConnected}
                 canSign={canSign}
@@ -559,6 +570,11 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
               {venue !== "hyperliquid" && market.tradable ? (
                 <p className={`${T11} text-white/45`}>
                   Orders sign from this wallet. It needs a little ETH on Robinhood Chain for gas.
+                </p>
+              ) : null}
+              {money.note ? (
+                <p role="status" className={`${T11} text-white/70`}>
+                  {money.note}
                 </p>
               ) : null}
             </div>

@@ -91,6 +91,7 @@ import { requestKeeperMarkSync, requestServerMarkSync, settlementUpdatedAt, sync
 import { sendRelayedOpen, sendTimedClose } from "../lib/timed-tx";
 import { useDemoDesk } from "./useDemoDesk";
 import { useHyperliquidDesk } from "./useHyperliquidDesk";
+import { useOneBalance } from "./useOneBalance";
 import type { TradeSuccess } from "../components/trade/TradeSuccessModal";
 
 function sleep(ms: number) {
@@ -2547,6 +2548,24 @@ export function useTradeDesk() {
     await onOpen();
   }, [orderType, onPlaceLimitOrder, onOpen]);
 
+  /** Why this order would be refused, checked before any money is moved for it. */
+  const checkOrder = useCallback((): string | null => {
+    if (!market.tradable) return `${market.label} isn't open in Private yet. Switch to Public to trade it.`;
+    const margin = Number(sizeUsd);
+    if (!Number.isFinite(margin) || margin <= 0) return "Enter a size greater than 0";
+    if (margin > USDG_MAX_MARGIN) return `USDG orders are capped at ${USDG_MAX_MARGIN} for now.`;
+    const limit = Number(limitPrice.replace(/,/g, ""));
+    if (orderType === "limit" && (!Number.isFinite(limit) || limit <= 0)) return "Enter a valid limit price.";
+    return (
+      validateTpSl({
+        isLong,
+        refPriceUsd: orderType === "limit" ? limit : (liveMarkByMarket[market.id] ?? markUsd),
+        tpRaw: takeProfitPrice,
+        slRaw: stopLossPrice,
+      }).error ?? null
+    );
+  }, [market, sizeUsd, limitPrice, orderType, isLong, liveMarkByMarket, markUsd, takeProfitPrice, stopLossPrice]);
+
   const dismissSuccess = useCallback(() => setSuccess(null), []);
 
   const selectMarket = useCallback((key: MarketKey) => {
@@ -2619,6 +2638,7 @@ export function useTradeDesk() {
     bottomTab,
     setBottomTab,
     onOpen: onSubmitOrder,
+    checkOrder,
     onPlaceLimitOrder,
     onCancelLimitOrder,
     onClosePosition,
@@ -2636,10 +2656,13 @@ export function useTradeDesk() {
     venue: "private" as "private" | "hyperliquid",
     /** Hyperliquid only: signed in with nothing deposited yet. */
     needsDeposit: false,
+    /** The Private side's money and positions, kept in both modes for the one balance. */
+    privateSide: { usdgBal: usdwBal, shieldedBal, positions: visiblePositions },
   };
   // `?demo=1` on the dev server swaps in the pretend account (lib/demo-account);
   // otherwise trading goes wherever the Private / Hyperliquid toggle points (lib/venue).
-  return useHyperliquidDesk(useDemoDesk(desk));
+  // The outer layer makes both sides one balance (lib/one-balance).
+  return useOneBalance(useHyperliquidDesk(useDemoDesk(desk)));
 }
 
 export type TradeDeskState = ReturnType<typeof useTradeDesk>;

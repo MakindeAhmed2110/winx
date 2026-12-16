@@ -1,22 +1,19 @@
 import { useCallback, useEffect, useState } from "react";
-import { erc20Abi, type Address } from "viem";
-import { useAccount, useSendTransaction, useSwitchChain, useWriteContract } from "wagmi";
+import type { Address } from "viem";
+import { useAccount } from "wagmi";
+import { moveErrorText, useCoinMover } from "../../hooks/useCoinMover";
 import {
   COIN_LIST,
   COINS,
   MIN_INTO_HL_USD,
   messagesToSign,
   quoteSwap,
-  relaySigned,
   robinhoodBalances,
-  swapStatus,
   type Coin,
   type SwapQuote,
 } from "../../lib/coin-swap";
-import { allowPrivyModal, blockPrivyModal } from "../../lib/dismiss-privy";
-import { hlBalances, refreshHlAccount, useHlAccount } from "../../lib/hyperliquid/account";
-import { chainClient, toRaw } from "../../lib/hyperliquid/funding";
-import { robinhoodChain } from "../../lib/venue";
+import { hlBalances, useHlAccount } from "../../lib/hyperliquid/account";
+import { toRaw } from "../../lib/hyperliquid/funding";
 import { AmountBox, useSwapMotion } from "../portfolio/PortfolioCashModal";
 import { PopupRow } from "../Popup";
 
@@ -35,64 +32,6 @@ const OPTIONS = COIN_LIST.map((coin) => ({ token: coin, icon: COINS[coin].icon }
 /** Leave this much Robinhood ETH for gas when swapping "max" ETH. */
 const ETH_GAS_RESERVE = 0.0005;
 
-async function withWallet<T>(run: () => Promise<T>): Promise<T> {
-  allowPrivyModal();
-  try {
-    return await run();
-  } finally {
-    blockPrivyModal();
-  }
-}
-
-function userText(err: unknown) {
-  const text = err instanceof Error ? err.message : String(err);
-  if (/user rejected|denied|rejected the request/i.test(text)) return "Cancelled in the wallet.";
-  if (/insufficient funds/i.test(text)) return "Not enough ETH on Robinhood Chain for the network fee.";
-  return text.split("\n")[0].slice(0, 220);
-}
-
-const chainName = (id: number) =>
-  ({ 1: "Ethereum", 42161: "Arbitrum", 4663: "Robinhood Chain", 56: "BNB Chain" } as Record<number, string>)[id] ?? `network ${id}`;
-
-type Eip1193 = { request: (args: { method: string; params?: unknown[] }) => Promise<unknown> };
-
-/**
- * Signs one EIP-712 message straight through the wallet: switch it to the
- * message's network, check it really moved (wallets refuse typed data for
- * another network with "Invalid parameters"), then eth_signTypedData_v4.
- */
-async function signOnChain(
-  provider: Eip1193,
-  address: Address,
-  chainId: number | null,
-  typed: { domain: Record<string, unknown>; types: Record<string, { name: string; type: string }[]>; primaryType: string; message: Record<string, unknown> },
-  domainTypes: { name: string; type: string }[] | undefined,
-): Promise<`0x${string}`> {
-  const current = async () => Number(await provider.request({ method: "eth_chainId" }));
-  if (chainId && (await current()) !== chainId) {
-    await provider.request({ method: "wallet_switchEthereumChain", params: [{ chainId: `0x${chainId.toString(16)}` }] });
-    const now = await current();
-    if (now !== chainId) {
-      throw new Error(`Your wallet stayed on ${chainName(now)}. Switch it to ${chainName(chainId)} and try again.`);
-    }
-  }
-  const EIP712Domain =
-    domainTypes ??
-    [
-      ["name", "string"],
-      ["version", "string"],
-      ["chainId", "uint256"],
-      ["verifyingContract", "address"],
-      ["salt", "bytes32"],
-    ]
-      .filter(([name]) => typed.domain[name] !== undefined)
-      .map(([name, type]) => ({ name, type }));
-  const payload = JSON.stringify({ ...typed, types: { EIP712Domain, ...typed.types } });
-  return (await provider.request({ method: "eth_signTypedData_v4", params: [address, payload] })) as `0x${string}`;
-}
-
-const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
 export function CoinSwap({
   initial,
   onBusy,
@@ -102,12 +41,10 @@ export function CoinSwap({
   onBusy?: (busy: boolean) => void;
   onClose: () => void;
 }) {
-  const { address, connector } = useAccount();
+  const { address } = useAccount();
+  const move = useCoinMover();
   const user = address as Address | undefined;
   const account = useHlAccount(user);
-  const { switchChainAsync } = useSwitchChain();
-  const { writeContractAsync } = useWriteContract();
-  const { sendTransactionAsync } = useSendTransaction();
 
   const [side, setSide] = useState(initial);
   const [amount, setAmount] = useState("");
@@ -144,7 +81,7 @@ export function CoinSwap({
       setQuoting(true);
       quoteSwap(side.pay, side.get, raw, user, ctrl.signal)
         .then((q) => setQuote(q))
-        .catch((e) => !ctrl.signal.aborted && setQuoteError(userText(e)))
+        .catch((e) => !ctrl.signal.aborted && setQuoteError(moveErrorText(e)))
         .finally(() => !ctrl.signal.aborted && setQuoting(false));
     }, 500);
     return () => {
@@ -204,103 +141,16 @@ export function CoinSwap({
                 ? "Not enough ETH on Robinhood Chain for the network fee."
                 : null;
 
-  async function waitForLanding(q: SwapQuote, ref: { txHash?: string; taskId?: string }) {
-    const started = Date.now();
-    let delay = 3_000;
-    while (Date.now() - started < 15 * 60_000) {
-      await wait(delay);
-      delay = Math.min(delay + 2_000, 15_000);
-      const { status, message } = await swapStatus(q, ref).catch(() => ({ status: "NOT_FOUND" as const, message: "" }));
-      if (status === "DONE") return;
-      if (status === "FAILED" || status === "INVALID") {
-        throw new Error(message || "The transfer failed. Anything not sent stays where it was.");
-      }
-    }
-    throw new Error("Still on its way. It usually lands within minutes; check back shortly.");
-  }
-
   async function run() {
     if (!user || !raw || raw <= 0n || problem) return;
     onBusy?.(true);
     setError(null);
     try {
-      setWorking("Getting a fresh quote…");
-      const q = await quoteSwap(side.pay, side.get, raw, user);
-
-      if (q.kind === "message") {
-        // Leaving Hyperliquid: sign each message on its own network, then LI.FI relays them.
-        const signatures: `0x${string}`[] = [];
-        const list = messagesToSign(q);
-        const provider = (await connector?.getProvider()) as Eip1193 | undefined;
-        if (!provider?.request) throw new Error("Wallet not ready. Reconnect and try again.");
-        for (const [i, { entry, typed, chainId }] of list.entries()) {
-          setWorking(
-            chainId
-              ? `Message ${i + 1} of ${list.length}: approve the switch to ${chainName(chainId)}, then sign…`
-              : `Sign message ${i + 1} of ${list.length} in your wallet…`,
-          );
-          try {
-            const signature = await withWallet(() =>
-              signOnChain(provider, user, chainId, typed, entry.types.EIP712Domain),
-            );
-            signatures.push(signature);
-          } catch (err) {
-            if (/user rejected|denied|rejected the request/i.test(String((err as Error)?.message ?? err))) throw err;
-            throw new Error(`Your wallet couldn't sign message ${i + 1} of ${list.length} (${typed.primaryType}). ${userText(err)}`);
-          }
-        }
-        setWorking("Sending from Hyperliquid…");
-        const taskId = await relaySigned(q, signatures);
-        setWorking(`On its way to ${COINS[side.get].where}…`);
-        await waitForLanding(q, { taskId });
-      } else {
-        if (!q.tx) throw new Error("Couldn't build the transaction. Try again.");
-        const client = chainClient(robinhoodChain);
-        setWorking("Switching to Robinhood Chain…");
-        await withWallet(() => switchChainAsync({ chainId: robinhoodChain.id }));
-        if (q.approvalAddress) {
-          const allowance = await client.readContract({
-            address: COINS.USDG.token as Address,
-            abi: erc20Abi,
-            functionName: "allowance",
-            args: [user, q.approvalAddress],
-          });
-          if (allowance < raw) {
-            setWorking("Approve USDG in your wallet…");
-            const approval = await withWallet(() =>
-              writeContractAsync({
-                address: COINS.USDG.token as Address,
-                abi: erc20Abi,
-                functionName: "approve",
-                args: [q.approvalAddress!, raw],
-                chainId: robinhoodChain.id,
-              }),
-            );
-            await client.waitForTransactionReceipt({ hash: approval });
-          }
-        }
-        setWorking("Confirm the swap in your wallet…");
-        const hash = await withWallet(() =>
-          sendTransactionAsync({
-            to: q.tx!.to,
-            data: q.tx!.data,
-            value: q.tx!.value,
-            gas: q.tx!.gas,
-            chainId: robinhoodChain.id,
-          }),
-        );
-        setWorking("Sent. Waiting for Robinhood Chain…");
-        const receipt = await client.waitForTransactionReceipt({ hash });
-        if (receipt.status === "reverted") throw new Error("The transaction reverted. Nothing was taken.");
-        setWorking(`On its way to ${COINS[side.get].where}…`);
-        await waitForLanding(q, { txHash: hash });
-      }
-
-      refreshHlAccount(user);
+      const q = await move({ from: side.pay, to: side.get, raw, user, onStep: setWorking });
       void loadWallet().catch(() => undefined);
       setDone(`Swapped ${amount} ${side.pay} for about ${fmt(side.get, q.receive)} ${side.get} on ${COINS[side.get].where}.`);
     } catch (err) {
-      setError(userText(err));
+      setError(moveErrorText(err));
     } finally {
       setWorking(null);
       onBusy?.(false);

@@ -169,6 +169,9 @@ export async function relaySigned(quote: SwapQuote, signatures: `0x${string}`[])
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
+  }).catch(() => {
+    // The request may have arrived even though the answer didn't.
+    throw new Error("Lost the connection while sending. Check both balances before you try again.");
   });
   const json = (await res.json().catch(() => ({}))) as {
     status?: string;
@@ -185,11 +188,14 @@ export async function relaySigned(quote: SwapQuote, signatures: `0x${string}`[])
 export type SwapStatus = "PENDING" | "DONE" | "FAILED" | "NOT_FOUND" | "INVALID";
 
 /** Where a sent swap is. Pass the Robinhood tx hash, or LI.FI's task id for signed messages. */
-export async function swapStatus(quote: SwapQuote, ref: { txHash?: string; taskId?: string }) {
+export async function swapStatus(
+  swap: { from: Coin; to: Coin; tool: string },
+  ref: { txHash?: string; taskId?: string },
+) {
   const params = new URLSearchParams({
-    fromChain: String(COINS[quote.from].chainId),
-    toChain: String(COINS[quote.to].chainId),
-    bridge: quote.step.tool,
+    fromChain: String(COINS[swap.from].chainId),
+    toChain: String(COINS[swap.to].chainId),
+    bridge: swap.tool,
   });
   if (ref.taskId) params.set("taskId", ref.taskId);
   if (ref.txHash) params.set("txHash", ref.txHash);

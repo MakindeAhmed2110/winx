@@ -12,6 +12,7 @@ import {
   embeddedWalletAddress,
   externalWalletAddress,
   isDirectWallet,
+  useTradingAddress,
 } from "../../lib/operating-wallet";
 import type { LocalPosition } from "../../lib/privacy/notes";
 import { PositionsPanel } from "../trade/PositionsPanel";
@@ -90,8 +91,8 @@ export function PortfolioPage() {
   const [sellAll, setSellAll] = useState(false);
   const [closingAll, setClosingAll] = useState(false);
 
-  const rows = useMemo(() => {
-    return desk.positions.map((position) => {
+  const rowsOf = (positions: typeof desk.positions) =>
+    positions.map((position) => {
       const entry = Number(position.entryPrice) / 1e8;
       const live = marks[position.marketId];
       const mark = live != null && live > 0 ? live : entry;
@@ -103,7 +104,12 @@ export function PortfolioPage() {
       const qty = mark > 0 ? notional / mark : 0;
       return { position, entry, mark, margin, notional, pnl, pct, qty };
     });
-  }, [desk.positions, marks]);
+  const rows = useMemo(() => rowsOf(desk.positions), [desk.positions, marks]); // eslint-disable-line react-hooks/exhaustive-deps
+  // One balance: private positions count in Public mode too.
+  const privateRows = useMemo(
+    () => (hl && desk.money.on ? rowsOf(desk.privateSide.positions) : rows),
+    [hl, desk.money.on, desk.privateSide.positions, rows, marks], // eslint-disable-line react-hooks/exhaustive-deps
+  );
 
   const { user, authenticated } = usePrivy();
   const external = authenticated ? externalWalletAddress(user) : undefined;
@@ -139,12 +145,16 @@ export function PortfolioPage() {
   });
   const walletUsdw = walletUsdwRaw != null ? Number(walletUsdwRaw) / 1e6 : 0;
   // USDC in the user's Hyperliquid account (positions included), in both venues.
-  const hlAccount = useHlAccount(desk.address ?? undefined);
+  // The trading wallet is known a moment before wagmi adopts it.
+  const trading = useTradingAddress();
+  const hlAccount = useHlAccount(desk.address ?? trading);
   const hlUsdc = hlBalances(hlAccount).value;
-  // Public (Hyperliquid) trading is not shielded: in Public mode nothing counts
-  // as Shielded, and the Hyperliquid account (with its positions) plus the
-  // Robinhood wallet are the Unshielded side.
-  const shielded = hl ? 0 : Number(desk.shieldedBal) / 1e6;
+  // One balance: both modes show the same total, made of both sides. Public
+  // (Hyperliquid) money is never shielded; only shielded notes and private
+  // positions are. Off in the demo, where each mode shows its own side.
+  const one = desk.money.on;
+  const shielded = one ? Number(desk.privateSide.shieldedBal) / 1e6 : hl ? 0 : Number(desk.shieldedBal) / 1e6;
+  const walletSide = one ? (picked ? picked.usdg : Number(desk.privateSide.usdgBal ?? 0n) / 1e6) : wallet;
   // Wallet ETH, priced at the ETH mark, so the total is USDG plus that dollar value.
   const ethQty = picked ? picked.eth : Number(desk.ethDisplay);
   const ethHeld = Number.isFinite(ethQty) ? ethQty : 0;
@@ -155,18 +165,28 @@ export function PortfolioPage() {
   // doesn't cancel out the others' value.
   const perpsEquity = rows.reduce((sum, row) => sum + Math.max(0, row.margin + row.pnl), 0);
   const pnl = rows.reduce((sum, row) => sum + row.pnl, 0);
-  const totalEquity = hl ? hlUsdc + walletUsdw + ethUsd : wallet + shielded + perpsEquity + ethUsd;
+  const privateEquity = privateRows.reduce((sum, row) => sum + Math.max(0, row.margin + row.pnl), 0);
+  const unshielded = walletSide + hlUsdc + ethUsd;
+  const totalEquity = one
+    ? unshielded + shielded + privateEquity
+    : hl
+      ? hlUsdc + walletUsdw + ethUsd
+      : wallet + shielded + perpsEquity + ethUsd;
   // Private positions are shielded, so the Shielded tab counts them (and moves
   // with their P&L). Unshielded is the wallet's USDG plus its ETH. Together they make All.
   const headline =
     view === "shielded"
-      ? hl
-        ? 0
-        : shielded + perpsEquity
+      ? one
+        ? shielded + privateEquity
+        : hl
+          ? 0
+          : shielded + perpsEquity
       : view === "unshielded"
-        ? hl
-          ? totalEquity
-          : wallet + ethUsd
+        ? one
+          ? unshielded
+          : hl
+            ? totalEquity
+            : wallet + ethUsd
         : totalEquity;
   const connected = Boolean(desk.address) || desk.usdwBal !== undefined;
   // The chips under the headline follow the balance tab: Shielded is the
@@ -176,7 +196,8 @@ export function PortfolioPage() {
 
   const curvePositions = useMemo(
     () =>
-      rows.map((row) => ({
+      // Public positions already move the Hyperliquid balance itself.
+      (desk.money.on ? privateRows : rows).map((row) => ({
         marketId: row.position.marketId,
         isLong: row.position.isLong,
         entry: row.entry,
@@ -184,7 +205,7 @@ export function PortfolioPage() {
         createdAt: row.position.createdAt,
         mark: row.mark,
       })),
-    [rows],
+    [rows, privateRows, desk.money.on],
   );
   const marginBooked = rows.reduce((sum, row) => sum + row.margin, 0);
   const book = wallet + shielded + marginBooked;
@@ -193,7 +214,13 @@ export function PortfolioPage() {
   const usdw = useUsdwSeries(
     desk.address,
     connected
-      ? hl
+      ? one
+        ? {
+            total: unshielded + shielded + privateRows.reduce((sum, row) => sum + row.margin, 0),
+            shielded: shielded + privateRows.reduce((sum, row) => sum + row.margin, 0),
+            wallet: unshielded,
+          }
+        : hl
         ? { total: totalEquity, shielded: 0, wallet: totalEquity }
         : { total: book + ethUsd, shielded: book - wallet, wallet: wallet + ethUsd }
       : { total: 0, shielded: 0, wallet: 0 },
@@ -217,15 +244,15 @@ export function PortfolioPage() {
     [
       "unshielded",
       "Unshielded",
-      hl
-        ? `${money(connected ? hlUsdc : 0)} USDC · ${money(connected ? walletUsdw : 0)} USDG`
+      hl || one
+        ? `${money(connected ? hlUsdc : 0)} USDC · ${money(connected ? (one ? walletSide : walletUsdw) : 0)} USDG`
         : `${money(connected ? wallet : 0)} USDG`,
       false,
     ],
     ["pnl", "PNL", `${connected && pnl < 0 ? "" : "+"}${money(connected ? pnl : 0)} USDG`, pnl >= 0],
     ["volume", "Volume", "—", false],
     ["drawdown", "Max drawdown", "—", false],
-    ["equity", "Total equity", `${money(connected ? totalEquity : 0)} USDG`, false],
+    ["equity", "Total equity", `${one ? "$" : ""}${money(connected ? totalEquity : 0)}${one ? "" : " USDG"}`, false],
     ["perps", "Perps account equity", `${money(connected ? perpsEquity : 0)} USDG`, false],
   ] as const;
 
@@ -258,6 +285,12 @@ export function PortfolioPage() {
 
         {desk.status.kind === "work" || desk.status.kind === "err" || desk.status.kind === "ok" ? (
           <p className={`portfolio-status is-${desk.status.kind}`}>{desk.status.text}</p>
+        ) : null}
+
+        {desk.money.note ? (
+          <p className="portfolio-status is-work" role="status">
+            {desk.money.note}
+          </p>
         ) : null}
 
         {canSendEmbedded ? (
@@ -368,7 +401,9 @@ export function PortfolioPage() {
                       <img src="/assets/usdg.png" alt="USDG" width={16} height={16} />
                       {!connected
                         ? money(0, 2)
-                        : hl
+                        : one
+                          ? money((view === "shielded" ? 0 : walletSide) + shielded, 2)
+                          : hl
                           ? !desk.address
                             ? money(0, 2)
                             : walletUsdwRaw == null

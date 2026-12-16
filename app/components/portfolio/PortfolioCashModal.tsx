@@ -25,6 +25,9 @@ import {
 import { demoAccount, demoActive } from "../../lib/demo-account";
 import { Popup, PopupRow } from "../Popup";
 import { CoinSwap } from "../trade/CoinSwap";
+import { DepositBody } from "../trade/HlFundsModal";
+import { SendMoney } from "../trade/SendMoney";
+import { ONE_BALANCE } from "../../hooks/useOneBalance";
 
 const transferAbi = [
   {
@@ -374,6 +377,23 @@ export function PortfolioCashModal({
     return (
       <Popup title={title} soft onClose={onClose}>
         <CoinSwap initial={{ pay: "USDC", get: "USDG" }} onClose={onClose} />
+      </Popup>
+    );
+  }
+
+  if (mode === "withdraw" && ONE_BALANCE) {
+    return (
+      <Popup title={title} busy={busy} soft onClose={onClose}>
+        <SendMoney initial="USDG" onBusy={setBusy} onClose={onClose} onDone={onDone} />
+      </Popup>
+    );
+  }
+  // A connected wallet is the trading account, so its USDG is already there:
+  // offer the same ways to add money as Public does.
+  if (mode === "deposit" && ONE_BALANCE && external && depositTo?.toLowerCase() === external.toLowerCase()) {
+    return (
+      <Popup title={title} busy={busy} soft onClose={onClose}>
+        <DepositBody onBusy={setBusy} onClose={onClose} />
       </Popup>
     );
   }
