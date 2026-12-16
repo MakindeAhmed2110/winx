@@ -100,8 +100,8 @@ export function TradeHeader({ onFaucetClaimed }: { onFaucetClaimed?: () => void 
         <button
           type="button"
           className="trade-deposit-btn"
-          aria-label="Deposit"
-          title="Deposit"
+          aria-label="Receive crypto"
+          title="Receive crypto"
           onClick={() => {
             setFundsTab("deposit");
             setFundsTabs(true);
@@ -109,7 +109,7 @@ export function TradeHeader({ onFaucetClaimed }: { onFaucetClaimed?: () => void 
             setDepositOpen(true);
           }}
         >
-          <span className="trade-deposit-label">Deposit</span>
+          <span className="trade-deposit-label">Receive</span>
           {/* Phones: the Figma header has no room for a text button, so it
               becomes an icon (Phosphor DownloadSimple, same set as the gear). */}
           <svg

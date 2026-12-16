@@ -1,3 +1,4 @@
+import { openHlFunds } from "./HlFundsModal";
 import {
   useEffect,
   useRef,
@@ -328,6 +329,13 @@ export function MobileOrderSheet({
             <Row label="Isolated margin available" help dim>
               {address ? `${usdwDisplay} ${coll}` : "—"}
             </Row>
+            {desk.needsDeposit ? (
+              // Same prompt as the desktop order form.
+              <button type="button" className="order-deposit-prompt" onClick={() => openHlFunds()}>
+                <span>Receive crypto to start trading</span>
+                <span>From Robinhood, Ethereum, Arbitrum or BNB Chain</span>
+              </button>
+            ) : null}
           </div>
 
           <div className="flow-divider" />
