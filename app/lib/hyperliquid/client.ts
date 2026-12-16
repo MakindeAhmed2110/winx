@@ -183,11 +183,50 @@ export function forgetTradingKey(user: string) {
   localStorage.removeItem(agentKey(user));
 }
 
+/**
+ * Hyperliquid drops a trading key when the account runs out of funds, when the
+ * key expires, or when another browser approves one with the same name. It then
+ * answers "User or API Wallet 0x… does not exist" and does nothing.
+ */
+export const tradingKeyGone = (err: unknown) =>
+  /user or api wallet/i.test(err instanceof Error ? err.message : String(err));
+
+export type TradingActions = Pick<ExchangeClient, "order" | "cancel" | "updateLeverage">;
+
+/**
+ * The same actions, but if Hyperliquid no longer knows the key, `renew` gets a
+ * new one approved and the refused action is sent again, once. Safe to repeat:
+ * an action from an unknown key is never carried out.
+ */
+export function renewingExchange(first: TradingActions, renew: () => Promise<TradingActions>): TradingActions {
+  let current = first;
+  let renewed = false;
+  const call = async <T>(act: (exchange: TradingActions) => Promise<T>): Promise<T> => {
+    try {
+      return await act(current);
+    } catch (err) {
+      if (renewed || !tradingKeyGone(err)) throw err;
+      renewed = true;
+      current = await renew();
+      return act(current);
+    }
+  };
+  return {
+    order: ((...args: Parameters<TradingActions["order"]>) => call((x) => x.order(...args))) as TradingActions["order"],
+    cancel: ((...args: Parameters<TradingActions["cancel"]>) => call((x) => x.cancel(...args))) as TradingActions["cancel"],
+    updateLeverage: ((...args: Parameters<TradingActions["updateLeverage"]>) =>
+      call((x) => x.updateLeverage(...args))) as TradingActions["updateLeverage"],
+  };
+}
+
 /** Turns Hyperliquid's error text into something a trader can act on. */
 export function hlErrorText(err: unknown): string {
   const text = err instanceof Error ? err.message : String(err);
+  if (tradingKeyGone(err)) {
+    return "Hyperliquid no longer recognises your trading approval. Try again and approve it in your wallet.";
+  }
   if (/does not exist|must deposit/i.test(text)) {
-    return "No Hyperliquid account for this wallet yet. Use Deposit (top right) to add USDC first.";
+    return "No Hyperliquid account for this wallet yet. Use Receive to add money first.";
   }
   if (/insufficient margin|not enough/i.test(text)) return "Not enough USDC on Hyperliquid for this order.";
   if (/user rejected|denied/i.test(text)) return "Signature rejected in the wallet.";

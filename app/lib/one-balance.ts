@@ -24,6 +24,11 @@ export type Money = {
 const MIN_INTO_PUBLIC = 6.1;
 const MIN_INTO_PRIVATE = 1;
 const NEW_ACCOUNT_FEE = 1;
+/**
+ * Left in Public when Winx moves money out: Hyperliquid drops the trading
+ * approval of an account with no funds, and the user would have to approve again.
+ */
+const KEEP_IN_PUBLIC = 0.1;
 
 const other = (side: Side): Side => (side === "private" ? "public" : "private");
 const balance = (money: Money, side: Side) => (side === "private" ? money.privateUsd : money.publicUsd);
@@ -57,7 +62,7 @@ function grossFor(from: Side, net: number) {
 
 /** The most that can leave a side right now. */
 function movable(money: Money, from: Side) {
-  const held = floorCents(balance(money, from) ?? 0);
+  const held = floorCents((balance(money, from) ?? 0) - (from === "public" ? KEEP_IN_PUBLIC : 0));
   if (from === "public" && money.publicCross) return 0;
   return held >= (from === "private" ? MIN_INTO_PUBLIC : MIN_INTO_PRIVATE) ? held : 0;
 }

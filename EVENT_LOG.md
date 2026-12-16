@@ -2,6 +2,19 @@
 
 Backend and integration changes, newest first.
 
+## 2026-12-16 — Public orders renew a dropped trading approval
+
+A funded wallet got "No Hyperliquid account for this wallet yet". Hyperliquid
+had no approved trading key for it, while the browser still held an old one.
+Hyperliquid drops a key when the account has no funds, when it expires, or
+when another browser approves one with the same name ("Winx").
+- `renewingExchange` (lib/hyperliquid/client): on "User or API Wallet … does
+  not exist", forget the key, ask the wallet to approve a new one, and send the
+  refused action again, once. Used by open, close, cancel and TP/SL.
+- The error text no longer calls this a missing account.
+- One balance leaves $0.10 in Public when it moves money out, so the account
+  keeps funds and the approval.
+
 ## 2026-12-16 — One balance across Private and Public
 
 Private money (USDG on Robinhood Chain) and Public money (USDC on Hyperliquid)

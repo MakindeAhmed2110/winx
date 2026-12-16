@@ -11,6 +11,8 @@ import {
   HL_TRADE_TESTNET,
   agentExchange,
   approveTradingKey,
+  forgetTradingKey,
+  renewingExchange,
   formatHlPrice,
   formatHlSize,
   hlCoinFor,
@@ -21,6 +23,7 @@ import {
   type HlAsset,
 } from "../lib/hyperliquid/client";
 import { demoActive } from "../lib/demo-account";
+import { withWallet } from "./useCoinMover";
 import { lotCloid, lotsForCoin, newLotId, readCloid, type Lot } from "../lib/hyperliquid/lots";
 import type { LocalLimitOrder, LocalPosition } from "../lib/privacy/notes";
 import { validateTpSl } from "./useTradeDesk";
@@ -208,14 +211,22 @@ export function useHyperliquidDesk<T extends DeskInput>(real: T): T {
   /** The trading key's exchange client, approving one first if needed. */
   const exchangeFor = useCallback(async () => {
     if (!user) throw new Error("Connect your wallet first.");
-    let exchange = agentExchange(user);
-    if (exchange) return exchange;
-    if (!walletClient) throw new Error("Wallet not ready. Reconnect and try again.");
-    setStatus({ kind: "work", text: "Approve trading on Hyperliquid in your wallet (one time)…" });
-    await approveTradingKey(user, walletClient);
-    exchange = agentExchange(user);
-    if (!exchange) throw new Error("Could not store the trading key.");
-    return exchange;
+    const approve = async (text: string) => {
+      if (!walletClient) throw new Error("Wallet not ready. Reconnect and try again.");
+      setStatus({ kind: "work", text });
+      await withWallet(() => approveTradingKey(user, walletClient));
+      const exchange = agentExchange(user);
+      if (!exchange) throw new Error("Could not store the trading key.");
+      return exchange;
+    };
+    const saved = agentExchange(user);
+    if (!saved) return approve("Approve trading on Hyperliquid in your wallet (one time)…");
+    return renewingExchange(saved, async () => {
+      forgetTradingKey(user);
+      const exchange = await approve("Your Hyperliquid trading approval ended. Approve it again in your wallet…");
+      setStatus({ kind: "work", text: "Approved. Sending it again…" });
+      return exchange;
+    });
   }, [user, walletClient]);
 
   const needAsset = useCallback(() => {
