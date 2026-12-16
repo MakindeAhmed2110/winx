@@ -465,9 +465,10 @@ export function TradingChart({
       {/* The TradingView widget draws a 1px frame round the edge of its iframe,
           which no option turns off and our CSS can't reach. The host spills 1px
           past each side so that frame falls outside, clipped by overflow-hidden. */}
-      {/* 20px of padding on the right, before the line by the order book.
+      {/* Desktop: 20px of padding on the right, before the line by the order
+          book. Phones have no book beside it, so the chart runs full width.
           The wrapper clips, so the widget's frame still falls outside it. */}
-      <div className="absolute inset-y-0 left-0 right-[20px] overflow-hidden">
+      <div className="absolute inset-y-0 left-0 right-0 overflow-hidden lg:right-[20px]">
         {!symbol && market.book ? (
           // No TradingView symbol (some stocks): draw Extended's candles ourselves.
           <CandleFallbackChart book={market.book} pair={market.pair} decimals={market.priceDecimals} />

@@ -27,10 +27,10 @@ import { Popup, PopupRow } from "../Popup";
 
 export type FundsTab = "deposit" | "withdraw" | "swap";
 type Tab = FundsTab;
-const TABS: { id: Tab; label: string }[] = [
-  { id: "deposit", label: "Deposit" },
-  { id: "withdraw", label: "Withdraw" },
-  { id: "swap", label: "Swap" },
+const TABS: { id: Tab; label: string; title: string }[] = [
+  { id: "deposit", label: "Receive", title: "Receive crypto" },
+  { id: "withdraw", label: "Send", title: "Send crypto" },
+  { id: "swap", label: "Swap", title: "Swap" },
 ];
 
 /** Opens the funds window from anywhere, on a tab (the header owns it). */
@@ -81,7 +81,7 @@ export function HlFundsModal({
 }: {
   open: boolean;
   initialTab?: Tab;
-  /** Show the Deposit / Withdraw / Swap tab row (the navbar's Deposit). */
+  /** Show the Receive / Send / Swap tab row (the navbar's Receive). */
   tabs?: boolean;
   onClose: () => void;
 }) {
@@ -94,7 +94,7 @@ export function HlFundsModal({
   }, [open, initialTab]);
   if (!open) return null;
   return (
-    <Popup title={TABS.find((t) => t.id === tab)!.label} busy={busy} soft onClose={onClose}>
+    <Popup title={TABS.find((t) => t.id === tab)!.title} busy={busy} soft onClose={onClose}>
       {tabs ? (
         <div className="fig-tabs" role="tablist">
           {TABS.map((t) => (
@@ -216,7 +216,7 @@ function DepositBody({ onBusy, onClose }: { onBusy: (busy: boolean) => void; onC
     if (!source || raw == null || raw === 0n) return null;
     if (source.raw != null && raw > source.raw) return `Not enough ${source.symbol} on ${source.chainName}.`;
     if (!quote) return null;
-    if (quote.receive - (newAccount ? 1 : 0) < MIN_DEPOSIT_USD - 0.5) return `Deposit at least about ${usd(MIN_DEPOSIT_USD)}. Hyperliquid loses deposits under 5 USDC.`;
+    if (quote.receive - (newAccount ? 1 : 0) < MIN_DEPOSIT_USD - 0.5) return `Add at least about ${usd(MIN_DEPOSIT_USD)}. Hyperliquid loses transfers under 5 USDC.`;
     // Gas, plus the amount itself when sending the native coin.
     if ((native?.raw ?? 0n) < quote.nativeNeeded) {
       return `You need a little ${native?.symbol ?? "gas"} on ${source.chainName} to pay the network fee.`;
@@ -275,7 +275,7 @@ function DepositBody({ onBusy, onClose }: { onBusy: (busy: boolean) => void; onC
         }
       }
 
-      setPhase({ kind: "work", text: "Confirm the deposit in your wallet…" });
+      setPhase({ kind: "work", text: "Confirm the transfer in your wallet…" });
       const hash = await withWallet(() =>
         sendTransactionAsync({
           chainId: source.chain.id,
@@ -287,7 +287,7 @@ function DepositBody({ onBusy, onClose }: { onBusy: (busy: boolean) => void; onC
       );
       setPhase({ kind: "work", text: `Waiting for ${source.chainName} to confirm…` });
       const receipt = await client.waitForTransactionReceipt({ hash });
-      if (receipt.status !== "success") throw new Error("The deposit transaction failed. Nothing was sent.");
+      if (receipt.status !== "success") throw new Error("The transfer failed. Nothing was sent.");
 
       // The bridge picks it up from here; this can take seconds or minutes.
       const started = Date.now();
@@ -324,7 +324,7 @@ function DepositBody({ onBusy, onClose }: { onBusy: (busy: boolean) => void; onC
       <>
         <div className="fig-body">
           <div className="fig-note">
-            <p className="is-up">Deposit complete</p>
+            <p className="is-up">Crypto received</p>
             <span>{phase.text}</span>
           </div>
         </div>
@@ -339,17 +339,8 @@ function DepositBody({ onBusy, onClose }: { onBusy: (busy: boolean) => void; onC
   return (
     <>
       <div className="fig-body">
-        <div className="fig-note">
-          <p>Add USDG or ETH from Robinhood Chain, or USDC from Ethereum, Arbitrum or BNB Chain. It arrives as USDC in your Hyperliquid account.</p>
-          <span>
-            {newAccount
-              ? "First deposit: Hyperliquid charges $1 to open your account. "
-              : ""}
-            Bridging by LI.FI. Funds go straight to your own Hyperliquid account; Winx never holds them.
-          </span>
-        </div>
         <AmountBox
-          label="You send"
+          label="Amount"
           value={amount}
           onChange={working ? undefined : setAmount}
           token={source ? label(source) : "Loading…"}
@@ -388,9 +379,11 @@ function DepositBody({ onBusy, onClose }: { onBusy: (busy: boolean) => void; onC
           <PopupRow label="Fees">
             {quote ? usd(quote.feesUsd + (newAccount && quote.route !== "Hyperliquid bridge" ? 1 : 0)) : "—"}
           </PopupRow>
+          {newAccount ? <PopupRow label="First transfer">$1 opens your account</PopupRow> : null}
           <PopupRow label="Network fee">
             {quote ? `${usd(quote.gasUsd)} in ${native?.symbol ?? "gas"}` : "—"}
           </PopupRow>
+          <PopupRow label="Route">{quote ? (quote.route === "Hyperliquid bridge" ? quote.route : `${quote.route} · LI.FI`) : "—"}</PopupRow>
           <PopupRow label="Time">{quote ? duration(quote.seconds) : "—"}</PopupRow>
           <PopupRow label="To">
             {user ? <span className="fig-addr">{`${user.slice(0, 6)}…${user.slice(-4)}`}</span> : "Not connected"}
@@ -408,9 +401,9 @@ function DepositBody({ onBusy, onClose }: { onBusy: (busy: boolean) => void; onC
       >
         <span>
           {working
-            ? "Depositing…"
+            ? "Receiving…"
             : quote
-              ? `Deposit ${amount} ${source?.symbol ?? ""}`
+              ? `Receive ${amount} ${source?.symbol ?? ""}`
               : "Enter an amount"}
         </span>
       </button>
@@ -434,9 +427,9 @@ function WithdrawBody({ onBusy, onClose }: { onBusy: (busy: boolean) => void; on
     : value === 0
       ? null
       : value > available
-        ? "More than you can withdraw. Open positions keep some USDC as margin."
+        ? "More than you can send. Open positions keep some USDC as margin."
         : value <= WITHDRAW_FEE_USD
-          ? `Withdraw more than the ${usd(WITHDRAW_FEE_USD)} fee.`
+          ? `Send more than the ${usd(WITHDRAW_FEE_USD)} fee.`
           : null;
 
   async function run() {
@@ -464,7 +457,7 @@ function WithdrawBody({ onBusy, onClose }: { onBusy: (busy: boolean) => void; on
       <>
         <div className="fig-body">
           <div className="fig-note">
-            <p className="is-up">Withdrawal sent</p>
+            <p className="is-up">Crypto sent</p>
             <span>{`${usdc(done)} arrives in your wallet on Arbitrum in about 5 minutes.`}</span>
           </div>
         </div>
@@ -478,12 +471,8 @@ function WithdrawBody({ onBusy, onClose }: { onBusy: (busy: boolean) => void; on
   return (
     <>
       <div className="fig-body">
-        <div className="fig-note">
-          <p>Send USDC from Hyperliquid back to your wallet.</p>
-          <span>It arrives as USDC on Arbitrum. Hyperliquid charges a flat {usd(WITHDRAW_FEE_USD)}.</span>
-        </div>
         <AmountBox
-          label="You withdraw"
+          label="You send"
           value={amount}
           onChange={working ? undefined : setAmount}
           token="USDC"
@@ -493,7 +482,7 @@ function WithdrawBody({ onBusy, onClose }: { onBusy: (busy: boolean) => void; on
           onHint={available > 0 && !working ? () => setAmount((Math.floor(available * 100) / 100).toFixed(2)) : undefined}
         />
         <div className="fig-rows">
-          <PopupRow label="You receive approx.">{value > WITHDRAW_FEE_USD ? usdc(value - WITHDRAW_FEE_USD) : "—"}</PopupRow>
+          <PopupRow label="Wallet receives">{value > WITHDRAW_FEE_USD ? usdc(value - WITHDRAW_FEE_USD) : "—"}</PopupRow>
           <PopupRow label="Fee">{usd(WITHDRAW_FEE_USD)}</PopupRow>
           <PopupRow label="To">
             {user ? <span className="fig-addr">{`${user.slice(0, 6)}…${user.slice(-4)}`}</span> : "Not connected"}
@@ -509,7 +498,7 @@ function WithdrawBody({ onBusy, onClose }: { onBusy: (busy: boolean) => void; on
         disabled={!walletClient || value <= 0 || Boolean(problem) || working}
         onClick={() => void run()}
       >
-        <span>{working ? "Sign in your wallet…" : value > 0 ? `Withdraw ${usdc(value)}` : "Enter an amount"}</span>
+        <span>{working ? "Sign in your wallet…" : value > 0 ? `Send ${usdc(value)}` : "Enter an amount"}</span>
       </button>
     </>
   );

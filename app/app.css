@@ -9150,6 +9150,56 @@ button.fig-token.is-open {
   transform: rotate(180deg);
 }
 
+/* Phones: Deposit, Withdraw and Swap use more of the screen, so the amount
+   keeps its room beside long names like "USDC · BNB Chain". */
+@media (max-width: 640px) {
+  .fig-popup-card.is-soft {
+    width: min(403px, calc(100vw - 32px));
+  }
+
+  .fig-popup-card.is-soft .fig-amount-hint {
+    line-height: 1.35;
+    text-align: right;
+    white-space: normal;
+  }
+
+  .fig-popup-card.is-soft .fig-amount-row input {
+    min-width: 72px;
+    flex-basis: 0;
+  }
+
+  .fig-popup-card.is-soft .fig-token,
+  .fig-popup-card.is-soft .fig-token-name {
+    min-width: 0;
+    flex-shrink: 1;
+  }
+
+  .fig-popup-card.is-soft .fig-token-name > img,
+  .fig-popup-card.is-soft .fig-token-caret {
+    flex-shrink: 0;
+  }
+
+  .fig-popup-card.is-soft .fig-token-name > span {
+    overflow: hidden;
+    margin: -3px 0;
+    padding: 3px 0;
+    text-overflow: ellipsis;
+  }
+}
+
+@media (max-width: 374px) {
+  .fig-popup-card.is-soft .fig-amount {
+    padding: 20px 14px;
+  }
+}
+
+@media (max-width: 359px) {
+  .fig-popup-card.is-soft {
+    width: calc(100vw - 16px);
+    padding: 19px 13px;
+  }
+}
+
 /* Token list under a chip: the same glass as the header settings menu,
    easing in from 4px above. Fixed and portalled, above the popup (z 80). */
 .fig-token-menu {

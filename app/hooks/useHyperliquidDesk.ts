@@ -512,7 +512,7 @@ export function useHyperliquidDesk<T extends DeskInput>(real: T): T {
   const noAccount = Boolean(account?.loaded && !account.error && accountValue === 0 && positions.length === 0);
   const shownStatus: Status =
     status.kind === "idle" && user && noAccount
-      ? { kind: "idle", text: `No USDC on Hyperliquid${HL_TRADE_TESTNET ? " testnet" : ""} yet. Use Deposit (top right) to add funds from any network.` }
+      ? { kind: "idle", text: `No USDC on Hyperliquid${HL_TRADE_TESTNET ? " testnet" : ""} yet. Use Receive to add funds from any network.` }
       : status.kind === "idle" && user && !storedAgent(user)
         ? { kind: "idle", text: "Your first order asks your wallet to approve trading on Hyperliquid once." }
         : status;

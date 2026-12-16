@@ -249,14 +249,9 @@ export function PortfolioPage() {
                 window; the private venue keeps its USDG cash window. */}
             {(["deposit", "withdraw", "swap"] as const).map((mode) => (
               <button key={mode} type="button" onClick={() => (hl ? openHlFunds(mode) : setCash(mode))}>
-                <span>{mode === "deposit" ? "Deposit" : mode === "withdraw" ? "Withdraw" : "Swap"}</span>
+                <span>{mode === "deposit" ? "Receive" : mode === "withdraw" ? "Send" : "Swap"}</span>
               </button>
             ))}
-            {canSendEmbedded ? (
-              <button type="button" onClick={() => openEmbeddedSend()}>
-                <span>Send</span>
-              </button>
-            ) : null}
             <SettingsMenu className="portfolio-gear" />
           </div>
         </header>

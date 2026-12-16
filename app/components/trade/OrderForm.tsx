@@ -398,7 +398,7 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
                   // Hyperliquid, nothing deposited yet: one click to fund it,
                   // from Robinhood Chain, Ethereum, Arbitrum or BNB Chain.
                   <button type="button" className="order-deposit-prompt" onClick={() => openHlFunds()}>
-                    <span>Deposit to start trading</span>
+                    <span>Receive crypto to start trading</span>
                     <span>From Robinhood, Ethereum, Arbitrum or BNB Chain</span>
                   </button>
                 ) : null}

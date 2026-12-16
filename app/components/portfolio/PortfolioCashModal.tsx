@@ -140,7 +140,7 @@ export function PortfolioCashModal({
   const [done, setDone] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const destination = dest === "linked" && linked ? linked : wallet;
-  const title = mode === "deposit" ? "Deposit" : mode === "withdraw" ? "Withdraw" : "Swap";
+  const title = mode === "deposit" ? "Receive crypto" : mode === "withdraw" ? "Send crypto" : "Swap";
   const parsed = Number(amount.endsWith(".") ? amount.slice(0, -1) : amount) || 0;
 
   useEffect(() => {
@@ -213,7 +213,7 @@ export function PortfolioCashModal({
     const injected = injectedProvider(from);
     const provider = (wallet ? await wallet.getEthereumProvider() : injected) as Eip1193 | undefined;
     if (!provider?.request) {
-      throw new Error("Open the connected wallet and click Deposit again.");
+      throw new Error("Open the connected wallet and click Receive again.");
     }
     allowPrivyModal();
     try {
@@ -223,7 +223,7 @@ export function PortfolioCashModal({
         | string[]
         | null;
       if (accounts && !accounts.some((item) => item.toLowerCase() === from.toLowerCase())) {
-        throw new Error(`Switch the wallet to ${short(from)}, then click Deposit again.`);
+        throw new Error(`Switch the wallet to ${short(from)}, then click Receive again.`);
       }
       const current = await provider.request({ method: "eth_chainId" }).catch(() => null);
       const wanted = numberToHex(robinhoodTestnet.id);
@@ -292,7 +292,7 @@ export function PortfolioCashModal({
         setDone("This connected wallet is the trading account. USDG already in it is what the order uses.");
         return;
       }
-      if (!source) throw new Error("Connect the wallet that holds the USDG, then click Deposit again.");
+      if (!source) throw new Error("Connect the wallet that holds the USDG, then click Receive again.");
       if (!publicClient) throw new Error("RPC not ready. Refresh and try again.");
       if (depositToken === "ETH") {
         const value = parseEther(clean);
@@ -307,7 +307,7 @@ export function PortfolioCashModal({
       }
       const hash = await sendFromSource(depositTo, depositToken, clean);
       const receipt = await publicClient.waitForTransactionReceipt({ hash });
-      if (receipt.status === "reverted") throw new Error("Deposit reverted.");
+      if (receipt.status === "reverted") throw new Error("Transfer reverted.");
       const sent = depositToken === "ETH" ? `${clean} ETH` : `${formatUnits(parseUnits(clean, 6), 6)} USDG`;
       setDone(`Sent ${sent} to the trading account.`);
       onDone();
@@ -335,7 +335,7 @@ export function PortfolioCashModal({
       chainId: robinhoodTestnet.id,
     });
     const receipt = await publicClient.waitForTransactionReceipt({ hash });
-    if (receipt.status === "reverted") throw new Error("Withdraw reverted.");
+    if (receipt.status === "reverted") throw new Error("Send reverted.");
     setDone(`Sent ${formatUnits(units, 6)} USDG to ${short(destination)}.`);
     onDone();
   };
@@ -384,7 +384,7 @@ export function PortfolioCashModal({
     <Popup title={title} busy={busy} soft onClose={onClose}>
       <div className="fig-body">
         <AmountBox
-          label={mode === "deposit" ? "You deposit" : "You withdraw"}
+          label={mode === "deposit" ? "You receive" : "You send"}
           value={amount}
           onChange={setAmount}
           token={mode === "deposit" ? depositToken : "USDG"}
@@ -430,10 +430,10 @@ export function PortfolioCashModal({
               <PopupRow label="External ETH">
                 {sourceEth == null ? "…" : ethText(sourceEth)}
               </PopupRow>
-              <PopupRow label="Deposit from">
+              <PopupRow label="From">
                 {source ? <span className="fig-addr">{short(source)}</span> : "Connected wallet"}
               </PopupRow>
-              <PopupRow label="Deposit to">
+              <PopupRow label="To">
                 {trading ? (
                   <button
                     type="button"
@@ -471,8 +471,8 @@ export function PortfolioCashModal({
                   "—"
                 )}
               </PopupRow>
-              <PopupRow label="You receive approx.">{`${money(parsed)} USDG`}</PopupRow>
-              <PopupRow label="Withdrawal fee">Gas only (ETH)</PopupRow>
+              <PopupRow label="Wallet receives">{`${money(parsed)} USDG`}</PopupRow>
+              <PopupRow label="Network fee">Gas only (ETH)</PopupRow>
             </>
           )}
         </div>
@@ -484,7 +484,7 @@ export function PortfolioCashModal({
         disabled={busy || (mode !== "deposit" && !address)}
         onClick={() => void run()}
       >
-        <span>{busy ? (mode === "deposit" ? "Depositing…" : "Withdrawing…") : title}</span>
+        <span>{busy ? (mode === "deposit" ? "Receiving…" : "Sending…") : mode === "deposit" ? "Receive" : "Send"}</span>
       </button>
     </Popup>
   );
