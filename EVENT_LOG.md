@@ -2,6 +2,13 @@
 
 Backend and integration changes, newest first.
 
+## 2026-12-18 — New handoff for other AI agents
+
+`HANDOFF.md` rewritten for another agent (Grok, Codex): what Winx is, how to
+run it, the house rules (event log, no push, rebuild `api/`, mainnet only, gas
+wording, never move shielded money, $1 a day), where the code is, the state of
+`main` and the open tasks in order. Replaces the outdated 2026-12-10 version.
+
 ## 2026-12-18 — Portfolio without Swap; Send asks how to receive; Receive offers three coins
 
 - Portfolio: the Swap button is gone in both modes (Receive and Send stay).
