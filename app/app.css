@@ -9321,6 +9321,89 @@ button.fig-token.is-open {
   text-align: right;
 }
 
+/* Send's wallet address: label and Paste on top, then the whole width to
+   type in. 16px text so phones don't zoom in on focus. */
+.fig-address {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 11px 13px 13px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: rgba(255, 255, 255, 0.05);
+  transition: border-color 0.15s ease;
+}
+
+.fig-address:focus-within {
+  border-color: rgba(255, 255, 255, 0.4);
+}
+
+.fig-address.is-wrong {
+  border-color: rgba(246, 61, 109, 0.6);
+}
+
+.fig-address-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 11px;
+  letter-spacing: -0.22px;
+  text-transform: uppercase;
+}
+
+.fig-address-head label {
+  opacity: 0.5;
+}
+
+.fig-address-head button {
+  margin: -8px -6px;
+  padding: 8px 6px;
+  border: 0;
+  background: transparent;
+  color: #fff;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  text-decoration: underline;
+  text-underline-position: from-font;
+  cursor: pointer;
+}
+
+.fig-address textarea {
+  display: block;
+  width: 100%;
+  resize: none;
+  overflow: hidden;
+  line-height: 22px;
+  word-break: break-all;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #fff;
+  font-family: var(--font-sans);
+  font-size: 16px;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+
+.fig-address textarea::placeholder {
+  color: rgba(255, 255, 255, 0.35);
+}
+
+.fig-address-status {
+  margin: 0;
+  color: #f63d6d;
+  font-size: 11px;
+  letter-spacing: -0.22px;
+}
+
+.fig-address:not(.is-wrong) .fig-address-status {
+  color: rgba(255, 255, 255, 0.6);
+}
+
 /* Figma "Swap" (894:62136): one white 5% box. You pay, two 1px dividers
    (white 10%, 20px in, 50px apart), then You receive at white 1% with a
    blurred lavender glow; the 36px round flip button sits on the seam. */

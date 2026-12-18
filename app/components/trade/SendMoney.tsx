@@ -12,7 +12,7 @@ import { costTooHigh, maxMargin, placeWithOneBalance, planOrder, sideName, total
 import { useLinkedWallet } from "../../lib/operating-wallet";
 import { robinhoodChain } from "../../lib/venue";
 import { AmountBox } from "../portfolio/PortfolioCashModal";
-import { PopupRow } from "../Popup";
+import { AddressField, PopupRow } from "../Popup";
 
 type SendCoin = "USDC" | "USDG";
 const NETWORK: Record<SendCoin, string> = { USDC: "Arbitrum", USDG: "Robinhood Chain" };
@@ -221,17 +221,7 @@ export function SendMoney({
           onHint={most > 0 && !working ? () => setAmount(most.toFixed(2)) : undefined}
         />
         {!mine || dest === "other" ? (
-          <label className="fig-field">
-            <span>Wallet</span>
-            <input
-              value={wallet}
-              readOnly={Boolean(working)}
-              onChange={(event) => setWallet(event.target.value.trim())}
-              placeholder="0x…"
-              spellCheck={false}
-              aria-label={`Wallet on ${NETWORK[coin]} that receives the ${coin}`}
-            />
-          </label>
+          <AddressField value={wallet} onChange={setWallet} network={NETWORK[coin]} readOnly={Boolean(working)} />
         ) : null}
         <div className="fig-rows">
           <PopupRow label="To wallet">

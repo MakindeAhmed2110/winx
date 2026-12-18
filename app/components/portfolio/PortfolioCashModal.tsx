@@ -23,7 +23,7 @@ import {
   useTradingAddress,
 } from "../../lib/operating-wallet";
 import { demoAccount, demoActive } from "../../lib/demo-account";
-import { Popup, PopupRow } from "../Popup";
+import { AddressField, Popup, PopupRow } from "../Popup";
 import { CoinSwap } from "../trade/CoinSwap";
 import { DepositBody } from "../trade/HlFundsModal";
 import { SendMoney } from "../trade/SendMoney";
@@ -429,16 +429,7 @@ export function PortfolioCashModal({
           }
         />
         {mode === "withdraw" && (dest === "other" || !linked) ? (
-          <label className="fig-field">
-            <span>Wallet</span>
-            <input
-              value={wallet}
-              onChange={(event) => setWallet(event.target.value.trim())}
-              placeholder="0x…"
-              spellCheck={false}
-              aria-label="Wallet that receives the USDG"
-            />
-          </label>
+          <AddressField value={wallet} onChange={setWallet} network="Robinhood Chain" readOnly={busy} />
         ) : null}
         <div className="fig-rows">
           {mode === "deposit" ? (

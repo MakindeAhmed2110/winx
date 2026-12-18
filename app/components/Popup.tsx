@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { isAddress } from "viem";
 import { formatUsd } from "../lib/format";
 
 /**
@@ -79,6 +80,99 @@ export function PopupRow({
         <span>{label}</span>
       </span>
       <span className={`fig-row-value ${tone ? `is-${tone}` : ""}`}>{children}</span>
+    </div>
+  );
+}
+
+/** Pulls the first wallet address out of pasted text (a link, a QR result, spaces). */
+function findAddress(text: string) {
+  return text.match(/0x[0-9a-fA-F]{40}/)?.[0] ?? text.replace(/\s+/g, "");
+}
+
+/**
+ * Wallet address box for the Send windows: the whole width to type in, a
+ * Paste button, and a line under it that says whether the address is whole.
+ */
+export function AddressField({
+  value,
+  onChange,
+  network,
+  readOnly = false,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  /** Named in the placeholder, e.g. "Robinhood Chain". */
+  network: string;
+  readOnly?: boolean;
+}) {
+  const inputId = useId();
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const [pasteFailed, setPasteFailed] = useState(false);
+  const valid = isAddress(value);
+  const status = !value
+    ? pasteFailed
+      ? "Press and hold in the box to paste"
+      : null
+    : valid
+      ? null
+      : !/^0x[0-9a-fA-F]*$/.test(value)
+        ? "An address starts with 0x, then letters a–f and numbers"
+        : value.length < 42
+          ? `Incomplete: ${value.length} of 42 characters`
+          : value.length > 42
+            ? `Too long: ${value.length} of 42 characters`
+            : "This address doesn't check out. Copy it again";
+
+  const paste = async () => {
+    try {
+      const text = await navigator.clipboard.readText();
+      setPasteFailed(false);
+      onChange(findAddress(text));
+    } catch {
+      // Some browsers block reading the clipboard; fall back to the keyboard's paste.
+      setPasteFailed(true);
+      inputRef.current?.focus();
+    }
+  };
+
+  return (
+    <div className={`fig-address ${value && !valid ? "is-wrong" : ""} ${valid ? "is-ok" : ""}`}>
+      <div className="fig-address-head">
+        <label htmlFor={inputId}>Wallet address</label>
+        {readOnly ? null : value ? (
+          <button type="button" onClick={() => onChange("")}>
+            Clear
+          </button>
+        ) : (
+          <button type="button" onClick={() => void paste()}>
+            Paste
+          </button>
+        )}
+      </div>
+      {/* A text area so a whole address wraps onto a second line and can be
+          read back in full; Enter doesn't add a line. */}
+      <textarea
+        ref={inputRef}
+        id={inputId}
+        rows={value.length > 26 ? 2 : 1}
+        value={value}
+        readOnly={readOnly}
+        onChange={(event) => onChange(findAddress(event.target.value))}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            event.currentTarget.blur();
+          }
+        }}
+        placeholder={`0x… on ${network}`}
+        spellCheck={false}
+        autoComplete="off"
+        autoCorrect="off"
+        autoCapitalize="none"
+        enterKeyHint="done"
+        aria-invalid={Boolean(value && !valid)}
+      />
+      {status ? <p className="fig-address-status">{status}</p> : null}
     </div>
   );
 }
