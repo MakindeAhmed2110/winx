@@ -2,6 +2,20 @@
 
 Backend and integration changes, newest first.
 
+## 2026-12-18 — Portfolio without Swap; Send asks how to receive; Receive offers three coins
+
+- Portfolio: the Swap button is gone in both modes (Receive and Send stay).
+  The navbar's funds window still has its Swap tab.
+- Send (`SendMoney`): "How would you like to receive the funds?" with USDG
+  and USDC as two buttons above the amount; the amount box no longer has its
+  own coin menu. Gas messages now say sending needs ETH on Robinhood Chain,
+  not that moving money between sides does.
+- Receive (`DepositBody`): three choices, USDG, USDC and ETH (Robinhood).
+  Robinhood Chain has no USDC (checked against LI.FI's token list), so USDC
+  comes from the network where the wallet holds most of it (Ethereum,
+  Arbitrum or BNB Chain; Arbitrum when there is none), shown beside it.
+  The Private Receive for email accounts is unchanged (USDG and ETH).
+
 ## 2026-12-18 — Trade page shows amounts without a currency name (test)
 
 To test "one balance", Private (USDG) and Public (USDC) should read as one

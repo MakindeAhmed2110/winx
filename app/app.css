@@ -11733,6 +11733,19 @@ html.is-resizing-x * {
   opacity: 1;
 }
 
+/* Send: "How would you like to receive the funds?" above USDG / USDC. */
+.fig-ask {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.fig-ask p {
+  font-size: 12px;
+  letter-spacing: -0.24px;
+  opacity: 0.7;
+}
+
 .fig-progress {
   font-size: 12px;
   letter-spacing: -0.24px;

@@ -274,9 +274,10 @@ export function PortfolioPage() {
           <div className="portfolio-actions">
             {/* On Hyperliquid these open the real Deposit / Withdraw / Swap
                 window; the private venue keeps its USDG cash window. */}
-            {(["deposit", "withdraw", "swap"] as const).map((mode) => (
+            {/* Swap is left out on purpose: money moves between sides by itself. */}
+            {(["deposit", "withdraw"] as const).map((mode) => (
               <button key={mode} type="button" onClick={() => (hl ? openHlFunds(mode) : setCash(mode))}>
-                <span>{mode === "deposit" ? "Receive" : mode === "withdraw" ? "Send" : "Swap"}</span>
+                <span>{mode === "deposit" ? "Receive" : "Send"}</span>
               </button>
             ))}
             <SettingsMenu className="portfolio-gear" />

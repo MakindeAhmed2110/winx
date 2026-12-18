@@ -225,17 +225,28 @@ export function DepositBody({ onBusy, onClose }: { onBusy: (busy: boolean) => vo
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user, sourceId, amount]);
 
-  const options = useMemo(
-    () =>
-      (balances ?? []).map((s) => ({
+  // Three choices: USDG, USDC and ETH (Robinhood). Robinhood Chain has no
+  // USDC, so USDC comes from whichever network the wallet holds most on.
+  const options = useMemo(() => {
+    const list = balances ?? [];
+    const usdg = list.find((s) => s.symbol === "USDG");
+    const eth = list.find((s) => s.symbol === "ETH" && s.chainName === "Robinhood");
+    const usdcs = list.filter((s) => s.symbol === "USDC");
+    const chosen = usdcs.find((s) => s.id === sourceId);
+    const usdc =
+      chosen ??
+      [...usdcs].sort((a, b) => b.usd - a.usd).find((s) => s.usd > 0) ??
+      usdcs.find((s) => s.chainName === "Arbitrum") ??
+      usdcs[0];
+    return [usdg, usdc, eth]
+      .filter((s): s is SourceBalance => Boolean(s))
+      .map((s) => ({
         token: label(s),
-        // Like the Private list: the coin's own logo and name, the network beside it.
-        text: s.symbol,
+        text: s.symbol === "ETH" ? "ETH (Robinhood)" : s.symbol,
         icon: TOKEN_ICONS[s.symbol] ?? s.icon,
-        note: s.chainName === "Robinhood" ? "Robinhood Chain" : s.chainName,
-      })),
-    [balances],
-  );
+        note: s.symbol === "USDC" ? s.chainName : undefined,
+      }));
+  }, [balances, sourceId]);
 
   const problem = (() => {
     if (!user) return "Connect your wallet first.";
@@ -371,7 +382,7 @@ export function DepositBody({ onBusy, onClose }: { onBusy: (busy: boolean) => vo
           value={amount}
           onChange={working ? undefined : setAmount}
           token={source ? label(source) : "USDG"}
-          tokenText={source?.symbol ?? "USDG"}
+          tokenText={source ? (source.symbol === "ETH" ? "ETH (Robinhood)" : source.symbol) : "USDG"}
           icon={TOKEN_ICONS[source?.symbol ?? "USDG"]}
           options={options}
           onToken={(name) => {

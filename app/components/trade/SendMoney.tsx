@@ -136,7 +136,7 @@ export function SendMoney({
             if (held.ETH == null) throw new Error("Robinhood Chain isn't answering. Try again in a moment.");
             eth = held.ETH;
             if (coin === "USDG" && eth < 0.00002) {
-              throw new Error("Sending USDG needs a little ETH on Robinhood Chain for gas. Nothing was moved.");
+              throw new Error("Sending needs a little ETH on Robinhood Chain for gas. Nothing was sent.");
             }
           },
           move: async (gross) => {
@@ -151,7 +151,7 @@ export function SendMoney({
                   throw new Error(`Moving the money costs ${usd(gross - quote.receive)} right now, more than usual. Nothing was moved.`);
                 }
                 if (quote.kind === "tx" && Number(quote.nativeNeeded) / 1e18 > eth) {
-                  throw new Error("Moving money out of Private needs a little ETH on Robinhood Chain for gas. Nothing was moved.");
+                  throw new Error("Sending needs a little ETH on Robinhood Chain for gas. Nothing was sent.");
                 }
               },
             });
@@ -200,23 +200,41 @@ export function SendMoney({
     );
   }
 
-  const coins: SendCoin[] = ONE_BALANCE ? ["USDC", "USDG"] : [initial];
+  const coins: SendCoin[] = ONE_BALANCE ? ["USDG", "USDC"] : [initial];
   const loaded = money.privateUsd != null && money.publicUsd != null;
   return (
     <>
       <div className="fig-body">
+        {coins.length > 1 ? (
+          <div className="fig-ask">
+            <p>How would you like to receive the funds?</p>
+            <div className="fig-tabs" role="radiogroup" aria-label="How would you like to receive the funds?">
+              {coins.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  role="radio"
+                  aria-checked={coin === c}
+                  className={coin === c ? "is-active" : ""}
+                  disabled={Boolean(working)}
+                  onClick={() => {
+                    setCoin(c);
+                    setDest("mine");
+                  }}
+                >
+                  {c}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
         <AmountBox
           label="You send"
           value={amount}
           onChange={working ? undefined : setAmount}
           token={coin}
           icon={COINS[coin].icon}
-          options={coins.map((c) => ({ token: c, icon: COINS[c].icon }))}
-          onToken={(next) => {
-            if (working) return;
-            setCoin(next as SendCoin);
-            setDest("mine");
-          }}
+          options={[{ token: coin, icon: COINS[coin].icon }]}
           hint={user && !loaded ? "Balance …" : `Balance ${usd(ONE_BALANCE ? totalUsd(money) : own)}`}
           onHint={most > 0 && !working ? () => setAmount(most.toFixed(2)) : undefined}
         />
