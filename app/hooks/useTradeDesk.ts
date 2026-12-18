@@ -74,7 +74,7 @@ import {
   type LocalPosition,
 } from "../lib/privacy/notes";
 import { backupExternalFor, useTradingAddress } from "../lib/operating-wallet";
-import { SHOW_CURRENCY, withCoin } from "../lib/currency-display";
+import { SHOW_CURRENCY, asUsdw, withCoin } from "../lib/currency-display";
 import { USDG_MAX_LEVERAGE, USDG_MAX_MARGIN } from "../lib/usdg-cap";
 import { BackupSignatureDenied, syncPrivateBackup, type BackupSyncResult } from "../lib/privacy/backup";
 import { addressToOwner, createHasher, toHex32 } from "../lib/privacy/commitments";
@@ -89,7 +89,8 @@ import {
 } from "../lib/privacy/prove";
 import { appendLeafAfterInsert, resyncVaultLeaves } from "../lib/privacy/vaultSync";
 import { requestKeeperMarkSync, requestServerMarkSync, settlementUpdatedAt, syncAggregatorMarks } from "../lib/syncMarks";
-import { sendRelayedOpen, sendTimedClose } from "../lib/timed-tx";
+import { loadWinksRelayer, sendRelayedOpen, sendTimedClose, sendWinksOpen } from "../lib/timed-tx";
+import { quoteWinksFee, WINKS_PERMIT_DOMAIN, WINKS_PERMIT_TYPES, winksNonce } from "../lib/winks-fee";
 import { useDemoDesk } from "./useDemoDesk";
 import { useHyperliquidDesk } from "./useHyperliquidDesk";
 import { useOneBalance } from "./useOneBalance";
@@ -136,19 +137,16 @@ function orderLeverage(chosen: number, marketMax: number) {
   return BigInt(Math.min(chosen, tradableLeverage(marketMax)));
 }
 
-function assertUsdgCap(noteAmount: bigint) {
-  if (getVenue() !== "private") return;
+function assertUsdgCap(noteAmount: bigint, leverage: number) {
+  if (getVenue() !== "private" || leverage <= 1) return;
   const cap = parseUnits(String(USDG_MAX_MARGIN), 6);
-  if (noteAmount > cap) throw new Error(`Private orders are capped at $${USDG_MAX_MARGIN} for now.`);
+  if (noteAmount > cap) throw new Error(`Private orders are capped at $${USDG_MAX_MARGIN} above 1x.`);
 }
 
 function txError(e: unknown): string {
   const msg = e instanceof Error ? e.message : String(e);
   if (/insufficient funds|total cost \(gas/i.test(msg)) {
-    if (robinhoodTestnet.id === 4663) {
-      return "This wallet needs a little more ETH on Robinhood Chain for gas (about 0.0001 ETH per order). ETH on Ethereum or Arbitrum doesn't count. Add some, or swap a little USDG to ETH, then place the order again.";
-    }
-    return "This wallet needs ETH for gas. Tap Faucet, then swipe again.";
+    return "The order was not placed.";
   }
   if (/exceeds the balance/i.test(msg)) {
     return "This wallet doesn't have enough USDG for this order.";
@@ -424,7 +422,7 @@ export function validateTpSl(args: {
 
 /** Order form starting values for each venue. */
 const VENUE_START: Record<Venue, { leverage: number; sizeUsd: string }> = {
-  private: { leverage: USDG_MAX_LEVERAGE, sizeUsd: USDG_MAX_MARGIN.toFixed(2) },
+  private: { leverage: USDG_MAX_LEVERAGE, sizeUsd: "" },
   hyperliquid: { leverage: 40, sizeUsd: "400" },
 };
 
@@ -1546,9 +1544,9 @@ export function useTradeDesk() {
 
       const lev = orderLeverage(leverage, market.maxLeverage);
       const size = noteAmount * lev;
-      assertUsdgCap(noteAmount);
+      assertUsdgCap(noteAmount, leverage);
       if (!reusable && usdwBal !== undefined && usdwBal < noteAmount) {
-        throw new Error(`Need ${withCoin(formatUsdw(formatUnits(noteAmount, 6)), "USDG")} (available ${formatUsdw(formatUnits(usdwBal, 6))})`);
+        throw new Error(`Need ${withCoin(formatUsdw(formatUnits(noteAmount, 6)), "USDG")} (available ${asUsdw(formatUsdw(formatUnits(usdwBal, 6)))})`);
       }
 
       await loadProver();
@@ -1727,27 +1725,49 @@ export function useTradeDesk() {
           : new Error("Settlement mark changed. Swipe again.");
       }
 
-      setStatus({ kind: "work", text: "Confirm the open once." });
-      const hash = await writeContractAsync({
-        ...(await mainnetCallFees(publicClient)),
-        address: addresses.engine,
-        abi: engineAbi,
-        functionName: "open",
-        gas: PROOF_GAS,
-        args: [
-          provedOpen.proof,
-          {
-            merkleRoot: provedOpen.merkleRoot,
-            noteNullifier: provedOpen.noteNullifier,
-            positionCommitment: provedOpen.positionCommitment,
-            changeNoteCommitment: provedOpen.changeNoteCommitment,
-            markPrice: provedOpen.markPrice,
-            openedAt: provedOpen.openedAt,
-            marketId: provedOpen.marketId,
-            collateralId: 1,
-          },
-        ],
-      });
+      setStatus({ kind: "work", text: "Confirm the Winx fee." });
+      const openArgs = [
+        provedOpen.proof,
+        {
+          merkleRoot: provedOpen.merkleRoot,
+          noteNullifier: provedOpen.noteNullifier,
+          positionCommitment: provedOpen.positionCommitment,
+          changeNoteCommitment: provedOpen.changeNoteCommitment,
+          markPrice: provedOpen.markPrice,
+          openedAt: provedOpen.openedAt,
+          marketId: provedOpen.marketId,
+          collateralId: 1,
+        },
+      ] as const;
+      const openData = encodeFunctionData({ abi: engineAbi, functionName: "open", args: openArgs });
+      let hash: `0x${string}`;
+      const relayer = await loadWinksRelayer();
+      if (relayer && walletClient && address) {
+        const fee = await quoteWinksFee();
+        const nonce = await winksNonce(publicClient, address);
+        const deadline = BigInt(Math.floor(Date.now() / 1000) + 10 * 60);
+        const signature = await walletClient.signTypedData({
+          account: address,
+          domain: WINKS_PERMIT_DOMAIN,
+          types: WINKS_PERMIT_TYPES,
+          primaryType: "Permit",
+          message: { owner: address, spender: relayer, value: fee.raw, nonce, deadline },
+        });
+        const r = `0x${signature.slice(2, 66)}` as `0x${string}`;
+        const s = `0x${signature.slice(66, 130)}` as `0x${string}`;
+        let v = Number.parseInt(signature.slice(130, 132), 16);
+        if (v < 27) v += 27;
+        hash = await sendWinksOpen({ data: openData, owner: address, value: fee.raw, deadline, v, r, s });
+      } else {
+        hash = await writeContractAsync({
+          ...(await mainnetCallFees(publicClient)),
+          address: addresses.engine,
+          abi: engineAbi,
+          functionName: "open",
+          gas: PROOF_GAS,
+          args: openArgs,
+        });
+      }
       const openReceipt = await publicClient.waitForTransactionReceipt({ hash });
       if (openReceipt.status === "reverted") {
         throw new Error("Open missed the mark. Swipe again.");
@@ -1918,12 +1938,12 @@ export function useTradeDesk() {
 
       const lev = orderLeverage(leverage, market.maxLeverage);
       const size = noteAmount * lev;
-      assertUsdgCap(noteAmount);
+      assertUsdgCap(noteAmount, leverage);
       const reusable = await findLiveMarginNote(publicClient, noteAmount, addressToOwner(address).toString());
 
       if (!reusable && usdwBal !== undefined && usdwBal < noteAmount) {
         throw new Error(
-          `Need ${formatUsdw(formatUnits(noteAmount, 6))} USDG (available ${formatUsdw(formatUnits(usdwBal, 6))})`,
+          `Need ${asUsdw(formatUsdw(formatUnits(noteAmount, 6)))} (available ${asUsdw(formatUsdw(formatUnits(usdwBal, 6)))})`,
         );
       }
 
@@ -2554,7 +2574,7 @@ export function useTradeDesk() {
     if (!market.tradable) return `${market.label} isn't open in Private yet. Switch to Public to trade it.`;
     const margin = Number(sizeUsd);
     if (!Number.isFinite(margin) || margin <= 0) return "Enter a size greater than 0";
-    if (margin > USDG_MAX_MARGIN) return `USDG orders are capped at ${USDG_MAX_MARGIN} for now.`;
+    if (leverage > 1 && margin > USDG_MAX_MARGIN) return `Private orders above 1x are capped at $${USDG_MAX_MARGIN}.`;
     const limit = Number(limitPrice.replace(/,/g, ""));
     if (orderType === "limit" && (!Number.isFinite(limit) || limit <= 0)) return "Enter a valid limit price.";
     return (
@@ -2565,7 +2585,7 @@ export function useTradeDesk() {
         slRaw: stopLossPrice,
       }).error ?? null
     );
-  }, [market, sizeUsd, limitPrice, orderType, isLong, liveMarkByMarket, markUsd, takeProfitPrice, stopLossPrice]);
+  }, [market, sizeUsd, leverage, limitPrice, orderType, isLong, liveMarkByMarket, markUsd, takeProfitPrice, stopLossPrice]);
 
   const dismissSuccess = useCallback(() => setSuccess(null), []);
 

@@ -270,7 +270,7 @@ export function useOneBalance<T extends DeskInput>(desk: T): T & { money: OneBal
         if (held.ETH == null) throw new Error("Robinhood Chain isn't answering. Try again in a moment.");
         eth = held.ETH;
         if (side === "private" && eth < PRIVATE_ORDER_ETH) {
-          throw new Error("A Private order needs a little ETH on Robinhood Chain for gas (about 0.0001). Add a little, then try the trade again.");
+          throw new Error("The order was not placed.");
         }
       },
       move: async (gross) => {
@@ -286,7 +286,7 @@ export function useOneBalance<T extends DeskInput>(desk: T): T & { money: OneBal
                 throw new Error(`Moving the money costs ${usd(gross - quote.receive)} right now, more than usual. Nothing was moved. Try again later.`);
               }
               if (quote.kind === "tx" && Number(quote.nativeNeeded) / 1e18 > eth) {
-                throw new Error("This trade needs a little ETH on Robinhood Chain for gas. The order was not placed.");
+                throw new Error("The order was not placed.");
               }
             },
           });

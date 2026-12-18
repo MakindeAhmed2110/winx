@@ -100,8 +100,8 @@ export function TradeHeader({ onFaucetClaimed }: { onFaucetClaimed?: () => void 
         <button
           type="button"
           className="trade-deposit-btn"
-          aria-label="Receive crypto"
-          title="Receive crypto"
+          aria-label="Send and receive"
+          title="Send and receive"
           onClick={() => {
             setFundsTab("deposit");
             setFundsTabs(true);
@@ -109,7 +109,7 @@ export function TradeHeader({ onFaucetClaimed }: { onFaucetClaimed?: () => void 
             setDepositOpen(true);
           }}
         >
-          <span className="trade-deposit-label">Receive</span>
+          <span className="trade-deposit-label">Send & receive</span>
           {/* Phones: the Figma header has no room for a text button, so it
               becomes an icon (Phosphor DownloadSimple, same set as the gear). */}
           <svg
@@ -126,7 +126,7 @@ export function TradeHeader({ onFaucetClaimed }: { onFaucetClaimed?: () => void 
         <ConnectButton />
         <SettingsMenu />
       </div>
-      {/* On Hyperliquid, Deposit moves real USDC in from any network (and back out). */}
+      {/* Receive takes USDG or ETH on Robinhood Chain. */}
       {hl ? (
         <HlFundsModal key={fundsOpens} open={depositOpen} initialTab={fundsTab} tabs={fundsTabs} onClose={() => setDepositOpen(false)} />
       ) : depositOpen ? (

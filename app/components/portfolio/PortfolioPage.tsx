@@ -8,6 +8,7 @@ import { PrivyAddressSync } from "../../hooks/useSessionAddress";
 import { useTradeDesk } from "../../hooks/useTradeDesk";
 import { useSettlementMarks } from "../../hooks/useSettlementMarks";
 import { addresses, marketById, markets, robinhoodTestnet } from "../../lib/config";
+import { asUsdw } from "../../lib/currency-display";
 import {
   embeddedWalletAddress,
   externalWalletAddress,
@@ -189,11 +190,6 @@ export function PortfolioPage() {
             : wallet + ethUsd
         : totalEquity;
   const connected = Boolean(desk.address) || desk.usdwBal !== undefined;
-  // The chips under the headline follow the balance tab: Shielded is the
-  // shielded USDG and the private positions (no ETH: it only sits in the
-  // wallet, for gas); Unshielded is the wallet's USDG and ETH (no positions).
-  const chipUsdw = view === "shielded" ? shielded : view === "unshielded" ? wallet : wallet + shielded;
-
   const curvePositions = useMemo(
     () =>
       // Public positions already move the Hyperliquid balance itself.
@@ -252,7 +248,7 @@ export function PortfolioPage() {
     ["pnl", "PNL", `${connected && pnl < 0 ? "" : "+"}${money(connected ? pnl : 0)} USDG`, pnl >= 0],
     ["volume", "Volume", "—", false],
     ["drawdown", "Max drawdown", "—", false],
-    ["equity", "Total equity", `${one ? "$" : ""}${money(connected ? totalEquity : 0)}${one ? "" : " USDG"}`, false],
+    ["equity", "Total equity", one ? asUsdw(`$${money(connected ? totalEquity : 0)}`) : `${money(connected ? totalEquity : 0)} USDG`, false],
     ["perps", "Perps account equity", `${money(connected ? perpsEquity : 0)} USDG`, false],
   ] as const;
 
@@ -391,52 +387,27 @@ export function PortfolioPage() {
               </div>
             ) : null}
             <div className="portfolio-chips">
-              {/* The Winx currencies per tab: All shows USDG (Private, Robinhood
-                  Chain), USDC (Hyperliquid account) and ETH (gas); Shielded
-                  shows only USDG; Unshielded only USDC. */}
-              {[
-                view !== "unshielded" ? (
-                  <span key="usdg">
-                    {/* The icon morphs with its value, so the whole chip blurs across. */}
-                    <BlurMorph morphKey={view} variant="stage">
-                      <img src="/assets/usdg.png" alt="USDG" width={16} height={16} />
-                      {!connected
-                        ? money(0, 2)
-                        : one
-                          ? money((view === "shielded" ? 0 : walletSide) + shielded, 2)
-                          : hl
-                          ? !desk.address
-                            ? money(0, 2)
-                            : walletUsdwRaw == null
-                            ? "…"
-                            : money(view === "shielded" ? 0 : walletUsdw, 2)
-                          : money(chipUsdw, 2)}
-                    </BlurMorph>
-                  </span>
-                ) : null,
-                view !== "shielded" ? (
-                  <span key="usdc">
-                    <BlurMorph morphKey={view} variant="stage">
-                      <img src="/assets/usdc.svg" alt="USDC" width={16} height={16} />
-                      {money(connected ? hlUsdc : 0, 2)}
-                    </BlurMorph>
-                  </span>
-                ) : null,
-                view === "all" ? (
-                  <span key="eth">
+              {/* One trading currency for now, with the USDW mark. ETH stays separate: it is gas, not that currency. */}
+              <span>
+                <BlurMorph morphKey={view} variant="stage">
+                  <img src="/assets/usdw.svg" alt="" width={16} height={16} />
+                  {asUsdw(money(connected ? headline - (view === "shielded" ? 0 : ethUsd) : 0, 2))}
+                </BlurMorph>
+              </span>
+              {view !== "shielded" ? (
+                <>
+                  <i />
+                  <span>
                     <BlurMorph morphKey={view} variant="stage">
                       <img src="/assets/eth.svg" alt="" width={16} height={16} />
                       {ethText}
-                      {/* The ETH amount's dollar value, so nobody has to work it out. */}
                       {ethText !== "—" && ethPrice != null && ethPrice > 0 ? (
                         <span className="opacity-50">{` / $${money(ethUsd)}`}</span>
                       ) : null}
                     </BlurMorph>
                   </span>
-                ) : null,
-              ]
-                .filter(Boolean)
-                .flatMap((chip, i) => (i === 0 ? [chip] : [<i key={`sep-${i}`} />, chip]))}
+                </>
+              ) : null}
             </div>
           </div>
           <div className="portfolio-overview-chart">
@@ -550,8 +521,8 @@ export function PortfolioPage() {
                 </div>
                 <div className="portfolio-row">
                   <span>USDG</span>
-                  <span>{desk.usdwDisplay}</span>
-                  <span>{desk.shieldedDisplay}</span>
+                  <span>{asUsdw(desk.usdwDisplay)}</span>
+                  <span>{asUsdw(desk.shieldedDisplay)}</span>
                   <span className="portfolio-row-action">
                     {desk.shieldedBal > 0n ? (
                       <button

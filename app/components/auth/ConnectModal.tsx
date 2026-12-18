@@ -19,7 +19,10 @@ import { robinhoodTestnet } from "../../lib/config";
 import { SIGN_IN_CHAIN, isHlVenue } from "../../lib/venue";
 import { dismissPrivyModals } from "../../lib/dismiss-privy";
 import {
+  authorizedExternalAccounts,
   installUrlFor,
+  rememberedExternalWallets,
+  rememberExternalWallet,
   refreshInjectedProviders,
   resolveInjectedProvider,
   type Eip1193Provider,
@@ -165,6 +168,21 @@ function ConnectModalBody({ onClose }: { onClose: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [activeWallet, setActiveWallet] = useState<WalletListEntry | null>(null);
+  // Hidden until this browser already has an external wallet. New people use
+  // the wallet created in the browser after email login.
+  const [showWallets, setShowWallets] = useState(() => rememberedExternalWallets().length > 0);
+
+  useEffect(() => {
+    let cancelled = false;
+    void authorizedExternalAccounts().then((accounts) => {
+      if (cancelled || accounts.length === 0) return;
+      for (const account of accounts) rememberExternalWallet(account);
+      setShowWallets(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   async function run(fn: () => Promise<void>) {
     setError(null);
@@ -225,6 +243,7 @@ function ConnectModalBody({ onClose }: { onClose: () => void }) {
       walletClientType: privyWalletClientType(id),
       connectorType: "injected",
     });
+    rememberExternalWallet(address);
     onClose();
   }
 
@@ -314,43 +333,49 @@ function ConnectModalBody({ onClose }: { onClose: () => void }) {
         </form>
       )}
 
-      <div className="winx-connect-divider" />
+      {showWallets ? (
+        <>
+          <div className="winx-connect-divider" />
 
-      <ul className="winx-connect-wallets">
-        {FEATURED_WALLETS.map((w) => (
-          <li key={w.id}>
-            <button
-              type="button"
-              className={`winx-connect-wallet-row${activeWallet === w.id ? " is-active" : ""}`}
-              disabled={busy}
-              onClick={() => connect(w.id)}
-            >
-              <WalletBrandIcon id={w.id} />
-              <span className="winx-connect-wallet-name">{w.name}</span>
-              {activeWallet === w.id && busy ? (
-                <span className="winx-connect-wallet-tag">Check extension…</span>
-              ) : (
-                <svg
-                  className="winx-connect-chevron"
-                  width="12"
-                  height="12"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  aria-hidden
+          <ul className="winx-connect-wallets">
+            {FEATURED_WALLETS.map((w) => (
+              <li key={w.id}>
+                <button
+                  type="button"
+                  className={`winx-connect-wallet-row${activeWallet === w.id ? " is-active" : ""}`}
+                  disabled={busy}
+                  onClick={() => connect(w.id)}
                 >
-                  <path
-                    d="M9 6l6 6-6 6"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              )}
-            </button>
-          </li>
-        ))}
-      </ul>
+                  <WalletBrandIcon id={w.id} />
+                  <span className="winx-connect-wallet-name">{w.name}</span>
+                  {activeWallet === w.id && busy ? (
+                    <span className="winx-connect-wallet-tag">Check extension…</span>
+                  ) : (
+                    <svg
+                      className="winx-connect-chevron"
+                      width="12"
+                      height="12"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      aria-hidden
+                    >
+                      <path
+                        d="M9 6l6 6-6 6"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                  )}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        <p className="winx-connect-hint">Your wallet stays in this browser.</p>
+      )}
 
       {error ? <p className="winx-connect-error">{error}</p> : null}
     </div>

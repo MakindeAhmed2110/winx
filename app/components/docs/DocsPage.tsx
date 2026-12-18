@@ -138,7 +138,7 @@ export function DocsPage() {
               </div>
               <div role="row">
                 <span role="cell">Costs</span>
-                <span role="cell">ETH gas, a fee on profit</span>
+                <span role="cell">A fee on profit</span>
                 <span role="cell">Hyperliquid's fees, $1 to withdraw</span>
               </div>
             </div>
@@ -164,7 +164,7 @@ export function DocsPage() {
             </p>
             <p>
               When a trade pays you, the payout is another note. Unshielding proves you own it and
-              sends USDG back to the same wallet. Gas is ETH on Robinhood Chain.
+              sends USDG back to the same wallet.
             </p>
             <p>
               $USDW, Winx's own dollar token, is coming. The architecture behind it is not
@@ -191,11 +191,6 @@ export function DocsPage() {
                 <span role="cell">Unshield</span>
                 <span role="cell">USDG back in the wallet</span>
                 <span role="cell">The withdrawal, not the history of the trade</span>
-              </div>
-              <div role="row">
-                <span role="cell">Gas</span>
-                <span role="cell">ETH on Robinhood Chain</span>
-                <span role="cell">The transaction, not the position</span>
               </div>
             </div>
           </section>
@@ -265,9 +260,8 @@ export function DocsPage() {
             <p>
               Close one position from its row, or close every open position in order. Closing
               several keeps going through the list and stops if one of them fails, so a later
-              position is not skipped. A shield and a close both need USDG in the note and ETH in
-              the wallet for gas. Public trades skip all of this: they are ordinary Hyperliquid
-              orders, signed by your wallet.
+              position is not skipped. A shield and a close both need USDG in the note. Public
+              trades skip all of this: they are ordinary Hyperliquid orders, signed by your wallet.
             </p>
           </section>
 

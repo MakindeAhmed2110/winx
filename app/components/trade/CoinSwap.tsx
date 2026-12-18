@@ -138,7 +138,7 @@ export function CoinSwap({
               ? `Hyperliquid needs at least about ${usd(MIN_INTO_HL_USD)} per transfer.`
               : quote.kind === "tx" &&
                   Number(quote.nativeNeeded) / 1e18 > ethBal + 1e-12
-                ? "Not enough ETH on Robinhood Chain for the network fee."
+                ? "Not enough to send this."
                 : null;
 
   async function run() {
@@ -225,7 +225,7 @@ export function CoinSwap({
           <PopupRow label="Route">{quote ? `${quote.route} · LI.FI` : "—"}</PopupRow>
           <PopupRow label="Fees">{quote ? usd(quote.feesUsd + quote.gasUsd) : "—"}</PopupRow>
           <PopupRow label="Wallet steps">
-            {quote ? (quote.kind === "message" ? `Sign ${messagesToSign(quote).length} messages, no gas` : quote.approvalAddress ? "Approve, then confirm" : "Confirm 1 transaction") : "—"}
+            {quote ? (quote.kind === "message" ? `Sign ${messagesToSign(quote).length} messages` : quote.approvalAddress ? "Approve, then confirm" : "Confirm 1 transaction") : "—"}
           </PopupRow>
           <PopupRow label="Time">{quote ? duration(quote.seconds) : "—"}</PopupRow>
         </div>

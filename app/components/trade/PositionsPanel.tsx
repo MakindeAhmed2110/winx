@@ -4,7 +4,7 @@ import { formatUnits } from "viem";
 import { explorerTx, marketById } from "../../lib/config";
 import { openEmbeddedSend } from "../../lib/embedded-send";
 import { embeddedWalletAddress, externalWalletAddress } from "../../lib/operating-wallet";
-import { SHOW_CURRENCY, withCoin } from "../../lib/currency-display";
+import { SHOW_CURRENCY, asUsdw, withCoin } from "../../lib/currency-display";
 import { formatUsdw } from "../../lib/format";
 import { markets } from "../../lib/config";
 import { CloseAllPopup, Popup, PopupRow } from "../Popup";
@@ -584,12 +584,12 @@ export function PositionsPanel({
           <div className="pos-info lg:hidden">
             <div className="pos-info-row">
               <span>{isPublic ? withCoin("Available", "USDC") : withCoin("Wallet", "USDG")}</span>
-              <b>{usdwDisplay}</b>
+              <b>{asUsdw(usdwDisplay)}</b>
             </div>
             {isPublic ? null : (
               <div className="pos-info-row">
                 <span>Shielded</span>
-                <b>{shieldedDisplay}</b>
+                <b>{asUsdw(shieldedDisplay)}</b>
               </div>
             )}
             <div className="pos-info-row">
@@ -617,7 +617,7 @@ export function PositionsPanel({
               <TableRow
                 cells={[
                   SHOW_CURRENCY ? (isPublic ? "USDC" : "USDG") : "Balance",
-                  usdwDisplay,
+                  asUsdw(usdwDisplay),
                   isPublic ? (
                     <span key="shielded" className="opacity-50" title="Public trades are not shielded.">
                       —
@@ -627,7 +627,7 @@ export function PositionsPanel({
                       key="shielded"
                       title="Sum of unspent Live notes only. Trade/Withdraw tags are spent."
                     >
-                      {shieldedDisplay}
+                      {asUsdw(shieldedDisplay)}
                     </span>
                   ),
                 ]}
@@ -1081,7 +1081,7 @@ export function PositionsPanel({
                   {tpSlErr ? <p className="fig-error mt-0">{tpSlErr}</p> : null}
                   <p className="tpsl-note">
                     Private and off-chain: kept in your encrypted backup and closed by the relayer
-                    with a Groth16 proof. No gas.
+                    with a Groth16 proof.
                   </p>
                 </div>
                 <div className="fig-actions">
@@ -1499,7 +1499,7 @@ function NoteRow({
     <li className="flex items-center justify-between gap-3 rounded-md border border-white/[0.06] px-3 py-2 text-xs">
       <div className="min-w-0">
         <div className="tabular-nums text-paper">
-          ${formatUsdw(formatUnits(BigInt(note.amount), 6))}
+          {asUsdw(`$${formatUsdw(formatUnits(BigInt(note.amount), 6))}`)}
         </div>
         <div className="mt-0.5 truncate font-mono text-fog">{note.commitment}</div>
       </div>

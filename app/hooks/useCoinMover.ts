@@ -26,7 +26,7 @@ const REJECTED = /user rejected|denied|rejected the request/i;
 export function moveErrorText(err: unknown) {
   const text = err instanceof Error ? err.message : String(err);
   if (REJECTED.test(text)) return "Cancelled in the wallet.";
-  if (/insufficient funds/i.test(text)) return "Not enough ETH on Robinhood Chain for the network fee.";
+  if (/insufficient funds/i.test(text)) return "Not enough to send this.";
   return text.split("\n")[0].slice(0, 220);
 }
 

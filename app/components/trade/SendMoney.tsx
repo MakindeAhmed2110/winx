@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { erc20Abi, isAddress, parseUnits, type Address } from "viem";
-import { useSwitchChain, useWriteContract } from "wagmi";
+import { erc20Abi, isAddress, parseEther, parseUnits, type Address } from "viem";
+import { useSendTransaction, useSwitchChain, useWriteContract } from "wagmi";
 import { moveErrorText, useCoinMover, withWallet } from "../../hooks/useCoinMover";
 import { ONE_BALANCE, useWalletMoney } from "../../hooks/useOneBalance";
 import { COINS, robinhoodBalances } from "../../lib/coin-swap";
@@ -15,10 +15,15 @@ import { AddressField, PopupRow } from "../Popup";
 const same = (a?: string | null, b?: string | null) => Boolean(a && b && a.toLowerCase() === b.toLowerCase());
 const short = (address: string) => `${address.slice(0, 6)}...${address.slice(-4)}`;
 const usd = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+/** Left in the wallet so an ETH send can still pay its own gas. */
+const ETH_GAS = 0.00005;
+const ethText = (n: number) => n.toFixed(6).replace(/\.?0+$/, "") || "0";
+
+type SendCoin = "USDG" | "ETH";
 
 /**
- * Send USDG on Robinhood Chain. What's missing in the wallet is moved over
- * from Public first. Both the Private and Public funds windows show this screen.
+ * Send USDW on Robinhood Chain. Under that name it is USDG. What's missing
+ * is moved over from Public first. Both funds windows show this screen.
  */
 export function SendMoney({
   onBusy,
@@ -33,15 +38,33 @@ export function SendMoney({
   const linked = useLinkedWallet();
   const { switchChainAsync } = useSwitchChain();
   const { writeContractAsync } = useWriteContract();
+  const { sendTransactionAsync } = useSendTransaction();
   const move = useCoinMover();
 
+  const [coin] = useState<SendCoin>("USDG");
   const [amount, setAmount] = useState("");
   const [dest, setDest] = useState<"mine" | "other">("mine");
   const [wallet, setWallet] = useState("");
+  const [ethHeld, setEthHeld] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [working, setWorking] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
-  useEffect(() => setError(null), [amount, wallet, dest]);
+  useEffect(() => setError(null), [amount, wallet, dest, coin]);
+
+  useEffect(() => {
+    if (!user) return;
+    let cancelled = false;
+    const load = () =>
+      robinhoodBalances(user).then((b) => {
+        if (!cancelled && b.ETH != null) setEthHeld(b.ETH);
+      });
+    void load();
+    const timer = window.setInterval(() => void load(), 8_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [user]);
 
   const side: Side = "private";
   const from: Side = "public";
@@ -51,44 +74,61 @@ export function SendMoney({
   const value = Number(amount) || 0;
 
   const own = Math.floor((money.privateUsd ?? 0) * 100) / 100;
-  const most = ONE_BALANCE ? Math.max(own, maxMargin(money, side, 0)) : own;
+  const ethMost = ethHeld == null ? 0 : Math.max(0, Math.floor((ethHeld - ETH_GAS) * 1e6) / 1e6);
+  const most = coin === "ETH" ? ethMost : ONE_BALANCE ? Math.max(own, maxMargin(money, side, 0)) : own;
   const plan = useMemo(
     () =>
-      ONE_BALANCE
-        ? planOrder(money, side, { margin: value, leverage: 0 })
-        : value > own
-          ? ({ kind: "short", text: "More than you can send." } as const)
-          : ({ kind: "none" } as const),
-    [money, value, own],
+      coin === "ETH"
+        ? ({ kind: "none" } as const)
+        : ONE_BALANCE
+          ? planOrder(money, side, { margin: value, leverage: 0 })
+          : value > own
+            ? ({ kind: "short", text: "More than you can send." } as const)
+            : ({ kind: "none" } as const),
+    [coin, money, value, own],
   );
 
   const problem = !user
     ? "Connect your wallet first."
     : value === 0
       ? null
-      : plan.kind === "short"
-        ? value > most && most > 0
-          ? `You can send up to ${usd(most)}.`
-          : plan.text
-        : !isAddress(destination)
-          ? "Enter the wallet that should receive the USDG."
-          : same(destination, user)
-            ? "That is already the wallet holding this money."
-            : null;
+      : coin === "ETH" && ethHeld != null && value > ethHeld - ETH_GAS
+        ? ethHeld <= ETH_GAS
+          ? "Nothing was sent."
+          : `You can send up to ${ethText(ethMost)} ETH.`
+        : plan.kind === "short"
+          ? value > most && most > 0
+            ? `You can send up to ${usd(most)}.`
+            : plan.text
+          : !isAddress(destination)
+            ? "Enter the wallet that should receive the USDW."
+            : same(destination, user)
+              ? "That is already the wallet holding this money."
+              : null;
 
   async function send(text: string) {
     if (!user) return;
     setWorking(text);
     await withWallet(() => switchChainAsync({ chainId: robinhoodChain.id }));
-    const hash = await withWallet(() =>
-      writeContractAsync({
-        address: COINS.USDG.token as Address,
-        abi: erc20Abi,
-        functionName: "transfer",
-        args: [destination as Address, parseUnits(amount, 6)],
-        chainId: robinhoodChain.id,
-      }),
-    );
+    const clean = amount.endsWith(".") ? amount.slice(0, -1) : amount;
+    const hash =
+      coin === "ETH"
+        ? await withWallet(() =>
+            sendTransactionAsync({
+              to: destination as Address,
+              value: parseEther(clean),
+              chainId: robinhoodChain.id,
+            }),
+          )
+        : await withWallet(() =>
+            writeContractAsync({
+              address: COINS.USDG.token as Address,
+              abi: erc20Abi,
+              functionName: "transfer",
+              args: [destination as Address, parseUnits(clean, 6)],
+              chainId: robinhoodChain.id,
+            }),
+          );
     setWorking("Waiting for Robinhood Chain to confirm…");
     const receipt = await chainClient(robinhoodChain).waitForTransactionReceipt({ hash });
     if (receipt.status === "reverted") throw new Error("The transfer failed. Nothing was sent.");
@@ -101,7 +141,7 @@ export function SendMoney({
     const asking = "Confirm in your wallet…";
     let eth = 0;
     try {
-      if (plan.kind === "move") {
+      if (coin === "USDG" && plan.kind === "move") {
         const result = await placeWithOneBalance({
           plan,
           side,
@@ -113,7 +153,7 @@ export function SendMoney({
             if (held.ETH == null) throw new Error("Robinhood Chain isn't answering. Try again in a moment.");
             eth = held.ETH;
             if (eth < 0.00002) {
-              throw new Error("Sending needs a little ETH on Robinhood Chain for gas. Nothing was sent.");
+              throw new Error("Nothing was sent.");
             }
           },
           move: async (gross) => {
@@ -128,7 +168,7 @@ export function SendMoney({
                   throw new Error(`Moving the money costs ${usd(gross - quote.receive)} right now, more than usual. Nothing was moved.`);
                 }
                 if (quote.kind === "tx" && Number(quote.nativeNeeded) / 1e18 > eth) {
-                  throw new Error("Sending needs a little ETH on Robinhood Chain for gas. Nothing was sent.");
+                  throw new Error("Nothing was sent.");
                 }
               },
             });
@@ -146,7 +186,8 @@ export function SendMoney({
         await send(asking);
       }
       void refreshHlAccount(user);
-      setDone(`Sent ${usd(value)} in USDG to ${short(destination)}.`);
+      setEthHeld(null);
+      setDone(coin === "ETH" ? `Sent ${ethText(value)} ETH to ${short(destination)}.` : `Sent ${usd(value)} USDW to ${short(destination)}.`);
       onDone?.();
     } catch (err) {
       setError(moveErrorText(err));
@@ -173,7 +214,14 @@ export function SendMoney({
     );
   }
 
-  const loaded = money.privateUsd != null && money.publicUsd != null;
+  const loaded = coin === "ETH" ? ethHeld != null : money.privateUsd != null && money.publicUsd != null;
+  const hint = !user || !loaded
+    ? user
+      ? "Balance …"
+      : "Log in to see your balance"
+    : coin === "ETH"
+      ? `Balance ${ethText(ethHeld ?? 0)} ETH`
+      : `Balance ${usd(ONE_BALANCE ? totalUsd(money) : own)}`;
   return (
     <>
       <div className="fig-body">
@@ -182,10 +230,10 @@ export function SendMoney({
           value={amount}
           onChange={working ? undefined : setAmount}
           token="USDG"
-          icon={COINS.USDG.icon}
-          options={[{ token: "USDG", icon: COINS.USDG.icon }]}
-          hint={user && !loaded ? "Balance …" : `Balance ${usd(ONE_BALANCE ? totalUsd(money) : own)}`}
-          onHint={most > 0 && !working ? () => setAmount(most.toFixed(2)) : undefined}
+          icon="/assets/usdg.png"
+          options={[{ token: "USDG", icon: "/assets/usdg.png" }]}
+          hint={hint}
+          onHint={most > 0 && !working ? () => setAmount(coin === "ETH" ? ethText(most) : most.toFixed(2)) : undefined}
         />
         {!mine || dest === "other" ? (
           <AddressField value={wallet} onChange={setWallet} network="Robinhood Chain" readOnly={Boolean(working)} />
@@ -207,10 +255,10 @@ export function SendMoney({
               "—"
             )}
           </PopupRow>
-          <PopupRow label="Wallet receives">{`${Math.max(0, value).toFixed(2)} USDG`}</PopupRow>
-          <PopupRow label="Network fee">Gas only (ETH)</PopupRow>
+          <PopupRow label="Wallet receives">{coin === "ETH" ? `${ethText(value)} ETH` : `${Math.max(0, value).toFixed(2)} USDG`}</PopupRow>
+          <PopupRow label="Winx fee">Included</PopupRow>
           <PopupRow label="Network">Robinhood Chain</PopupRow>
-          {plan.kind === "move" ? (
+          {coin === "USDG" && plan.kind === "move" ? (
             <PopupRow label={`Moved from ${sideName(from)}`}>{`${usd(plan.gross)}, costs about ${usd(plan.cost)}`}</PopupRow>
           ) : null}
         </div>

@@ -193,7 +193,7 @@ export function PortfolioCashModal({
       : depositToken === "ETH"
         ? `External ${ethText(sourceBalance)} ETH`
         : `External ${money(Number(formatUnits(sourceBalance, 6)))} USDG`
-    : "Connect the wallet that holds the funds";
+    : "Send USDG or USDC on Robinhood Chain";
 
   const fillSource = () => {
     if (sourceBalance == null || sourceBalance <= 0n) return;
@@ -300,7 +300,7 @@ export function PortfolioCashModal({
       if (depositToken === "ETH") {
         const value = parseEther(clean);
         if (sourceEth != null && value + ETH_GAS_RESERVE > sourceEth) {
-          throw new Error("That uses the external wallet's ETH. Leave a little for gas.");
+          throw new Error("That amount is more than this wallet can send.");
         }
       } else {
         const units = parseUnits(clean, 6);
@@ -408,7 +408,8 @@ export function PortfolioCashModal({
           value={amount}
           onChange={setAmount}
           token={mode === "deposit" ? depositToken : "USDG"}
-          icon={mode === "deposit" && depositToken === "ETH" ? "/assets/eth.svg" : "/assets/usdg.png"}
+          tokenText="USDW"
+          icon="/assets/usdw.svg"
           options={mode === "deposit" ? DEPOSIT_OPTIONS : CASH_OPTIONS}
           onToken={
             mode === "deposit"
@@ -419,7 +420,7 @@ export function PortfolioCashModal({
                 }
               : undefined
           }
-          hint={mode === "deposit" ? sourceLabel : `Available ${money(unshielded)} USDG`}
+          hint={mode === "deposit" ? sourceLabel : `Available ${money(unshielded)} USDW`}
           onHint={
             mode === "deposit"
               ? sourceBalance != null && sourceBalance > 0n
@@ -434,12 +435,9 @@ export function PortfolioCashModal({
         <div className="fig-rows">
           {mode === "deposit" ? (
             <>
-              <PopupRow label="Token">{depositToken}</PopupRow>
-              <PopupRow label="External USDG">
+              <PopupRow label="Token">USDW</PopupRow>
+              <PopupRow label="External USDW">
                 {sourceUsdg == null ? "…" : money(Number(formatUnits(sourceUsdg, 6)))}
-              </PopupRow>
-              <PopupRow label="External ETH">
-                {sourceEth == null ? "…" : ethText(sourceEth)}
               </PopupRow>
               <PopupRow label="From">
                 {source ? <span className="fig-addr">{short(source)}</span> : "Connected wallet"}
@@ -482,8 +480,8 @@ export function PortfolioCashModal({
                   "—"
                 )}
               </PopupRow>
-              <PopupRow label="Wallet receives">{`${money(parsed)} USDG`}</PopupRow>
-              <PopupRow label="Network fee">Gas only (ETH)</PopupRow>
+              <PopupRow label="Wallet receives">{`${money(parsed)} USDW`}</PopupRow>
+              <PopupRow label="Winx fee">Included</PopupRow>
             </>
           )}
         </div>
@@ -514,12 +512,9 @@ export type TokenOption = {
   note?: string;
 };
 
-/** Withdraw stays on USDG. Deposit can move USDG or ETH into the trading wallet. */
-const CASH_OPTIONS: TokenOption[] = [{ token: "USDG", icon: USDG_ICON }];
-const DEPOSIT_OPTIONS: TokenOption[] = [
-  { token: "USDG", icon: USDG_ICON },
-  { token: "ETH", icon: "/assets/eth.svg" },
-];
+/** Withdraw and deposit move USDG. The screen calls it USDW. */
+const CASH_OPTIONS: TokenOption[] = [{ token: "USDG", text: "USDW", icon: "/assets/usdw.svg" }];
+const DEPOSIT_OPTIONS: TokenOption[] = [{ token: "USDG", text: "USDW", icon: "/assets/usdw.svg" }];
 
 /**
  * Figma "Token" chip: white 10%, 40px tall, the 24px logo, the symbol and a
@@ -811,7 +806,7 @@ export function EmbeddedSendModal({
     if (token === "ETH") {
       const value = parseEther(clean);
       if (eth != null && value + ETH_GAS_RESERVE > eth) {
-        throw new Error("Leave a little ETH in the embedded account for gas.");
+        throw new Error("That amount is more than this wallet can send.");
       }
     } else if (usdg != null && parseUnits(clean, 6) > usdg) {
       throw new Error("Amount is above the embedded account's USDG.");

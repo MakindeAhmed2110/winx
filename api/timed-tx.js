@@ -1,5 +1,15 @@
+var __create = Object.create;
 var __defProp = Object.defineProperty;
+var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
 var __getOwnPropNames = Object.getOwnPropertyNames;
+var __getProtoOf = Object.getPrototypeOf;
+var __hasOwnProp = Object.prototype.hasOwnProperty;
+var __require = /* @__PURE__ */ ((x) => typeof require !== "undefined" ? require : typeof Proxy !== "undefined" ? new Proxy(x, {
+  get: (a, b) => (typeof require !== "undefined" ? require : a)[b]
+}) : x)(function(x) {
+  if (typeof require !== "undefined") return require.apply(this, arguments);
+  throw Error('Dynamic require of "' + x + '" is not supported');
+});
 var __esm = (fn, res, err) => function __init() {
   if (err) throw err[0];
   try {
@@ -8,10 +18,33 @@ var __esm = (fn, res, err) => function __init() {
     throw err = [e], e;
   }
 };
+var __commonJS = (cb, mod2) => function __require2() {
+  try {
+    return mod2 || (0, cb[__getOwnPropNames(cb)[0]])((mod2 = { exports: {} }).exports, mod2), mod2.exports;
+  } catch (e) {
+    throw mod2 = 0, e;
+  }
+};
 var __export = (target, all) => {
   for (var name in all)
     __defProp(target, name, { get: all[name], enumerable: true });
 };
+var __copyProps = (to, from16, except, desc) => {
+  if (from16 && typeof from16 === "object" || typeof from16 === "function") {
+    for (let key of __getOwnPropNames(from16))
+      if (!__hasOwnProp.call(to, key) && key !== except)
+        __defProp(to, key, { get: () => from16[key], enumerable: !(desc = __getOwnPropDesc(from16, key)) || desc.enumerable });
+  }
+  return to;
+};
+var __toESM = (mod2, isNodeMode, target) => (target = mod2 != null ? __create(__getProtoOf(mod2)) : {}, __copyProps(
+  // If the importer is in node compatibility mode or this is not an ESM
+  // file that has been converted to a CommonJS file using a Babel-
+  // compatible transform (i.e. "__esModule" has not been set), then set
+  // "default" to the CommonJS "module.exports" for node compatibility.
+  isNodeMode || !mod2 || !mod2.__esModule ? __defProp(target, "default", { value: mod2, enumerable: true }) : target,
+  mod2
+));
 
 // node_modules/.pnpm/abitype@1.2.3_typescript@5.9.3_zod@3.25.76/node_modules/abitype/dist/esm/version.js
 var version;
@@ -29,12 +62,12 @@ var init_errors = __esm({
     BaseError = class _BaseError extends Error {
       constructor(shortMessage, args = {}) {
         const details = args.cause instanceof _BaseError ? args.cause.details : args.cause?.message ? args.cause.message : args.details;
-        const docsPath8 = args.cause instanceof _BaseError ? args.cause.docsPath || args.docsPath : args.docsPath;
+        const docsPath9 = args.cause instanceof _BaseError ? args.cause.docsPath || args.docsPath : args.docsPath;
         const message = [
           shortMessage || "An error occurred.",
           "",
           ...args.metaMessages ? [...args.metaMessages, ""] : [],
-          ...docsPath8 ? [`Docs: https://abitype.dev${docsPath8}`] : [],
+          ...docsPath9 ? [`Docs: https://abitype.dev${docsPath9}`] : [],
           ...details ? [`Details: ${details}`] : [],
           `Version: abitype@${version}`
         ].join("\n");
@@ -72,7 +105,7 @@ var init_errors = __esm({
         if (args.cause)
           this.cause = args.cause;
         this.details = details;
-        this.docsPath = docsPath8;
+        this.docsPath = docsPath9;
         this.metaMessages = args.metaMessages;
         this.shortMessage = shortMessage;
       }
@@ -282,10 +315,24 @@ var init_abiItem = __esm({
 });
 
 // node_modules/.pnpm/abitype@1.2.3_typescript@5.9.3_zod@3.25.76/node_modules/abitype/dist/esm/human-readable/errors/abiParameter.js
-var InvalidAbiParametersError, InvalidParameterError, SolidityProtectedKeywordError, InvalidModifierError, InvalidFunctionModifierError, InvalidAbiTypeParameterError;
+var InvalidAbiParameterError, InvalidAbiParametersError, InvalidParameterError, SolidityProtectedKeywordError, InvalidModifierError, InvalidFunctionModifierError, InvalidAbiTypeParameterError;
 var init_abiParameter = __esm({
   "node_modules/.pnpm/abitype@1.2.3_typescript@5.9.3_zod@3.25.76/node_modules/abitype/dist/esm/human-readable/errors/abiParameter.js"() {
     init_errors();
+    InvalidAbiParameterError = class extends BaseError {
+      constructor({ param }) {
+        super("Failed to parse ABI parameter.", {
+          details: `parseAbiParameter(${JSON.stringify(param, null, 2)})`,
+          docsPath: "/api/human#parseabiparameter-1"
+        });
+        Object.defineProperty(this, "name", {
+          enumerable: true,
+          configurable: true,
+          writable: true,
+          value: "InvalidAbiParameterError"
+        });
+      }
+    };
     InvalidAbiParametersError = class extends BaseError {
       constructor({ params }) {
         super("Failed to parse ABI parameters.", {
@@ -842,6 +889,27 @@ var init_structs = __esm({
   }
 });
 
+// node_modules/.pnpm/abitype@1.2.3_typescript@5.9.3_zod@3.25.76/node_modules/abitype/dist/esm/human-readable/parseAbi.js
+function parseAbi(signatures) {
+  const structs = parseStructs(signatures);
+  const abi2 = [];
+  const length = signatures.length;
+  for (let i = 0; i < length; i++) {
+    const signature = signatures[i];
+    if (isStructSignature(signature))
+      continue;
+    abi2.push(parseSignature(signature, structs));
+  }
+  return abi2;
+}
+var init_parseAbi = __esm({
+  "node_modules/.pnpm/abitype@1.2.3_typescript@5.9.3_zod@3.25.76/node_modules/abitype/dist/esm/human-readable/parseAbi.js"() {
+    init_signatures();
+    init_structs();
+    init_utils();
+  }
+});
+
 // node_modules/.pnpm/abitype@1.2.3_typescript@5.9.3_zod@3.25.76/node_modules/abitype/dist/esm/human-readable/parseAbiItem.js
 function parseAbiItem(signature) {
   let abiItem;
@@ -865,6 +933,37 @@ function parseAbiItem(signature) {
 var init_parseAbiItem = __esm({
   "node_modules/.pnpm/abitype@1.2.3_typescript@5.9.3_zod@3.25.76/node_modules/abitype/dist/esm/human-readable/parseAbiItem.js"() {
     init_abiItem();
+    init_signatures();
+    init_structs();
+    init_utils();
+  }
+});
+
+// node_modules/.pnpm/abitype@1.2.3_typescript@5.9.3_zod@3.25.76/node_modules/abitype/dist/esm/human-readable/parseAbiParameter.js
+function parseAbiParameter2(param) {
+  let abiParameter;
+  if (typeof param === "string")
+    abiParameter = parseAbiParameter(param, {
+      modifiers
+    });
+  else {
+    const structs = parseStructs(param);
+    const length = param.length;
+    for (let i = 0; i < length; i++) {
+      const signature = param[i];
+      if (isStructSignature(signature))
+        continue;
+      abiParameter = parseAbiParameter(signature, { modifiers, structs });
+      break;
+    }
+  }
+  if (!abiParameter)
+    throw new InvalidAbiParameterError({ param });
+  return abiParameter;
+}
+var init_parseAbiParameter = __esm({
+  "node_modules/.pnpm/abitype@1.2.3_typescript@5.9.3_zod@3.25.76/node_modules/abitype/dist/esm/human-readable/parseAbiParameter.js"() {
+    init_abiParameter();
     init_signatures();
     init_structs();
     init_utils();
@@ -913,8 +1012,30 @@ var init_exports = __esm({
   "node_modules/.pnpm/abitype@1.2.3_typescript@5.9.3_zod@3.25.76/node_modules/abitype/dist/esm/exports/index.js"() {
     init_formatAbiItem();
     init_formatAbiParameters();
+    init_parseAbi();
     init_parseAbiItem();
+    init_parseAbiParameter();
     init_parseAbiParameters();
+    init_abiItem();
+    init_abiParameter();
+    init_signature();
+    init_splitParameters();
+    init_struct();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/getAction.js
+function getAction(client2, actionFn, name) {
+  const action_implicit = client2[actionFn.name];
+  if (typeof action_implicit === "function")
+    return action_implicit;
+  const action_explicit = client2[name];
+  if (typeof action_explicit === "function")
+    return action_explicit;
+  return (params) => actionFn(client2, params);
+}
+var init_getAction = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/getAction.js"() {
   }
 });
 
@@ -977,6 +1098,9 @@ var init_version2 = __esm({
 });
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/errors/base.js
+function setErrorConfig(config) {
+  errorConfig = config;
+}
 function walk(err, fn) {
   if (fn?.(err))
     return err;
@@ -989,7 +1113,7 @@ var init_base = __esm({
   "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/errors/base.js"() {
     init_version2();
     errorConfig = {
-      getDocsUrl: ({ docsBaseUrl, docsPath: docsPath8 = "", docsSlug }) => docsPath8 ? `${docsBaseUrl ?? "https://viem.sh"}${docsPath8}${docsSlug ? `#${docsSlug}` : ""}` : void 0,
+      getDocsUrl: ({ docsBaseUrl, docsPath: docsPath9 = "", docsSlug }) => docsPath9 ? `${docsBaseUrl ?? "https://viem.sh"}${docsPath9}${docsSlug ? `#${docsSlug}` : ""}` : void 0,
       version: `viem@${version2}`
     };
     BaseError2 = class _BaseError extends Error {
@@ -1001,12 +1125,12 @@ var init_base = __esm({
             return args.cause.message;
           return args.details;
         })();
-        const docsPath8 = (() => {
+        const docsPath9 = (() => {
           if (args.cause instanceof _BaseError)
             return args.cause.docsPath || args.docsPath;
           return args.docsPath;
         })();
-        const docsUrl = errorConfig.getDocsUrl?.({ ...args, docsPath: docsPath8 });
+        const docsUrl = errorConfig.getDocsUrl?.({ ...args, docsPath: docsPath9 });
         const message = [
           shortMessage || "An error occurred.",
           "",
@@ -1053,7 +1177,7 @@ var init_base = __esm({
           value: "BaseError"
         });
         this.details = details;
-        this.docsPath = docsPath8;
+        this.docsPath = docsPath9;
         this.metaMessages = args.metaMessages;
         this.name = args.name ?? this.name;
         this.shortMessage = shortMessage;
@@ -1067,31 +1191,42 @@ var init_base = __esm({
 });
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/errors/abi.js
-var AbiConstructorNotFoundError, AbiConstructorParamsNotFoundError, AbiDecodingDataSizeTooSmallError, AbiDecodingZeroDataError, AbiEncodingArrayLengthMismatchError, AbiEncodingBytesSizeMismatchError, AbiEncodingLengthMismatchError, AbiErrorInputsNotFoundError, AbiErrorNotFoundError, AbiErrorSignatureNotFoundError, AbiEventSignatureEmptyTopicsError, AbiEventSignatureNotFoundError, AbiEventNotFoundError, AbiFunctionNotFoundError, AbiFunctionOutputsNotFoundError, AbiFunctionSignatureNotFoundError, AbiItemAmbiguityError, BytesSizeMismatchError, DecodeLogDataMismatch, DecodeLogTopicsMismatch, InvalidAbiEncodingTypeError, InvalidAbiDecodingTypeError, InvalidArrayError, InvalidDefinitionTypeError;
+var AbiConstructorNotFoundError, AbiConstructorParamsNotFoundError, AbiDecodingDataSizeInvalidError, AbiDecodingDataSizeTooSmallError, AbiDecodingZeroDataError, AbiEncodingArrayLengthMismatchError, AbiEncodingBytesSizeMismatchError, AbiEncodingLengthMismatchError, AbiErrorInputsNotFoundError, AbiErrorNotFoundError, AbiErrorSignatureNotFoundError, AbiEventSignatureEmptyTopicsError, AbiEventSignatureNotFoundError, AbiEventNotFoundError, AbiFunctionNotFoundError, AbiFunctionOutputsNotFoundError, AbiFunctionSignatureNotFoundError, AbiItemAmbiguityError, BytesSizeMismatchError, DecodeLogDataMismatch, DecodeLogTopicsMismatch, InvalidAbiEncodingTypeError, InvalidAbiDecodingTypeError, InvalidArrayError, InvalidDefinitionTypeError, UnsupportedPackedAbiType;
 var init_abi = __esm({
   "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/errors/abi.js"() {
     init_formatAbiItem2();
     init_size();
     init_base();
     AbiConstructorNotFoundError = class extends BaseError2 {
-      constructor({ docsPath: docsPath8 }) {
+      constructor({ docsPath: docsPath9 }) {
         super([
           "A constructor was not found on the ABI.",
           "Make sure you are using the correct ABI and that the constructor exists on it."
         ].join("\n"), {
-          docsPath: docsPath8,
+          docsPath: docsPath9,
           name: "AbiConstructorNotFoundError"
         });
       }
     };
     AbiConstructorParamsNotFoundError = class extends BaseError2 {
-      constructor({ docsPath: docsPath8 }) {
+      constructor({ docsPath: docsPath9 }) {
         super([
           "Constructor arguments were provided (`args`), but a constructor parameters (`inputs`) were not found on the ABI.",
           "Make sure you are using the correct ABI, and that the `inputs` attribute on the constructor exists."
         ].join("\n"), {
-          docsPath: docsPath8,
+          docsPath: docsPath9,
           name: "AbiConstructorParamsNotFoundError"
+        });
+      }
+    };
+    AbiDecodingDataSizeInvalidError = class extends BaseError2 {
+      constructor({ data, size: size5 }) {
+        super([
+          `Data size of ${size5} bytes is invalid.`,
+          "Size must be in increments of 32 bytes (size % 32 === 0)."
+        ].join("\n"), {
+          metaMessages: [`Data: ${data} (${size5} bytes)`],
+          name: "AbiDecodingDataSizeInvalidError"
         });
       }
     };
@@ -1159,36 +1294,36 @@ var init_abi = __esm({
       }
     };
     AbiErrorInputsNotFoundError = class extends BaseError2 {
-      constructor(errorName, { docsPath: docsPath8 }) {
+      constructor(errorName, { docsPath: docsPath9 }) {
         super([
           `Arguments (\`args\`) were provided to "${errorName}", but "${errorName}" on the ABI does not contain any parameters (\`inputs\`).`,
           "Cannot encode error result without knowing what the parameter types are.",
           "Make sure you are using the correct ABI and that the inputs exist on it."
         ].join("\n"), {
-          docsPath: docsPath8,
+          docsPath: docsPath9,
           name: "AbiErrorInputsNotFoundError"
         });
       }
     };
     AbiErrorNotFoundError = class extends BaseError2 {
-      constructor(errorName, { docsPath: docsPath8 } = {}) {
+      constructor(errorName, { docsPath: docsPath9 } = {}) {
         super([
           `Error ${errorName ? `"${errorName}" ` : ""}not found on ABI.`,
           "Make sure you are using the correct ABI and that the error exists on it."
         ].join("\n"), {
-          docsPath: docsPath8,
+          docsPath: docsPath9,
           name: "AbiErrorNotFoundError"
         });
       }
     };
     AbiErrorSignatureNotFoundError = class extends BaseError2 {
-      constructor(signature, { docsPath: docsPath8, cause }) {
+      constructor(signature, { docsPath: docsPath9, cause }) {
         super([
           `Encoded error signature "${signature}" not found on ABI.`,
           "Make sure you are using the correct ABI and that the error exists on it.",
           `You can look up the decoded signature here: https://4byte.sourcify.dev/?q=${signature}.`
         ].join("\n"), {
-          docsPath: docsPath8,
+          docsPath: docsPath9,
           name: "AbiErrorSignatureNotFoundError",
           cause
         });
@@ -1202,67 +1337,67 @@ var init_abi = __esm({
       }
     };
     AbiEventSignatureEmptyTopicsError = class extends BaseError2 {
-      constructor({ docsPath: docsPath8 }) {
+      constructor({ docsPath: docsPath9 }) {
         super("Cannot extract event signature from empty topics.", {
-          docsPath: docsPath8,
+          docsPath: docsPath9,
           name: "AbiEventSignatureEmptyTopicsError"
         });
       }
     };
     AbiEventSignatureNotFoundError = class extends BaseError2 {
-      constructor(signature, { docsPath: docsPath8 }) {
+      constructor(signature, { docsPath: docsPath9 }) {
         super([
           `Encoded event signature "${signature}" not found on ABI.`,
           "Make sure you are using the correct ABI and that the event exists on it.",
           `You can look up the signature here: https://4byte.sourcify.dev/?q=${signature}.`
         ].join("\n"), {
-          docsPath: docsPath8,
+          docsPath: docsPath9,
           name: "AbiEventSignatureNotFoundError"
         });
       }
     };
     AbiEventNotFoundError = class extends BaseError2 {
-      constructor(eventName, { docsPath: docsPath8 } = {}) {
+      constructor(eventName, { docsPath: docsPath9 } = {}) {
         super([
           `Event ${eventName ? `"${eventName}" ` : ""}not found on ABI.`,
           "Make sure you are using the correct ABI and that the event exists on it."
         ].join("\n"), {
-          docsPath: docsPath8,
+          docsPath: docsPath9,
           name: "AbiEventNotFoundError"
         });
       }
     };
     AbiFunctionNotFoundError = class extends BaseError2 {
-      constructor(functionName, { docsPath: docsPath8 } = {}) {
+      constructor(functionName, { docsPath: docsPath9 } = {}) {
         super([
           `Function ${functionName ? `"${functionName}" ` : ""}not found on ABI.`,
           "Make sure you are using the correct ABI and that the function exists on it."
         ].join("\n"), {
-          docsPath: docsPath8,
+          docsPath: docsPath9,
           name: "AbiFunctionNotFoundError"
         });
       }
     };
     AbiFunctionOutputsNotFoundError = class extends BaseError2 {
-      constructor(functionName, { docsPath: docsPath8 }) {
+      constructor(functionName, { docsPath: docsPath9 }) {
         super([
           `Function "${functionName}" does not contain any \`outputs\` on ABI.`,
           "Cannot decode function result without knowing what the parameter types are.",
           "Make sure you are using the correct ABI and that the function exists on it."
         ].join("\n"), {
-          docsPath: docsPath8,
+          docsPath: docsPath9,
           name: "AbiFunctionOutputsNotFoundError"
         });
       }
     };
     AbiFunctionSignatureNotFoundError = class extends BaseError2 {
-      constructor(signature, { docsPath: docsPath8 }) {
+      constructor(signature, { docsPath: docsPath9 }) {
         super([
           `Encoded function signature "${signature}" not found on ABI.`,
           "Make sure you are using the correct ABI and that the function exists on it.",
           `You can look up the signature here: https://4byte.sourcify.dev/?q=${signature}.`
         ].join("\n"), {
-          docsPath: docsPath8,
+          docsPath: docsPath9,
           name: "AbiFunctionSignatureNotFoundError"
         });
       }
@@ -1344,19 +1479,19 @@ var init_abi = __esm({
       }
     };
     InvalidAbiEncodingTypeError = class extends BaseError2 {
-      constructor(type, { docsPath: docsPath8 }) {
+      constructor(type, { docsPath: docsPath9 }) {
         super([
           `Type "${type}" is not a valid encoding type.`,
           "Please provide a valid ABI type."
-        ].join("\n"), { docsPath: docsPath8, name: "InvalidAbiEncodingType" });
+        ].join("\n"), { docsPath: docsPath9, name: "InvalidAbiEncodingType" });
       }
     };
     InvalidAbiDecodingTypeError = class extends BaseError2 {
-      constructor(type, { docsPath: docsPath8 }) {
+      constructor(type, { docsPath: docsPath9 }) {
         super([
           `Type "${type}" is not a valid decoding type.`,
           "Please provide a valid ABI type."
-        ].join("\n"), { docsPath: docsPath8, name: "InvalidAbiDecodingType" });
+        ].join("\n"), { docsPath: docsPath9, name: "InvalidAbiDecodingType" });
       }
     };
     InvalidArrayError = class extends BaseError2 {
@@ -1372,6 +1507,28 @@ var init_abi = __esm({
           `"${type}" is not a valid definition type.`,
           'Valid types: "function", "event", "error"'
         ].join("\n"), { name: "InvalidDefinitionTypeError" });
+      }
+    };
+    UnsupportedPackedAbiType = class extends BaseError2 {
+      constructor(type) {
+        super(`Type "${type}" is not supported for packed encoding.`, {
+          name: "UnsupportedPackedAbiType"
+        });
+      }
+    };
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/errors/log.js
+var FilterTypeNotSupportedError;
+var init_log = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/errors/log.js"() {
+    init_base();
+    FilterTypeNotSupportedError = class extends BaseError2 {
+      constructor(type) {
+        super(`Filter type "${type}" is not supported.`, {
+          name: "FilterTypeNotSupportedError"
+        });
       }
     };
   }
@@ -1530,6 +1687,19 @@ function assertSize(hexOrBytes, { size: size5 }) {
       maxSize: size5
     });
 }
+function fromHex(hex, toOrOpts) {
+  const opts = typeof toOrOpts === "string" ? { to: toOrOpts } : toOrOpts;
+  const to = opts.to;
+  if (to === "number")
+    return hexToNumber(hex, opts);
+  if (to === "bigint")
+    return hexToBigInt(hex, opts);
+  if (to === "string")
+    return hexToString(hex, opts);
+  if (to === "boolean")
+    return hexToBool(hex, opts);
+  return hexToBytes(hex, opts);
+}
 function hexToBigInt(hex, opts = {}) {
   const { signed } = opts;
   if (opts.size)
@@ -1568,11 +1738,20 @@ function hexToNumber(hex, opts = {}) {
     });
   return number;
 }
+function hexToString(hex, opts = {}) {
+  let bytes = hexToBytes(hex);
+  if (opts.size) {
+    assertSize(bytes, { size: opts.size });
+    bytes = trim(bytes, { dir: "right" });
+  }
+  return new TextDecoder().decode(bytes);
+}
 var init_fromHex = __esm({
   "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/encoding/fromHex.js"() {
     init_encoding();
     init_size();
     init_trim();
+    init_toBytes();
   }
 });
 
@@ -1813,6 +1992,9 @@ function createView(arr) {
 }
 function rotr(word, shift) {
   return word << 32 - shift | word >>> shift;
+}
+function rotl(word, shift) {
+  return word << shift | word >>> 32 - shift >>> 0;
 }
 function byteSwap(word) {
   return word << 24 & 4278190080 | word << 8 & 16711680 | word >>> 8 & 65280 | word >>> 24 & 255;
@@ -2388,9 +2570,10 @@ var init_slice = __esm({
 });
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/regex.js
-var bytesRegex2, integerRegex2;
+var arrayRegex, bytesRegex2, integerRegex2;
 var init_regex2 = __esm({
   "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/regex.js"() {
+    arrayRegex = /^(.*)\[([0-9]*)\]$/;
     bytesRegex2 = /^bytes([1-9]|1[0-9]|2[0-9]|3[0-2])?$/;
     integerRegex2 = /^(u?int)(8|16|24|32|40|48|56|64|72|80|88|96|104|112|120|128|136|144|152|160|168|176|184|192|200|208|216|224|232|240|248|256)?$/;
   }
@@ -2810,6 +2993,115 @@ var init_getAbiItem = __esm({
   }
 });
 
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/abi/encodeEventTopics.js
+function encodeEventTopics(parameters) {
+  const { abi: abi2, eventName, args } = parameters;
+  let abiItem = abi2[0];
+  if (eventName) {
+    const item = getAbiItem({ abi: abi2, name: eventName });
+    if (!item)
+      throw new AbiEventNotFoundError(eventName, { docsPath });
+    abiItem = item;
+  }
+  if (abiItem.type !== "event")
+    throw new AbiEventNotFoundError(void 0, { docsPath });
+  let topics = [];
+  if (args && "inputs" in abiItem) {
+    const indexedInputs = abiItem.inputs?.filter((param) => "indexed" in param && param.indexed);
+    const args_ = Array.isArray(args) ? args : Object.values(args).length > 0 ? indexedInputs?.map((x) => args[x.name]) ?? [] : [];
+    if (args_.length > 0) {
+      topics = indexedInputs?.map((param, i) => {
+        if (Array.isArray(args_[i]))
+          return args_[i].map((_, j) => encodeArg({ param, value: args_[i][j] }));
+        return typeof args_[i] !== "undefined" && args_[i] !== null ? encodeArg({ param, value: args_[i] }) : null;
+      }) ?? [];
+    }
+  }
+  if (abiItem.anonymous)
+    return topics;
+  const definition = formatAbiItem2(abiItem);
+  const signature = toEventSelector(definition);
+  return [signature, ...topics];
+}
+function encodeArg({ param, value }) {
+  if (param.type === "string")
+    return keccak256(stringToBytes(value));
+  if (param.type === "bytes")
+    return keccak256(toBytes(value));
+  if (param.type === "tuple" || param.type.match(/^(.*)\[(\d+)?\]$/))
+    throw new FilterTypeNotSupportedError(param.type);
+  return encodeAbiParameters([param], [value]);
+}
+var docsPath;
+var init_encodeEventTopics = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/abi/encodeEventTopics.js"() {
+    init_abi();
+    init_log();
+    init_toBytes();
+    init_keccak256();
+    init_toEventSelector();
+    init_encodeAbiParameters();
+    init_formatAbiItem2();
+    init_getAbiItem();
+    docsPath = "/docs/contract/encodeEventTopics";
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/filters/createFilterRequestScope.js
+function createFilterRequestScope(client2, { method }) {
+  const requestMap = {};
+  if (client2.transport.type === "fallback")
+    client2.transport.onResponse?.(({ method: method_, response: id, status, transport }) => {
+      if (status === "success" && method === method_)
+        requestMap[id] = transport.request;
+    });
+  return ((id) => requestMap[id] || client2.request);
+}
+var init_createFilterRequestScope = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/filters/createFilterRequestScope.js"() {
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/createContractEventFilter.js
+async function createContractEventFilter(client2, parameters) {
+  const { address, abi: abi2, args, eventName, fromBlock, strict, toBlock } = parameters;
+  const getRequest = createFilterRequestScope(client2, {
+    method: "eth_newFilter"
+  });
+  const topics = eventName ? encodeEventTopics({
+    abi: abi2,
+    args,
+    eventName
+  }) : void 0;
+  const id = await client2.request({
+    method: "eth_newFilter",
+    params: [
+      {
+        address,
+        fromBlock: typeof fromBlock === "bigint" ? numberToHex(fromBlock) : fromBlock,
+        toBlock: typeof toBlock === "bigint" ? numberToHex(toBlock) : toBlock,
+        topics
+      }
+    ]
+  });
+  return {
+    abi: abi2,
+    args,
+    eventName,
+    id,
+    request: getRequest(id),
+    strict: Boolean(strict),
+    type: "event"
+  };
+}
+var init_createContractEventFilter = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/createContractEventFilter.js"() {
+    init_encodeEventTopics();
+    init_toHex();
+    init_createFilterRequestScope();
+  }
+});
+
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/accounts/utils/parseAccount.js
 function parseAccount(account) {
   if (typeof account === "string")
@@ -3113,6 +3405,19 @@ var init_cursor2 = __esm({
 });
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/encoding/fromBytes.js
+function fromBytes(bytes, toOrOpts) {
+  const opts = typeof toOrOpts === "string" ? { to: toOrOpts } : toOrOpts;
+  const to = opts.to;
+  if (to === "number")
+    return bytesToNumber(bytes, opts);
+  if (to === "bigint")
+    return bytesToBigInt(bytes, opts);
+  if (to === "boolean")
+    return bytesToBool(bytes, opts);
+  if (to === "string")
+    return bytesToString(bytes, opts);
+  return bytesToHex(bytes, opts);
+}
 function bytesToBigInt(bytes, opts = {}) {
   if (typeof opts.size !== "undefined")
     assertSize(bytes, { size: opts.size });
@@ -3515,6 +3820,9 @@ function carry(digits) {
 function fromEther(ether, unit = "wei") {
   return from(ether, exponents.ether - exponents[unit]);
 }
+function fromGwei(gwei, unit = "wei") {
+  return from(gwei, exponents.gwei - exponents[unit]);
+}
 var exponents, InvalidDecimalNumberError, InvalidDecimalsError;
 var init_Value = __esm({
   "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/unit/Value.js"() {
@@ -3632,12 +3940,20 @@ function prettyPrint(args) {
   const maxLength = entries.reduce((acc, [key]) => Math.max(acc, key.length), 0);
   return entries.map(([key, value]) => `  ${`${key}:`.padEnd(maxLength + 1)}  ${value}`).join("\n");
 }
-var FeePayerNonceMismatchError, InvalidLegacyVError, InvalidYParityError, InvalidSerializableTransactionError, InvalidStorageKeySizeError, TransactionExecutionError, TransactionNotFoundError, TransactionReceiptNotFoundError, TransactionReceiptRevertedError, WaitForTransactionReceiptTimeoutError;
+var FeeConflictError, FeePayerNonceMismatchError, InvalidLegacyVError, InvalidYParityError, InvalidSerializableTransactionError, InvalidSerializedTransactionTypeError, InvalidSerializedTransactionError, InvalidStorageKeySizeError, TransactionExecutionError, TransactionNotFoundError, TransactionReceiptNotFoundError, TransactionReceiptRevertedError, WaitForTransactionReceiptTimeoutError;
 var init_transaction = __esm({
   "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/errors/transaction.js"() {
     init_formatEther();
     init_formatGwei();
     init_base();
+    FeeConflictError = class extends BaseError2 {
+      constructor() {
+        super([
+          "Cannot specify both a `gasPrice` and a `maxFeePerGas`/`maxPriorityFeePerGas`.",
+          "Use `maxFeePerGas`/`maxPriorityFeePerGas` for EIP-1559 compatible networks, and `gasPrice` for others."
+        ].join("\n"), { name: "FeeConflictError" });
+      }
+    };
     FeePayerNonceMismatchError = class extends BaseError2 {
       constructor({ filledNonce, requestedNonce }) {
         super("The filled transaction nonce does not match the requested nonce.", {
@@ -3684,13 +4000,53 @@ var init_transaction = __esm({
         });
       }
     };
+    InvalidSerializedTransactionTypeError = class extends BaseError2 {
+      constructor({ serializedType }) {
+        super(`Serialized transaction type "${serializedType}" is invalid.`, {
+          name: "InvalidSerializedTransactionType"
+        });
+        Object.defineProperty(this, "serializedType", {
+          enumerable: true,
+          configurable: true,
+          writable: true,
+          value: void 0
+        });
+        this.serializedType = serializedType;
+      }
+    };
+    InvalidSerializedTransactionError = class extends BaseError2 {
+      constructor({ attributes, serializedTransaction, type }) {
+        const missing = Object.entries(attributes).map(([key, value]) => typeof value === "undefined" ? key : void 0).filter(Boolean);
+        super(`Invalid serialized transaction of type "${type}" was provided.`, {
+          metaMessages: [
+            `Serialized Transaction: "${serializedTransaction}"`,
+            missing.length > 0 ? `Missing Attributes: ${missing.join(", ")}` : ""
+          ].filter(Boolean),
+          name: "InvalidSerializedTransactionError"
+        });
+        Object.defineProperty(this, "serializedTransaction", {
+          enumerable: true,
+          configurable: true,
+          writable: true,
+          value: void 0
+        });
+        Object.defineProperty(this, "type", {
+          enumerable: true,
+          configurable: true,
+          writable: true,
+          value: void 0
+        });
+        this.serializedTransaction = serializedTransaction;
+        this.type = type;
+      }
+    };
     InvalidStorageKeySizeError = class extends BaseError2 {
       constructor({ storageKey }) {
         super(`Size for storage key "${storageKey}" is invalid. Expected 32 bytes. Got ${Math.floor((storageKey.length - 2) / 2)} bytes.`, { name: "InvalidStorageKeySizeError" });
       }
     };
     TransactionExecutionError = class extends BaseError2 {
-      constructor(cause, { account, docsPath: docsPath8, chain: chain2, data, gas, gasPrice, maxFeePerGas, maxPriorityFeePerGas, nonce, to, value }) {
+      constructor(cause, { account, docsPath: docsPath9, chain: chain2, data, gas, gasPrice, maxFeePerGas, maxPriorityFeePerGas, nonce, to, value }) {
         const prettyArgs = prettyPrint({
           chain: chain2 && `${chain2?.name} (id: ${chain2?.id})`,
           from: account?.address,
@@ -3705,7 +4061,7 @@ var init_transaction = __esm({
         });
         super(cause.shortMessage, {
           cause,
-          docsPath: docsPath8,
+          docsPath: docsPath9,
           metaMessages: [
             ...cause.metaMessages ? [...cause.metaMessages, " "] : [],
             "Request Arguments:",
@@ -3824,7 +4180,7 @@ var init_contract = __esm({
     init_transaction();
     init_utils3();
     CallExecutionError = class extends BaseError2 {
-      constructor(cause, { account: account_, docsPath: docsPath8, chain: chain2, data, gas, gasPrice, maxFeePerGas, maxPriorityFeePerGas, nonce, to, value, stateOverride }) {
+      constructor(cause, { account: account_, docsPath: docsPath9, chain: chain2, data, gas, gasPrice, maxFeePerGas, maxPriorityFeePerGas, nonce, to, value, stateOverride }) {
         const account = account_ ? parseAccount(account_) : void 0;
         let prettyArgs = prettyPrint({
           from: account?.address,
@@ -3843,7 +4199,7 @@ ${prettyStateOverride(stateOverride)}`;
         }
         super(cause.shortMessage, {
           cause,
-          docsPath: docsPath8,
+          docsPath: docsPath9,
           metaMessages: [
             ...cause.metaMessages ? [...cause.metaMessages, " "] : [],
             "Raw Call Arguments:",
@@ -3861,7 +4217,7 @@ ${prettyStateOverride(stateOverride)}`;
       }
     };
     ContractFunctionExecutionError = class extends BaseError2 {
-      constructor(cause, { abi: abi2, args, contractAddress, docsPath: docsPath8, functionName, sender }) {
+      constructor(cause, { abi: abi2, args, contractAddress, docsPath: docsPath9, functionName, sender }) {
         const abiItem = getAbiItem({ abi: abi2, args, name: functionName });
         const formattedArgs = abiItem ? formatAbiItemWithArgs({
           abiItem,
@@ -3878,7 +4234,7 @@ ${prettyStateOverride(stateOverride)}`;
         });
         super(cause.shortMessage || `An unknown error occurred while executing the contract function "${functionName}".`, {
           cause,
-          docsPath: docsPath8,
+          docsPath: docsPath9,
           metaMessages: [
             ...cause.metaMessages ? [...cause.metaMessages, " "] : [],
             prettyArgs && "Contract Call:",
@@ -4064,7 +4420,7 @@ ${prettyStateOverride(stateOverride)}`;
 });
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/errors/request.js
-var HttpRequestError, ResponseBodyTooLargeError, RpcRequestError, TimeoutError;
+var HttpRequestError, ResponseBodyTooLargeError, WebSocketRequestError, RpcRequestError, SocketClosedError, TimeoutError;
 var init_request = __esm({
   "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/errors/request.js"() {
     init_stringify();
@@ -4134,6 +4490,26 @@ var init_request = __esm({
         this.size = size5;
       }
     };
+    WebSocketRequestError = class extends BaseError2 {
+      constructor({ body, cause, details, url }) {
+        super("WebSocket request failed.", {
+          cause,
+          details,
+          metaMessages: [
+            `URL: ${getUrl(url)}`,
+            body && `Request body: ${stringify(body)}`
+          ].filter(Boolean),
+          name: "WebSocketRequestError"
+        });
+        Object.defineProperty(this, "url", {
+          enumerable: true,
+          configurable: true,
+          writable: true,
+          value: void 0
+        });
+        this.url = url;
+      }
+    };
     RpcRequestError = class extends BaseError2 {
       constructor({ body, error, headers, status, url }) {
         super("RPC Request failed.", {
@@ -4183,6 +4559,21 @@ var init_request = __esm({
         this.url = url;
       }
     };
+    SocketClosedError = class extends BaseError2 {
+      constructor({ url } = {}) {
+        super("The socket has been closed.", {
+          metaMessages: [url && `URL: ${getUrl(url)}`].filter(Boolean),
+          name: "SocketClosedError"
+        });
+        Object.defineProperty(this, "url", {
+          enumerable: true,
+          configurable: true,
+          writable: true,
+          value: void 0
+        });
+        this.url = url;
+      }
+    };
     TimeoutError = class extends BaseError2 {
       constructor({ body, url }) {
         super("The request took too long to respond.", {
@@ -4210,10 +4601,10 @@ var init_rpc = __esm({
     init_request();
     unknownErrorCode = -1;
     RpcError = class extends BaseError2 {
-      constructor(cause, { code, docsPath: docsPath8, metaMessages, name, shortMessage }) {
+      constructor(cause, { code, docsPath: docsPath9, metaMessages, name, shortMessage }) {
         super(shortMessage, {
           cause,
-          docsPath: docsPath8,
+          docsPath: docsPath9,
           metaMessages: metaMessages || cause?.metaMessages,
           name: name || "RpcError"
         });
@@ -4646,6 +5037,71 @@ var init_rpc = __esm({
         super(cause, {
           name: "UnknownRpcError",
           shortMessage: "An unknown RPC error occurred."
+        });
+      }
+    };
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/errors/getContractError.js
+function getContractError(err, { abi: abi2, address, args, docsPath: docsPath9, functionName, sender }) {
+  const error = err instanceof RawContractError ? err : err instanceof BaseError2 ? err.walk((err2) => typeof err2 === "object" && err2 !== null && "data" in err2) || err.walk() : {};
+  const { code, data, details, message, shortMessage } = error;
+  const cause = (() => {
+    if (err instanceof AbiDecodingZeroDataError)
+      return new ContractFunctionZeroDataError({ functionName, cause: err });
+    if ([EXECUTION_REVERTED_ERROR_CODE, InternalRpcError.code].includes(code) && (data || details || message || shortMessage) || code === InvalidInputRpcError.code && details === "execution reverted" && data) {
+      return new ContractFunctionRevertedError({
+        abi: abi2,
+        data: typeof data === "object" ? data.data : data,
+        functionName,
+        message: error instanceof RpcRequestError ? details : shortMessage ?? message,
+        cause: err
+      });
+    }
+    return err;
+  })();
+  return new ContractFunctionExecutionError(cause, {
+    abi: abi2,
+    args,
+    contractAddress: address,
+    docsPath: docsPath9,
+    functionName,
+    sender
+  });
+}
+var EXECUTION_REVERTED_ERROR_CODE;
+var init_getContractError = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/errors/getContractError.js"() {
+    init_abi();
+    init_base();
+    init_contract();
+    init_request();
+    init_rpc();
+    EXECUTION_REVERTED_ERROR_CODE = 3;
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/accounts/utils/publicKeyToAddress.js
+function publicKeyToAddress(publicKey) {
+  if (publicKey.length !== 132 || !publicKey.startsWith("0x04"))
+    throw new InvalidPublicKeyError({ publicKey });
+  const address = keccak256(`0x${publicKey.substring(4)}`).substring(26);
+  return checksumAddress(`0x${address}`);
+}
+var InvalidPublicKeyError;
+var init_publicKeyToAddress = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/accounts/utils/publicKeyToAddress.js"() {
+    init_base();
+    init_getAddress();
+    init_keccak256();
+    InvalidPublicKeyError = class extends BaseError2 {
+      constructor({ publicKey }) {
+        super(`Public key "${publicKey}" is invalid.`, {
+          metaMessages: [
+            "- Public key must be uncompressed: 65 bytes with a `0x04` prefix."
+          ],
+          name: "publicKeyToAddress.InvalidPublicKeyError"
         });
       }
     };
@@ -5134,7 +5590,7 @@ function createHmacDrbg(hashLen, qByteLen, hmacFn) {
   let v = u8n(hashLen);
   let k = u8n(hashLen);
   let i = 0;
-  const reset = () => {
+  const reset2 = () => {
     v.fill(1);
     k.fill(0);
     i = 0;
@@ -5162,12 +5618,12 @@ function createHmacDrbg(hashLen, qByteLen, hmacFn) {
     return concatBytes3(...out);
   };
   const genUntil = (seed, pred) => {
-    reset();
+    reset2();
     reseed(seed);
     let res = void 0;
     while (!(res = pred(gen2())))
       reseed();
-    reset();
+    reset2();
     return res;
   };
   return genUntil;
@@ -5527,7 +5983,7 @@ function calcWOpts(W, scalarBits) {
   const shiftBy = BigInt(W);
   return { windows, windowSize, mask, maxNumber, shiftBy };
 }
-function calcOffsets(n, window, wOpts) {
+function calcOffsets(n, window2, wOpts) {
   const { windowSize, mask, maxNumber, shiftBy } = wOpts;
   let wbits = Number(n & mask);
   let nextN = n >> shiftBy;
@@ -5535,11 +5991,11 @@ function calcOffsets(n, window, wOpts) {
     wbits -= maxNumber;
     nextN += _1n4;
   }
-  const offsetStart = window * windowSize;
+  const offsetStart = window2 * windowSize;
   const offset = offsetStart + Math.abs(wbits) - 1;
   const isZero = wbits === 0;
   const isNeg = wbits < 0;
-  const isNegF = window % 2 !== 0;
+  const isNegF = window2 % 2 !== 0;
   const offsetF = offsetStart;
   return { nextN, offset, isZero, isNeg, isNegF, offsetF };
 }
@@ -5596,7 +6052,7 @@ function wNAF(c, bits) {
       const points = [];
       let p = elm;
       let base = p;
-      for (let window = 0; window < windows; window++) {
+      for (let window2 = 0; window2 < windows; window2++) {
         base = p;
         points.push(base);
         for (let i = 1; i < windowSize; i++) {
@@ -5618,8 +6074,8 @@ function wNAF(c, bits) {
       let p = c.ZERO;
       let f = c.BASE;
       const wo = calcWOpts(W, bits);
-      for (let window = 0; window < wo.windows; window++) {
-        const { nextN, offset, isZero, isNeg, isNegF, offsetF } = calcOffsets(n, window, wo);
+      for (let window2 = 0; window2 < wo.windows; window2++) {
+        const { nextN, offset, isZero, isNeg, isNegF, offsetF } = calcOffsets(n, window2, wo);
         n = nextN;
         if (isZero) {
           f = f.add(constTimeNegate(isNegF, precomputes[offsetF]));
@@ -5639,10 +6095,10 @@ function wNAF(c, bits) {
      */
     wNAFUnsafe(W, precomputes, n, acc = c.ZERO) {
       const wo = calcWOpts(W, bits);
-      for (let window = 0; window < wo.windows; window++) {
+      for (let window2 = 0; window2 < wo.windows; window2++) {
         if (n === _0n4)
           break;
-        const { nextN, offset, isZero, isNeg } = calcOffsets(n, window, wo);
+        const { nextN, offset, isZero, isNeg } = calcOffsets(n, window2, wo);
         n = nextN;
         if (isZero) {
           continue;
@@ -5793,7 +6249,7 @@ function weierstrassPoints(opts) {
     const a = point.toAffine();
     return concatBytes3(Uint8Array.from([4]), Fp.toBytes(a.x), Fp.toBytes(a.y));
   });
-  const fromBytes5 = CURVE.fromBytes || ((bytes) => {
+  const fromBytes6 = CURVE.fromBytes || ((bytes) => {
     const tail = bytes.subarray(1);
     const x = Fp.fromBytes(tail.subarray(0, Fp.BYTES));
     const y = Fp.fromBytes(tail.subarray(Fp.BYTES, 2 * Fp.BYTES));
@@ -5921,7 +6377,7 @@ function weierstrassPoints(opts) {
      * @param hex short/long ECDSA hex
      */
     static fromHex(hex) {
-      const P = Point2.fromAffine(fromBytes5(ensureBytes("pointHex", hex)));
+      const P = Point2.fromAffine(fromBytes6(ensureBytes("pointHex", hex)));
       P.assertValidity();
       return P;
     }
@@ -7150,6 +7606,250 @@ var init_secp256k1 = __esm({
   }
 });
 
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/signature/recoverPublicKey.js
+async function recoverPublicKey({ hash: hash3, signature }) {
+  const hashHex = isHex(hash3) ? hash3 : toHex(hash3);
+  const { secp256k1: secp256k12 } = await Promise.resolve().then(() => (init_secp256k1(), secp256k1_exports));
+  const signature_ = (() => {
+    if (typeof signature === "object" && "r" in signature && "s" in signature) {
+      const { r, s, v, yParity } = signature;
+      const recoveryBit2 = (() => {
+        if (yParity === void 0 && v !== void 0 && v >= 35n)
+          return v % 2n === 0n ? 1 : 0;
+        return toRecoveryBit(Number(yParity ?? v));
+      })();
+      return new secp256k12.Signature(hexToBigInt(r), hexToBigInt(s)).addRecoveryBit(recoveryBit2);
+    }
+    const signatureHex = isHex(signature) ? signature : toHex(signature);
+    if (size(signatureHex) !== 65)
+      throw new Error("invalid signature length");
+    const yParityOrV = hexToNumber(`0x${signatureHex.slice(130)}`);
+    const recoveryBit = toRecoveryBit(yParityOrV);
+    return secp256k12.Signature.fromCompact(signatureHex.substring(2, 130)).addRecoveryBit(recoveryBit);
+  })();
+  const publicKey = signature_.recoverPublicKey(hashHex.substring(2)).toHex(false);
+  return `0x${publicKey}`;
+}
+function toRecoveryBit(yParityOrV) {
+  if (yParityOrV === 0 || yParityOrV === 1)
+    return yParityOrV;
+  if (yParityOrV === 27)
+    return 0;
+  if (yParityOrV === 28)
+    return 1;
+  throw new Error("Invalid yParityOrV value");
+}
+var init_recoverPublicKey = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/signature/recoverPublicKey.js"() {
+    init_isHex();
+    init_size();
+    init_fromHex();
+    init_toHex();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/signature/recoverAddress.js
+async function recoverAddress({ hash: hash3, signature }) {
+  return publicKeyToAddress(await recoverPublicKey({ hash: hash3, signature }));
+}
+var init_recoverAddress = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/signature/recoverAddress.js"() {
+    init_publicKeyToAddress();
+    init_recoverPublicKey();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/encoding/toRlp.js
+function toRlp(bytes, to = "hex") {
+  const encodable = getEncodable(bytes);
+  const cursor = createCursor(new Uint8Array(encodable.length));
+  encodable.encode(cursor);
+  if (to === "hex")
+    return bytesToHex(cursor.bytes);
+  return cursor.bytes;
+}
+function bytesToRlp(bytes, to = "bytes") {
+  return toRlp(bytes, to);
+}
+function hexToRlp(hex, to = "hex") {
+  return toRlp(hex, to);
+}
+function getEncodable(bytes) {
+  if (Array.isArray(bytes))
+    return getEncodableList(bytes.map((x) => getEncodable(x)));
+  return getEncodableBytes(bytes);
+}
+function getEncodableList(list) {
+  const bodyLength = list.reduce((acc, x) => acc + x.length, 0);
+  const sizeOfBodyLength = getSizeOfLength(bodyLength);
+  const length = (() => {
+    if (bodyLength <= 55)
+      return 1 + bodyLength;
+    return 1 + sizeOfBodyLength + bodyLength;
+  })();
+  return {
+    length,
+    encode(cursor) {
+      if (bodyLength <= 55) {
+        cursor.pushByte(192 + bodyLength);
+      } else {
+        cursor.pushByte(192 + 55 + sizeOfBodyLength);
+        if (sizeOfBodyLength === 1)
+          cursor.pushUint8(bodyLength);
+        else if (sizeOfBodyLength === 2)
+          cursor.pushUint16(bodyLength);
+        else if (sizeOfBodyLength === 3)
+          cursor.pushUint24(bodyLength);
+        else
+          cursor.pushUint32(bodyLength);
+      }
+      for (const { encode: encode5 } of list) {
+        encode5(cursor);
+      }
+    }
+  };
+}
+function getEncodableBytes(bytesOrHex) {
+  const bytes = typeof bytesOrHex === "string" ? hexToBytes(bytesOrHex) : bytesOrHex;
+  const sizeOfBytesLength = getSizeOfLength(bytes.length);
+  const length = (() => {
+    if (bytes.length === 1 && bytes[0] < 128)
+      return 1;
+    if (bytes.length <= 55)
+      return 1 + bytes.length;
+    return 1 + sizeOfBytesLength + bytes.length;
+  })();
+  return {
+    length,
+    encode(cursor) {
+      if (bytes.length === 1 && bytes[0] < 128) {
+        cursor.pushBytes(bytes);
+      } else if (bytes.length <= 55) {
+        cursor.pushByte(128 + bytes.length);
+        cursor.pushBytes(bytes);
+      } else {
+        cursor.pushByte(128 + 55 + sizeOfBytesLength);
+        if (sizeOfBytesLength === 1)
+          cursor.pushUint8(bytes.length);
+        else if (sizeOfBytesLength === 2)
+          cursor.pushUint16(bytes.length);
+        else if (sizeOfBytesLength === 3)
+          cursor.pushUint24(bytes.length);
+        else
+          cursor.pushUint32(bytes.length);
+        cursor.pushBytes(bytes);
+      }
+    }
+  };
+}
+function getSizeOfLength(length) {
+  if (length < 2 ** 8)
+    return 1;
+  if (length < 2 ** 16)
+    return 2;
+  if (length < 2 ** 24)
+    return 3;
+  if (length < 2 ** 32)
+    return 4;
+  throw new BaseError2("Length is too large.");
+}
+var init_toRlp = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/encoding/toRlp.js"() {
+    init_base();
+    init_cursor2();
+    init_toBytes();
+    init_toHex();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/authorization/hashAuthorization.js
+function hashAuthorization(parameters) {
+  const { chainId: chainId2, nonce, to } = parameters;
+  const address = parameters.contractAddress ?? parameters.address;
+  const hash3 = keccak256(concatHex([
+    "0x05",
+    toRlp([
+      chainId2 ? numberToHex(chainId2) : "0x",
+      address,
+      nonce ? numberToHex(nonce) : "0x"
+    ])
+  ]));
+  if (to === "bytes")
+    return hexToBytes(hash3);
+  return hash3;
+}
+var init_hashAuthorization = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/authorization/hashAuthorization.js"() {
+    init_concat();
+    init_toBytes();
+    init_toHex();
+    init_toRlp();
+    init_keccak256();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/authorization/recoverAuthorizationAddress.js
+async function recoverAuthorizationAddress(parameters) {
+  const { authorization } = parameters;
+  const signature = parameters.signature ?? authorization;
+  if (typeof signature === "object" && typeof signature.yParity === "number" && signature.yParity !== 0 && signature.yParity !== 1)
+    throw new InvalidYParityError({ yParity: BigInt(signature.yParity) });
+  return recoverAddress({
+    hash: hashAuthorization(authorization),
+    signature
+  });
+}
+var init_recoverAuthorizationAddress = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/authorization/recoverAuthorizationAddress.js"() {
+    init_transaction();
+    init_recoverAddress();
+    init_hashAuthorization();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/errors/estimateGas.js
+var EstimateGasExecutionError;
+var init_estimateGas = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/errors/estimateGas.js"() {
+    init_formatEther();
+    init_formatGwei();
+    init_base();
+    init_transaction();
+    EstimateGasExecutionError = class extends BaseError2 {
+      constructor(cause, { account, docsPath: docsPath9, chain: chain2, data, gas, gasPrice, maxFeePerGas, maxPriorityFeePerGas, nonce, to, value }) {
+        const prettyArgs = prettyPrint({
+          from: account?.address,
+          to,
+          value: typeof value !== "undefined" && `${formatEther2(value)} ${chain2?.nativeCurrency?.symbol || "ETH"}`,
+          data,
+          gas,
+          gasPrice: typeof gasPrice !== "undefined" && `${formatGwei2(gasPrice)} gwei`,
+          maxFeePerGas: typeof maxFeePerGas !== "undefined" && `${formatGwei2(maxFeePerGas)} gwei`,
+          maxPriorityFeePerGas: typeof maxPriorityFeePerGas !== "undefined" && `${formatGwei2(maxPriorityFeePerGas)} gwei`,
+          nonce
+        });
+        super(cause.shortMessage, {
+          cause,
+          docsPath: docsPath9,
+          metaMessages: [
+            ...cause.metaMessages ? [...cause.metaMessages, " "] : [],
+            "Estimate Gas Arguments:",
+            prettyArgs
+          ].filter(Boolean),
+          name: "EstimateGasExecutionError"
+        });
+        Object.defineProperty(this, "cause", {
+          enumerable: true,
+          configurable: true,
+          writable: true,
+          value: void 0
+        });
+        this.cause = cause;
+      }
+    };
+  }
+});
+
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/errors/node.js
 var ExecutionRevertedError, FeeCapTooHighError, FeeCapTooLowError, NonceTooHighError, NonceTooLowError, NonceMaxValueError, InsufficientFundsError, IntrinsicGasTooHighError, IntrinsicGasTooLowError, TransactionTypeNotSupportedError, TipAboveFeeCapError, UnknownNodeError;
 var init_node = __esm({
@@ -7391,6 +8091,27 @@ var init_getNodeError = __esm({
   }
 });
 
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/errors/getEstimateGasError.js
+function getEstimateGasError(err, { docsPath: docsPath9, ...args }) {
+  const cause = (() => {
+    const cause2 = getNodeError(err, args);
+    if (cause2 instanceof UnknownNodeError)
+      return err;
+    return cause2;
+  })();
+  return new EstimateGasExecutionError(cause, {
+    docsPath: docsPath9,
+    ...args
+  });
+}
+var init_getEstimateGasError = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/errors/getEstimateGasError.js"() {
+    init_estimateGas();
+    init_node();
+    init_getNodeError();
+  }
+});
+
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/formatters/extract.js
 function extract(value_, { format: format2 }) {
   if (!format2)
@@ -7411,6 +8132,32 @@ function extract(value_, { format: format2 }) {
 }
 var init_extract = __esm({
   "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/formatters/extract.js"() {
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/formatters/formatter.js
+function defineFormatter(type, format2) {
+  return ({ exclude, format: overrides }) => {
+    return {
+      exclude,
+      format: (args, action) => {
+        const formatted = format2(args, action);
+        if (exclude) {
+          for (const key of exclude) {
+            delete formatted[key];
+          }
+        }
+        return {
+          ...formatted,
+          ...overrides(args, action)
+        };
+      },
+      type
+    };
+  };
+}
+var init_formatter = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/formatters/formatter.js"() {
   }
 });
 
@@ -7466,10 +8213,11 @@ function formatAuthorizationList(authorizationList) {
     ...typeof authorization.v !== "undefined" && typeof authorization.yParity === "undefined" ? { v: numberToHex(authorization.v) } : {}
   }));
 }
-var rpcTransactionType;
+var rpcTransactionType, defineTransactionRequest;
 var init_transactionRequest = __esm({
   "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/formatters/transactionRequest.js"() {
     init_toHex();
+    init_formatter();
     rpcTransactionType = {
       legacy: "0x0",
       eip2930: "0x1",
@@ -7477,6 +8225,7 @@ var init_transactionRequest = __esm({
       eip4844: "0x3",
       eip7702: "0x4"
     };
+    defineTransactionRequest = /* @__PURE__ */ defineFormatter("transactionRequest", formatTransactionRequest);
   }
 });
 
@@ -7668,6 +8417,317 @@ var init_assertRequest = __esm({
   }
 });
 
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/errors/fee.js
+var BaseFeeScalarError, Eip1559FeesNotSupportedError, MaxFeePerGasTooLowError;
+var init_fee = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/errors/fee.js"() {
+    init_formatGwei();
+    init_base();
+    BaseFeeScalarError = class extends BaseError2 {
+      constructor() {
+        super("`baseFeeMultiplier` must be greater than 1.", {
+          name: "BaseFeeScalarError"
+        });
+      }
+    };
+    Eip1559FeesNotSupportedError = class extends BaseError2 {
+      constructor() {
+        super("Chain does not support EIP-1559 fees.", {
+          name: "Eip1559FeesNotSupportedError"
+        });
+      }
+    };
+    MaxFeePerGasTooLowError = class extends BaseError2 {
+      constructor({ maxPriorityFeePerGas }) {
+        super(`\`maxFeePerGas\` cannot be less than the \`maxPriorityFeePerGas\` (${formatGwei2(maxPriorityFeePerGas)} gwei).`, { name: "MaxFeePerGasTooLowError" });
+      }
+    };
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/errors/block.js
+var BlockNotFoundError;
+var init_block = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/errors/block.js"() {
+    init_base();
+    BlockNotFoundError = class extends BaseError2 {
+      constructor({ blockHash, blockNumber }) {
+        let identifier = "Block";
+        if (blockHash)
+          identifier = `Block at hash "${blockHash}"`;
+        if (blockNumber)
+          identifier = `Block at number "${blockNumber}"`;
+        super(`${identifier} could not be found.`, { name: "BlockNotFoundError" });
+      }
+    };
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/formatters/transaction.js
+function formatTransaction(transaction, _) {
+  const transaction_ = {
+    ...transaction,
+    blockHash: transaction.blockHash ? transaction.blockHash : null,
+    blockNumber: transaction.blockNumber ? BigInt(transaction.blockNumber) : null,
+    ...transaction.blockTimestamp != null && {
+      blockTimestamp: BigInt(transaction.blockTimestamp)
+    },
+    chainId: transaction.chainId ? hexToNumber(transaction.chainId) : void 0,
+    gas: transaction.gas ? BigInt(transaction.gas) : void 0,
+    gasPrice: transaction.gasPrice ? BigInt(transaction.gasPrice) : void 0,
+    maxFeePerBlobGas: transaction.maxFeePerBlobGas ? BigInt(transaction.maxFeePerBlobGas) : void 0,
+    maxFeePerGas: transaction.maxFeePerGas ? BigInt(transaction.maxFeePerGas) : void 0,
+    maxPriorityFeePerGas: transaction.maxPriorityFeePerGas ? BigInt(transaction.maxPriorityFeePerGas) : void 0,
+    nonce: transaction.nonce ? hexToNumber(transaction.nonce) : void 0,
+    to: transaction.to ? transaction.to : null,
+    transactionIndex: transaction.transactionIndex ? Number(transaction.transactionIndex) : null,
+    type: transaction.type ? transactionType[transaction.type] : void 0,
+    typeHex: transaction.type ? transaction.type : void 0,
+    value: transaction.value ? BigInt(transaction.value) : void 0,
+    v: transaction.v ? BigInt(transaction.v) : void 0
+  };
+  if (transaction.authorizationList)
+    transaction_.authorizationList = formatAuthorizationList2(transaction.authorizationList);
+  transaction_.yParity = (() => {
+    if (transaction.yParity)
+      return Number(transaction.yParity);
+    if (typeof transaction_.v === "bigint") {
+      if (transaction_.v === 0n || transaction_.v === 27n)
+        return 0;
+      if (transaction_.v === 1n || transaction_.v === 28n)
+        return 1;
+      if (transaction_.v >= 35n)
+        return transaction_.v % 2n === 0n ? 1 : 0;
+    }
+    return void 0;
+  })();
+  if (transaction_.type === "legacy") {
+    delete transaction_.accessList;
+    delete transaction_.maxFeePerBlobGas;
+    delete transaction_.maxFeePerGas;
+    delete transaction_.maxPriorityFeePerGas;
+    delete transaction_.yParity;
+  }
+  if (transaction_.type === "eip2930") {
+    delete transaction_.maxFeePerBlobGas;
+    delete transaction_.maxFeePerGas;
+    delete transaction_.maxPriorityFeePerGas;
+  }
+  if (transaction_.type === "eip1559")
+    delete transaction_.maxFeePerBlobGas;
+  return transaction_;
+}
+function formatAuthorizationList2(authorizationList) {
+  return authorizationList.map((authorization) => ({
+    address: authorization.address,
+    chainId: Number(authorization.chainId),
+    nonce: Number(authorization.nonce),
+    r: authorization.r,
+    s: authorization.s,
+    yParity: Number(authorization.yParity)
+  }));
+}
+var transactionType, defineTransaction;
+var init_transaction2 = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/formatters/transaction.js"() {
+    init_fromHex();
+    init_formatter();
+    transactionType = {
+      "0x0": "legacy",
+      "0x1": "eip2930",
+      "0x2": "eip1559",
+      "0x3": "eip4844",
+      "0x4": "eip7702"
+    };
+    defineTransaction = /* @__PURE__ */ defineFormatter("transaction", formatTransaction);
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/formatters/block.js
+function formatBlock(block, _) {
+  const transactions = (block.transactions ?? []).map((transaction) => {
+    if (typeof transaction === "string")
+      return transaction;
+    return formatTransaction(transaction);
+  });
+  return {
+    ...block,
+    baseFeePerGas: block.baseFeePerGas ? BigInt(block.baseFeePerGas) : null,
+    blobGasUsed: block.blobGasUsed ? BigInt(block.blobGasUsed) : void 0,
+    difficulty: block.difficulty ? BigInt(block.difficulty) : void 0,
+    excessBlobGas: block.excessBlobGas ? BigInt(block.excessBlobGas) : void 0,
+    gasLimit: block.gasLimit ? BigInt(block.gasLimit) : void 0,
+    gasUsed: block.gasUsed ? BigInt(block.gasUsed) : void 0,
+    hash: block.hash ? block.hash : null,
+    logsBloom: block.logsBloom ? block.logsBloom : null,
+    nonce: block.nonce ? block.nonce : null,
+    number: block.number ? BigInt(block.number) : null,
+    size: block.size ? BigInt(block.size) : void 0,
+    timestamp: block.timestamp ? BigInt(block.timestamp) : void 0,
+    transactions,
+    totalDifficulty: block.totalDifficulty ? BigInt(block.totalDifficulty) : null
+  };
+}
+var defineBlock;
+var init_block2 = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/formatters/block.js"() {
+    init_formatter();
+    init_transaction2();
+    defineBlock = /* @__PURE__ */ defineFormatter("block", formatBlock);
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/getBlock.js
+async function getBlock(client2, { blockHash, blockNumber, blockTag = client2.experimental_blockTag ?? "latest", includeTransactions: includeTransactions_ } = {}) {
+  const includeTransactions = includeTransactions_ ?? false;
+  const blockNumberHex = blockNumber !== void 0 ? numberToHex(blockNumber) : void 0;
+  let block = null;
+  if (blockHash) {
+    block = await client2.request({
+      method: "eth_getBlockByHash",
+      params: [blockHash, includeTransactions]
+    }, { dedupe: true });
+  } else {
+    block = await client2.request({
+      method: "eth_getBlockByNumber",
+      params: [blockNumberHex || blockTag, includeTransactions]
+    }, { dedupe: Boolean(blockNumberHex) });
+  }
+  if (!block)
+    throw new BlockNotFoundError({ blockHash, blockNumber });
+  const format2 = client2.chain?.formatters?.block?.format || formatBlock;
+  return format2(block, "getBlock");
+}
+var init_getBlock = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/getBlock.js"() {
+    init_block();
+    init_toHex();
+    init_block2();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/getGasPrice.js
+async function getGasPrice(client2) {
+  const gasPrice = await client2.request({
+    method: "eth_gasPrice"
+  });
+  return BigInt(gasPrice);
+}
+var init_getGasPrice = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/getGasPrice.js"() {
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/estimateMaxPriorityFeePerGas.js
+async function estimateMaxPriorityFeePerGas(client2, args) {
+  return internal_estimateMaxPriorityFeePerGas(client2, args);
+}
+async function internal_estimateMaxPriorityFeePerGas(client2, args) {
+  const { block: block_, chain: chain2 = client2.chain, request } = args || {};
+  try {
+    const maxPriorityFeePerGas = chain2?.fees?.maxPriorityFeePerGas ?? chain2?.fees?.defaultPriorityFee;
+    if (typeof maxPriorityFeePerGas === "function") {
+      const block = await block_ || await getAction(client2, getBlock, "getBlock")({});
+      const maxPriorityFeePerGas_ = await maxPriorityFeePerGas({
+        block,
+        client: client2,
+        request
+      });
+      if (maxPriorityFeePerGas_ === null)
+        throw new Error();
+      return maxPriorityFeePerGas_;
+    }
+    if (typeof maxPriorityFeePerGas !== "undefined")
+      return maxPriorityFeePerGas;
+    const maxPriorityFeePerGasHex = await client2.request({
+      method: "eth_maxPriorityFeePerGas"
+    });
+    return hexToBigInt(maxPriorityFeePerGasHex);
+  } catch {
+    const [block, gasPrice] = await Promise.all([
+      block_ ? Promise.resolve(block_) : getAction(client2, getBlock, "getBlock")({}),
+      getAction(client2, getGasPrice, "getGasPrice")({})
+    ]);
+    if (typeof block.baseFeePerGas !== "bigint")
+      throw new Eip1559FeesNotSupportedError();
+    const maxPriorityFeePerGas = gasPrice - block.baseFeePerGas;
+    if (maxPriorityFeePerGas < 0n)
+      return 0n;
+    return maxPriorityFeePerGas;
+  }
+}
+var init_estimateMaxPriorityFeePerGas = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/estimateMaxPriorityFeePerGas.js"() {
+    init_fee();
+    init_fromHex();
+    init_getAction();
+    init_getBlock();
+    init_getGasPrice();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/estimateFeesPerGas.js
+async function estimateFeesPerGas(client2, args) {
+  return internal_estimateFeesPerGas(client2, args);
+}
+async function internal_estimateFeesPerGas(client2, args) {
+  const { block: block_, chain: chain2 = client2.chain, request, type = "eip1559" } = args || {};
+  const baseFeeMultiplier = await (async () => {
+    if (typeof chain2?.fees?.baseFeeMultiplier === "function")
+      return chain2.fees.baseFeeMultiplier({
+        block: block_,
+        client: client2,
+        request
+      });
+    return chain2?.fees?.baseFeeMultiplier ?? 1.2;
+  })();
+  if (baseFeeMultiplier < 1)
+    throw new BaseFeeScalarError();
+  const decimals = baseFeeMultiplier.toString().split(".")[1]?.length ?? 0;
+  const denominator = 10 ** decimals;
+  const multiply = (base) => base * BigInt(Math.round(baseFeeMultiplier * denominator)) / BigInt(denominator);
+  const block = block_ ? block_ : await getAction(client2, getBlock, "getBlock")({});
+  if (typeof chain2?.fees?.estimateFeesPerGas === "function") {
+    const fees = await chain2.fees.estimateFeesPerGas({
+      block: block_,
+      client: client2,
+      multiply,
+      request,
+      type
+    });
+    if (fees !== null)
+      return fees;
+  }
+  if (type === "eip1559") {
+    if (typeof block.baseFeePerGas !== "bigint")
+      throw new Eip1559FeesNotSupportedError();
+    const maxPriorityFeePerGas = typeof request?.maxPriorityFeePerGas === "bigint" ? request.maxPriorityFeePerGas : await internal_estimateMaxPriorityFeePerGas(client2, {
+      block,
+      chain: chain2,
+      request
+    });
+    const baseFeePerGas = multiply(block.baseFeePerGas);
+    const maxFeePerGas = request?.maxFeePerGas ?? baseFeePerGas + maxPriorityFeePerGas;
+    return {
+      maxFeePerGas,
+      maxPriorityFeePerGas
+    };
+  }
+  const gasPrice = request?.gasPrice ?? multiply(await getAction(client2, getGasPrice, "getGasPrice")({}));
+  return {
+    gasPrice
+  };
+}
+var init_estimateFeesPerGas = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/estimateFeesPerGas.js"() {
+    init_fee();
+    init_getAction();
+    init_estimateMaxPriorityFeePerGas();
+    init_getBlock();
+    init_getGasPrice();
+  }
+});
+
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/block/formatBlockParameter.js
 function formatBlockParameter(parameters) {
   const { blockHash, blockNumber, blockTag, requireCanonical } = parameters;
@@ -7683,6 +8743,29 @@ var init_formatBlockParameter = __esm({
   "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/block/formatBlockParameter.js"() {
     init_base();
     init_toHex();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/getTransactionCount.js
+async function getTransactionCount(client2, { address, blockHash, blockNumber, blockTag = "latest", requireCanonical }) {
+  const block = formatBlockParameter({
+    blockHash,
+    blockNumber,
+    blockTag,
+    requireCanonical
+  });
+  const count = await client2.request({
+    method: "eth_getTransactionCount",
+    params: [address, block]
+  }, {
+    dedupe: typeof blockNumber === "bigint" || blockHash !== void 0
+  });
+  return hexToNumber(count);
+}
+var init_getTransactionCount = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/getTransactionCount.js"() {
+    init_formatBlockParameter();
+    init_fromHex();
   }
 });
 
@@ -7742,6 +8825,837 @@ var init_chain = __esm({
   }
 });
 
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/blob/blobsToCommitments.js
+function blobsToCommitments(parameters) {
+  const { kzg } = parameters;
+  const to = parameters.to ?? (typeof parameters.blobs[0] === "string" ? "hex" : "bytes");
+  const blobs = typeof parameters.blobs[0] === "string" ? parameters.blobs.map((x) => hexToBytes(x)) : parameters.blobs;
+  const commitments = [];
+  for (const blob of blobs)
+    commitments.push(Uint8Array.from(kzg.blobToKzgCommitment(blob)));
+  return to === "bytes" ? commitments : commitments.map((x) => bytesToHex(x));
+}
+var init_blobsToCommitments = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/blob/blobsToCommitments.js"() {
+    init_toBytes();
+    init_toHex();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/blob/blobsToProofs.js
+function blobsToProofs(parameters) {
+  const { kzg } = parameters;
+  const to = parameters.to ?? (typeof parameters.blobs[0] === "string" ? "hex" : "bytes");
+  const blobs = typeof parameters.blobs[0] === "string" ? parameters.blobs.map((x) => hexToBytes(x)) : parameters.blobs;
+  const commitments = typeof parameters.commitments[0] === "string" ? parameters.commitments.map((x) => hexToBytes(x)) : parameters.commitments;
+  const proofs = [];
+  for (let i = 0; i < blobs.length; i++) {
+    const blob = blobs[i];
+    const commitment = commitments[i];
+    proofs.push(Uint8Array.from(kzg.computeBlobKzgProof(blob, commitment)));
+  }
+  return to === "bytes" ? proofs : proofs.map((x) => bytesToHex(x));
+}
+var init_blobsToProofs = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/blob/blobsToProofs.js"() {
+    init_toBytes();
+    init_toHex();
+  }
+});
+
+// node_modules/.pnpm/@noble+hashes@1.8.0/node_modules/@noble/hashes/esm/sha256.js
+var sha2562;
+var init_sha256 = __esm({
+  "node_modules/.pnpm/@noble+hashes@1.8.0/node_modules/@noble/hashes/esm/sha256.js"() {
+    init_sha2();
+    sha2562 = sha256;
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/hash/sha256.js
+function sha2563(value, to_) {
+  const to = to_ || "hex";
+  const bytes = sha2562(isHex(value, { strict: false }) ? toBytes(value) : value);
+  if (to === "bytes")
+    return bytes;
+  return toHex(bytes);
+}
+var init_sha2562 = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/hash/sha256.js"() {
+    init_sha256();
+    init_isHex();
+    init_toBytes();
+    init_toHex();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/blob/commitmentToVersionedHash.js
+function commitmentToVersionedHash(parameters) {
+  const { commitment, version: version4 = 1 } = parameters;
+  const to = parameters.to ?? (typeof commitment === "string" ? "hex" : "bytes");
+  const versionedHash = sha2563(commitment, "bytes");
+  versionedHash.set([version4], 0);
+  return to === "bytes" ? versionedHash : bytesToHex(versionedHash);
+}
+var init_commitmentToVersionedHash = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/blob/commitmentToVersionedHash.js"() {
+    init_toHex();
+    init_sha2562();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/blob/commitmentsToVersionedHashes.js
+function commitmentsToVersionedHashes(parameters) {
+  const { commitments, version: version4 } = parameters;
+  const to = parameters.to ?? (typeof commitments[0] === "string" ? "hex" : "bytes");
+  const hashes = [];
+  for (const commitment of commitments) {
+    hashes.push(commitmentToVersionedHash({
+      commitment,
+      to,
+      version: version4
+    }));
+  }
+  return hashes;
+}
+var init_commitmentsToVersionedHashes = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/blob/commitmentsToVersionedHashes.js"() {
+    init_commitmentToVersionedHash();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/constants/blob.js
+var blobsPerTransaction, bytesPerFieldElement, fieldElementsPerBlob, bytesPerBlob, maxBytesPerTransaction;
+var init_blob = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/constants/blob.js"() {
+    blobsPerTransaction = 6;
+    bytesPerFieldElement = 32;
+    fieldElementsPerBlob = 4096;
+    bytesPerBlob = bytesPerFieldElement * fieldElementsPerBlob;
+    maxBytesPerTransaction = bytesPerBlob * blobsPerTransaction - // terminator byte (0x80).
+    1 - // zero byte (0x00) appended to each field element.
+    1 * fieldElementsPerBlob * blobsPerTransaction;
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/constants/kzg.js
+var versionedHashVersionKzg;
+var init_kzg = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/constants/kzg.js"() {
+    versionedHashVersionKzg = 1;
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/errors/blob.js
+var BlobSizeTooLargeError, EmptyBlobError, InvalidVersionedHashSizeError, InvalidVersionedHashVersionError;
+var init_blob2 = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/errors/blob.js"() {
+    init_kzg();
+    init_base();
+    BlobSizeTooLargeError = class extends BaseError2 {
+      constructor({ maxSize, size: size5 }) {
+        super("Blob size is too large.", {
+          metaMessages: [`Max: ${maxSize} bytes`, `Given: ${size5} bytes`],
+          name: "BlobSizeTooLargeError"
+        });
+      }
+    };
+    EmptyBlobError = class extends BaseError2 {
+      constructor() {
+        super("Blob data must not be empty.", { name: "EmptyBlobError" });
+      }
+    };
+    InvalidVersionedHashSizeError = class extends BaseError2 {
+      constructor({ hash: hash3, size: size5 }) {
+        super(`Versioned hash "${hash3}" size is invalid.`, {
+          metaMessages: ["Expected: 32", `Received: ${size5}`],
+          name: "InvalidVersionedHashSizeError"
+        });
+      }
+    };
+    InvalidVersionedHashVersionError = class extends BaseError2 {
+      constructor({ hash: hash3, version: version4 }) {
+        super(`Versioned hash "${hash3}" version is invalid.`, {
+          metaMessages: [
+            `Expected: ${versionedHashVersionKzg}`,
+            `Received: ${version4}`
+          ],
+          name: "InvalidVersionedHashVersionError"
+        });
+      }
+    };
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/blob/toBlobs.js
+function toBlobs(parameters) {
+  const to = parameters.to ?? (typeof parameters.data === "string" ? "hex" : "bytes");
+  const data = typeof parameters.data === "string" ? hexToBytes(parameters.data) : parameters.data;
+  const size_ = size(data);
+  if (!size_)
+    throw new EmptyBlobError();
+  if (size_ > maxBytesPerTransaction)
+    throw new BlobSizeTooLargeError({
+      maxSize: maxBytesPerTransaction,
+      size: size_
+    });
+  const blobs = [];
+  let active = true;
+  let position = 0;
+  while (active) {
+    const blob = createCursor(new Uint8Array(bytesPerBlob));
+    let size5 = 0;
+    while (size5 < fieldElementsPerBlob) {
+      const bytes = data.slice(position, position + (bytesPerFieldElement - 1));
+      blob.pushByte(0);
+      blob.pushBytes(bytes);
+      if (bytes.length < 31) {
+        blob.pushByte(128);
+        active = false;
+        break;
+      }
+      size5++;
+      position += 31;
+    }
+    blobs.push(blob);
+  }
+  return to === "bytes" ? blobs.map((x) => x.bytes) : blobs.map((x) => bytesToHex(x.bytes));
+}
+var init_toBlobs = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/blob/toBlobs.js"() {
+    init_blob();
+    init_blob2();
+    init_cursor2();
+    init_size();
+    init_toBytes();
+    init_toHex();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/blob/toBlobSidecars.js
+function toBlobSidecars(parameters) {
+  const { data, kzg, to } = parameters;
+  const blobs = parameters.blobs ?? toBlobs({ data, to });
+  const commitments = parameters.commitments ?? blobsToCommitments({ blobs, kzg, to });
+  const proofs = parameters.proofs ?? blobsToProofs({ blobs, commitments, kzg, to });
+  const sidecars = [];
+  for (let i = 0; i < blobs.length; i++)
+    sidecars.push({
+      blob: blobs[i],
+      commitment: commitments[i],
+      proof: proofs[i]
+    });
+  return sidecars;
+}
+var init_toBlobSidecars = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/blob/toBlobSidecars.js"() {
+    init_blobsToCommitments();
+    init_blobsToProofs();
+    init_toBlobs();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/transaction/getTransactionType.js
+function getTransactionType(transaction) {
+  if (transaction.type)
+    return transaction.type;
+  if (typeof transaction.authorizationList !== "undefined")
+    return "eip7702";
+  if (typeof transaction.blobs !== "undefined" || typeof transaction.blobVersionedHashes !== "undefined" || typeof transaction.maxFeePerBlobGas !== "undefined" || typeof transaction.sidecars !== "undefined")
+    return "eip4844";
+  if (typeof transaction.maxFeePerGas !== "undefined" || typeof transaction.maxPriorityFeePerGas !== "undefined") {
+    return "eip1559";
+  }
+  if (typeof transaction.gasPrice !== "undefined") {
+    if (typeof transaction.accessList !== "undefined")
+      return "eip2930";
+    return "legacy";
+  }
+  throw new InvalidSerializableTransactionError({ transaction });
+}
+var init_getTransactionType = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/transaction/getTransactionType.js"() {
+    init_transaction();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/errors/getTransactionError.js
+function getTransactionError(err, { docsPath: docsPath9, ...args }) {
+  const cause = (() => {
+    const cause2 = getNodeError(err, args);
+    if (cause2 instanceof UnknownNodeError)
+      return err;
+    return cause2;
+  })();
+  return new TransactionExecutionError(cause, {
+    docsPath: docsPath9,
+    ...args
+  });
+}
+var init_getTransactionError = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/errors/getTransactionError.js"() {
+    init_node();
+    init_transaction();
+    init_getNodeError();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/getChainId.js
+async function getChainId(client2) {
+  const chainIdHex = await client2.request({
+    method: "eth_chainId"
+  }, { dedupe: true });
+  return hexToNumber(chainIdHex);
+}
+var init_getChainId = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/getChainId.js"() {
+    init_fromHex();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/fillTransaction.js
+async function fillTransaction(client2, parameters) {
+  const { account = client2.account, accessList, authorizationList, chain: chain2 = client2.chain, blobVersionedHashes, blobs, data, gas, gasPrice, maxFeePerBlobGas, maxFeePerGas, maxPriorityFeePerGas, nonce: nonce_, nonceManager: nonceManager2, to, type, value, ...rest } = parameters;
+  const nonce = await (async () => {
+    if (!account)
+      return nonce_;
+    if (!nonceManager2)
+      return nonce_;
+    if (typeof nonce_ !== "undefined")
+      return nonce_;
+    const account_ = parseAccount(account);
+    const chainId2 = chain2 ? chain2.id : await getAction(client2, getChainId, "getChainId")({});
+    return await nonceManager2.consume({
+      address: account_.address,
+      chainId: chainId2,
+      client: client2
+    });
+  })();
+  assertRequest(parameters);
+  const chainFormat = chain2?.formatters?.transactionRequest?.format;
+  const format2 = chainFormat || formatTransactionRequest;
+  const request = format2({
+    // Pick out extra data that might exist on the chain's transaction request type.
+    ...extract(rest, { format: chainFormat }),
+    account: account ? parseAccount(account) : void 0,
+    accessList,
+    authorizationList,
+    blobs,
+    blobVersionedHashes,
+    data,
+    gas,
+    gasPrice,
+    maxFeePerBlobGas,
+    maxFeePerGas,
+    maxPriorityFeePerGas,
+    nonce,
+    to,
+    type,
+    value
+  }, "fillTransaction");
+  try {
+    const response = await client2.request({
+      method: "eth_fillTransaction",
+      params: [request]
+    });
+    const format3 = chain2?.formatters?.transaction?.format || formatTransaction;
+    const transaction = format3(response.tx);
+    delete transaction.blockHash;
+    delete transaction.blockNumber;
+    delete transaction.r;
+    delete transaction.s;
+    delete transaction.transactionIndex;
+    delete transaction.v;
+    delete transaction.yParity;
+    if (typeof transaction.maxFeePerGas !== "undefined")
+      delete transaction.gasPrice;
+    transaction.data = transaction.input;
+    const hasFeePayerSignature = typeof transaction.feePayerSignature !== "undefined" && transaction.feePayerSignature !== null;
+    if (hasFeePayerSignature && typeof nonce !== "undefined" && // Tempo formats nonces as bigints (TIP-1106 discriminators exceed 2^53).
+    BigInt(transaction.nonce) !== BigInt(nonce))
+      throw new FeePayerNonceMismatchError({
+        filledNonce: transaction.nonce,
+        requestedNonce: nonce
+      });
+    if (!hasFeePayerSignature) {
+      if (transaction.gas)
+        transaction.gas = parameters.gas ?? transaction.gas;
+      if (transaction.gasPrice)
+        transaction.gasPrice = parameters.gasPrice ?? transaction.gasPrice;
+      if (transaction.maxFeePerBlobGas)
+        transaction.maxFeePerBlobGas = parameters.maxFeePerBlobGas ?? transaction.maxFeePerBlobGas;
+      if (transaction.maxFeePerGas)
+        transaction.maxFeePerGas = parameters.maxFeePerGas ?? transaction.maxFeePerGas;
+      if (transaction.maxPriorityFeePerGas)
+        transaction.maxPriorityFeePerGas = parameters.maxPriorityFeePerGas ?? transaction.maxPriorityFeePerGas;
+      if (typeof transaction.nonce !== "undefined" && typeof parameters.nonce !== "undefined")
+        transaction.nonce = typeof transaction.nonce === "bigint" ? BigInt(parameters.nonce) : parameters.nonce;
+      const feeMultiplier = await (async () => {
+        if (typeof chain2?.fees?.baseFeeMultiplier === "function") {
+          const block = await getAction(client2, getBlock, "getBlock")({});
+          return chain2.fees.baseFeeMultiplier({
+            block,
+            client: client2,
+            request: parameters
+          });
+        }
+        return chain2?.fees?.baseFeeMultiplier ?? 1.2;
+      })();
+      if (feeMultiplier < 1)
+        throw new BaseFeeScalarError();
+      const decimals = feeMultiplier.toString().split(".")[1]?.length ?? 0;
+      const denominator = 10 ** decimals;
+      const multiplyFee = (base) => base * BigInt(Math.round(feeMultiplier * denominator)) / BigInt(denominator);
+      if (transaction.maxFeePerGas && !parameters.maxFeePerGas)
+        transaction.maxFeePerGas = multiplyFee(transaction.maxFeePerGas);
+      if (transaction.gasPrice && !parameters.gasPrice)
+        transaction.gasPrice = multiplyFee(transaction.gasPrice);
+    }
+    return {
+      raw: response.raw,
+      transaction: {
+        from: request.from,
+        ...transaction
+      },
+      ...response.capabilities ? { capabilities: response.capabilities } : {}
+    };
+  } catch (err) {
+    throw getTransactionError(err, {
+      ...parameters,
+      chain: client2.chain
+    });
+  }
+}
+var init_fillTransaction = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/fillTransaction.js"() {
+    init_parseAccount();
+    init_fee();
+    init_transaction();
+    init_getTransactionError();
+    init_extract();
+    init_transaction2();
+    init_transactionRequest();
+    init_getAction();
+    init_assertRequest();
+    init_getBlock();
+    init_getChainId();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/wallet/prepareTransactionRequest.js
+async function prepareTransactionRequest(client2, args) {
+  let request = { ...args };
+  if (typeof request.account === "undefined")
+    request.account = client2.account;
+  request.parameters ??= defaultParameters;
+  const { account: account_, chain: chain2 = client2.chain, nonceManager: nonceManager2, parameters } = request;
+  const prepareTransactionRequest2 = (() => {
+    if (typeof chain2?.prepareTransactionRequest === "function")
+      return {
+        fn: chain2.prepareTransactionRequest,
+        runAt: ["beforeFillTransaction"]
+      };
+    if (Array.isArray(chain2?.prepareTransactionRequest))
+      return {
+        fn: chain2.prepareTransactionRequest[0],
+        runAt: chain2.prepareTransactionRequest[1].runAt
+      };
+    return void 0;
+  })();
+  let chainId2;
+  async function getChainId2() {
+    if (chainId2)
+      return chainId2;
+    if (typeof request.chainId !== "undefined")
+      return request.chainId;
+    if (chain2)
+      return chain2.id;
+    const chainId_ = await getAction(client2, getChainId, "getChainId")({});
+    chainId2 = chainId_;
+    return chainId2;
+  }
+  let account = account_ ? parseAccount(account_) : account_;
+  let nonce = request.nonce;
+  if (prepareTransactionRequest2?.fn && prepareTransactionRequest2.runAt?.includes("beforeFillTransaction")) {
+    request = await prepareTransactionRequest2.fn({ ...request, chain: chain2 }, {
+      client: client2,
+      phase: "beforeFillTransaction"
+    }) ?? request;
+    nonce ??= request.nonce;
+    const sender = request.account ?? request.from;
+    account = sender ? parseAccount(sender) : void 0;
+  }
+  if (parameters.includes("nonce") && typeof nonce === "undefined" && account && nonceManager2) {
+    const chainId3 = await getChainId2();
+    nonce = await nonceManager2.consume({
+      address: account.address,
+      chainId: chainId3,
+      client: client2
+    });
+  }
+  const attemptFill = (() => {
+    if ((parameters.includes("blobVersionedHashes") || parameters.includes("sidecars")) && request.kzg && request.blobs)
+      return false;
+    if (parameters.length > 0 && "feePayer" in request && request.feePayer && !("feePayerSignature" in request && request.feePayerSignature))
+      return true;
+    if (supportsFillTransaction.get(client2.uid) === false)
+      return false;
+    const shouldAttempt = ["fees", "gas"].some((parameter) => parameters.includes(parameter));
+    if (!shouldAttempt)
+      return false;
+    if (parameters.includes("chainId") && typeof request.chainId !== "number")
+      return true;
+    if (parameters.includes("nonce") && typeof nonce !== "number")
+      return true;
+    if (parameters.includes("fees") && typeof request.gasPrice !== "bigint" && (typeof request.maxFeePerGas !== "bigint" || typeof request.maxPriorityFeePerGas !== "bigint"))
+      return true;
+    if (parameters.includes("gas") && typeof request.gas !== "bigint")
+      return true;
+    return false;
+  })();
+  let filledChainId;
+  const fill = (request2) => getAction(client2, fillTransaction, "fillTransaction")({ ...request2, nonce }).then((result) => {
+    const { chainId: chainId3, from: from16, gas: gas2, gasPrice, nonce: nonce2, maxFeePerBlobGas, maxFeePerGas, maxPriorityFeePerGas, type: type2, ...rest } = result.transaction;
+    const feeToken = "feeToken" in rest ? rest.feeToken : void 0;
+    const hasFilledFeePayerSignature = "feePayerSignature" in rest && rest.feePayerSignature !== null && typeof rest.feePayerSignature !== "undefined";
+    const shouldUseFilledFeeToken = typeof feeToken !== "undefined" && feeToken !== null && (!("feeToken" in request2) || hasFilledFeePayerSignature);
+    supportsFillTransaction.set(client2.uid, true);
+    filledChainId = chainId3;
+    const { feeToken: _feeToken, ...unsponsored } = request2;
+    return {
+      ...hasFilledFeePayerSignature ? unsponsored : request2,
+      ...from16 ? { from: from16 } : {},
+      ...type2 && !request2.type ? { type: type2 } : {},
+      ...typeof gas2 !== "undefined" ? { gas: gas2 } : {},
+      ...typeof gasPrice !== "undefined" ? { gasPrice } : {},
+      ...typeof nonce2 !== "undefined" ? { nonce: nonce2 } : {},
+      ...typeof maxFeePerBlobGas !== "undefined" && request2.type !== "legacy" && request2.type !== "eip2930" ? { maxFeePerBlobGas } : {},
+      ...typeof maxFeePerGas !== "undefined" && request2.type !== "legacy" && request2.type !== "eip2930" ? { maxFeePerGas } : {},
+      ...typeof maxPriorityFeePerGas !== "undefined" && request2.type !== "legacy" && request2.type !== "eip2930" ? { maxPriorityFeePerGas } : {},
+      ..."nonceKey" in rest && typeof rest.nonceKey !== "undefined" ? { nonceKey: rest.nonceKey } : {},
+      // Validity bounds are part of the fee-payer signing payload.
+      ..."validBefore" in rest && rest.validBefore !== null && typeof rest.validBefore !== "undefined" ? { validBefore: rest.validBefore } : {},
+      ..."validAfter" in rest && rest.validAfter !== null && typeof rest.validAfter !== "undefined" ? { validAfter: rest.validAfter } : {},
+      ..."keyAuthorization" in rest && typeof rest.keyAuthorization !== "undefined" && rest.keyAuthorization !== null && !("keyAuthorization" in request2) ? { keyAuthorization: rest.keyAuthorization } : {},
+      ..."feePayerSignature" in rest && typeof rest.feePayerSignature !== "undefined" && rest.feePayerSignature !== null ? { feePayerSignature: rest.feePayerSignature } : {},
+      ...shouldUseFilledFeeToken ? { feeToken } : {},
+      ...result.capabilities ? { _capabilities: result.capabilities } : {}
+    };
+  });
+  const recover = (e, request2) => {
+    const error = e;
+    if (error.name !== "TransactionExecutionError")
+      return request2;
+    const nonceMismatch = error.walk?.((error2) => error2 instanceof FeePayerNonceMismatchError);
+    if (nonceMismatch)
+      throw e;
+    const executionReverted = error.walk?.((e2) => {
+      const error2 = e2;
+      return error2.name === "ExecutionRevertedError";
+    });
+    if (executionReverted)
+      throw e;
+    const unsupported = error.walk?.((e2) => {
+      const error2 = e2;
+      return error2.name === "MethodNotFoundRpcError" || error2.name === "MethodNotSupportedRpcError" || error2.message?.includes("eth_fillTransaction is not available");
+    });
+    if (unsupported)
+      supportsFillTransaction.set(client2.uid, false);
+    return request2;
+  };
+  const fillResult = attemptFill ? await fill(request).catch(async (error) => {
+    const retry = prepareTransactionRequest2?.fn && prepareTransactionRequest2.runAt?.includes("afterFillTransactionError") ? await prepareTransactionRequest2.fn({ ...request, chain: chain2 }, { client: client2, error, phase: "afterFillTransactionError" }) : void 0;
+    if (!retry)
+      return recover(error, request);
+    return fill(retry).catch((error2) => recover(error2, retry));
+  }) : request;
+  nonce ??= fillResult.nonce;
+  request = {
+    ...fillResult,
+    ...account ? { from: account?.address } : {},
+    ...typeof nonce !== "undefined" ? { nonce } : {}
+  };
+  if (typeof filledChainId !== "undefined") {
+    request.chainId ??= chain2?.id ?? filledChainId;
+    if (request.chainId !== filledChainId)
+      throw new ChainMismatchError({
+        chain: chain2?.id === request.chainId ? chain2 : { id: request.chainId, name: "Unknown" },
+        currentChainId: filledChainId
+      });
+  }
+  const { blobs, gas, kzg, type } = request;
+  if (prepareTransactionRequest2?.fn && prepareTransactionRequest2.runAt?.includes("beforeFillParameters")) {
+    request = await prepareTransactionRequest2.fn({ ...request, chain: chain2 }, {
+      client: client2,
+      phase: "beforeFillParameters"
+    }) ?? request;
+  }
+  let block;
+  function getBlock2() {
+    block ??= getAction(client2, getBlock, "getBlock")({ blockTag: "latest" });
+    return block;
+  }
+  const hasFeeHooks = Object.values(chain2?.fees ?? {}).some((fee) => typeof fee === "function");
+  const noncePromise = parameters.includes("nonce") && typeof nonce === "undefined" && account && !nonceManager2 ? getAction(client2, getTransactionCount, "getTransactionCount")({
+    address: account.address,
+    blockTag: "pending"
+  }) : void 0;
+  noncePromise?.catch(() => {
+  });
+  if (noncePromise && hasFeeHooks)
+    request.nonce = await noncePromise;
+  try {
+    if ((parameters.includes("blobVersionedHashes") || parameters.includes("sidecars")) && blobs && kzg) {
+      const commitments = blobsToCommitments({ blobs, kzg });
+      if (parameters.includes("blobVersionedHashes")) {
+        const versionedHashes = commitmentsToVersionedHashes({
+          commitments,
+          to: "hex"
+        });
+        request.blobVersionedHashes = versionedHashes;
+      }
+      if (parameters.includes("sidecars")) {
+        const proofs = blobsToProofs({ blobs, commitments, kzg });
+        const sidecars = toBlobSidecars({
+          blobs,
+          commitments,
+          proofs,
+          to: "hex"
+        });
+        request.sidecars = sidecars;
+      }
+    }
+    if (parameters.includes("chainId"))
+      request.chainId = await getChainId2();
+    if ((parameters.includes("fees") || parameters.includes("type")) && typeof type === "undefined") {
+      try {
+        request.type = getTransactionType(request);
+      } catch {
+        let isEip1559Network = eip1559NetworkCache.get(client2.uid);
+        if (typeof isEip1559Network === "undefined") {
+          const block2 = await getBlock2();
+          isEip1559Network = typeof block2?.baseFeePerGas === "bigint";
+          eip1559NetworkCache.set(client2.uid, isEip1559Network);
+        }
+        request.type = isEip1559Network ? "eip1559" : "legacy";
+      }
+    }
+    if (parameters.includes("fees")) {
+      if (request.type !== "legacy" && request.type !== "eip2930") {
+        if (typeof request.maxFeePerGas === "undefined" || typeof request.maxPriorityFeePerGas === "undefined") {
+          const [block2, priorityFee] = await Promise.all([
+            getBlock2(),
+            hasFeeHooks || typeof request.maxPriorityFeePerGas === "bigint" ? void 0 : internal_estimateMaxPriorityFeePerGas(client2, {
+              block: getBlock2(),
+              chain: chain2,
+              request
+            })
+          ]);
+          const { maxFeePerGas, maxPriorityFeePerGas } = await internal_estimateFeesPerGas(client2, {
+            block: block2,
+            chain: chain2,
+            request: typeof priorityFee === "bigint" ? { ...request, maxPriorityFeePerGas: priorityFee } : request
+          });
+          if (typeof request.maxPriorityFeePerGas === "undefined" && typeof request.maxFeePerGas === "bigint" && request.maxFeePerGas < maxPriorityFeePerGas)
+            throw new MaxFeePerGasTooLowError({
+              maxPriorityFeePerGas
+            });
+          request.maxPriorityFeePerGas = maxPriorityFeePerGas;
+          request.maxFeePerGas = maxFeePerGas;
+        }
+      } else {
+        if (typeof request.maxFeePerGas !== "undefined" || typeof request.maxPriorityFeePerGas !== "undefined")
+          throw new Eip1559FeesNotSupportedError();
+        if (typeof request.gasPrice === "undefined") {
+          const block2 = await getBlock2();
+          const { gasPrice: gasPrice_ } = await internal_estimateFeesPerGas(client2, {
+            block: block2,
+            chain: chain2,
+            request,
+            type: "legacy"
+          });
+          request.gasPrice = gasPrice_;
+        }
+      }
+    }
+  } catch (error) {
+    await noncePromise;
+    throw error;
+  }
+  if (noncePromise)
+    request.nonce = await noncePromise;
+  if (parameters.includes("gas") && typeof gas === "undefined")
+    request.gas = await getAction(client2, estimateGas, "estimateGas")({
+      ...request,
+      account,
+      prepare: account?.type === "local" ? [] : ["blobVersionedHashes"]
+    });
+  if (prepareTransactionRequest2?.fn && prepareTransactionRequest2.runAt?.includes("afterFillParameters"))
+    request = await prepareTransactionRequest2.fn({ ...request, chain: chain2 }, {
+      client: client2,
+      phase: "afterFillParameters"
+    }) ?? request;
+  assertRequest(request);
+  delete request.parameters;
+  return request;
+}
+var defaultParameters, eip1559NetworkCache, supportsFillTransaction;
+var init_prepareTransactionRequest = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/wallet/prepareTransactionRequest.js"() {
+    init_parseAccount();
+    init_estimateFeesPerGas();
+    init_estimateGas2();
+    init_estimateMaxPriorityFeePerGas();
+    init_getBlock();
+    init_getTransactionCount();
+    init_chain();
+    init_fee();
+    init_transaction();
+    init_blobsToCommitments();
+    init_blobsToProofs();
+    init_commitmentsToVersionedHashes();
+    init_toBlobSidecars();
+    init_getAction();
+    init_lru();
+    init_assertRequest();
+    init_getTransactionType();
+    init_fillTransaction();
+    init_getChainId();
+    defaultParameters = [
+      "blobVersionedHashes",
+      "chainId",
+      "fees",
+      "gas",
+      "nonce",
+      "type"
+    ];
+    eip1559NetworkCache = /* @__PURE__ */ new Map();
+    supportsFillTransaction = /* @__PURE__ */ new LruMap(128);
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/estimateGas.js
+async function estimateGas(client2, args) {
+  const { account: account_ = client2.account, prepare = true } = args;
+  const account = account_ ? parseAccount(account_) : void 0;
+  const hasContext = args.stateOverride !== void 0 || typeof args.blockNumber === "bigint" || args.blockTag !== void 0;
+  const parameters = (() => {
+    if (Array.isArray(prepare))
+      return prepare;
+    if (account?.type !== "local" || hasContext)
+      return ["blobVersionedHashes"];
+    return void 0;
+  })();
+  try {
+    const to = await (async () => {
+      if (args.to)
+        return args.to;
+      if (args.authorizationList && args.authorizationList.length > 0)
+        return await recoverAuthorizationAddress({
+          authorization: args.authorizationList[0]
+        }).catch(() => {
+          throw new BaseError2("`to` is required. Could not infer from `authorizationList`");
+        });
+      return void 0;
+    })();
+    const { accessList, authorizationList, blobs, blobVersionedHashes, blockNumber, blockTag, data, gas, gasPrice, maxFeePerBlobGas, maxFeePerGas, maxPriorityFeePerGas, nonce, value, stateOverride, ...rest } = prepare ? await prepareTransactionRequest(client2, {
+      ...args,
+      parameters,
+      to
+    }) : args;
+    if (gas && args.gas !== gas && !hasContext)
+      return gas;
+    const blockNumberHex = typeof blockNumber === "bigint" ? numberToHex(blockNumber) : void 0;
+    const block = blockNumberHex || blockTag;
+    const rpcStateOverride = serializeStateOverride(stateOverride);
+    assertRequest(args);
+    const chainFormat = client2.chain?.formatters?.transactionRequest?.format;
+    const format2 = chainFormat || formatTransactionRequest;
+    const request = format2({
+      // Pick out extra data that might exist on the chain's transaction request type.
+      ...extract(rest, { format: chainFormat }),
+      account,
+      accessList,
+      authorizationList,
+      blobs,
+      blobVersionedHashes,
+      data,
+      gasPrice,
+      maxFeePerBlobGas,
+      maxFeePerGas,
+      maxPriorityFeePerGas,
+      nonce,
+      to,
+      value
+    }, "estimateGas");
+    return BigInt(await client2.request({
+      method: "eth_estimateGas",
+      params: rpcStateOverride ? [
+        request,
+        block ?? client2.experimental_blockTag ?? "latest",
+        rpcStateOverride
+      ] : block ? [request, block] : [request]
+    }));
+  } catch (err) {
+    throw getEstimateGasError(err, {
+      ...args,
+      account,
+      chain: client2.chain
+    });
+  }
+}
+var init_estimateGas2 = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/estimateGas.js"() {
+    init_parseAccount();
+    init_base();
+    init_recoverAuthorizationAddress();
+    init_toHex();
+    init_getEstimateGasError();
+    init_extract();
+    init_transactionRequest();
+    init_stateOverride2();
+    init_assertRequest();
+    init_prepareTransactionRequest();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/estimateContractGas.js
+async function estimateContractGas(client2, parameters) {
+  const { abi: abi2, address, args, functionName, dataSuffix = typeof client2.dataSuffix === "string" ? client2.dataSuffix : client2.dataSuffix?.value, ...request } = parameters;
+  const data = encodeFunctionData({
+    abi: abi2,
+    args,
+    functionName
+  });
+  try {
+    const gas = await getAction(client2, estimateGas, "estimateGas")({
+      data: `${data}${dataSuffix ? dataSuffix.replace("0x", "") : ""}`,
+      to: address,
+      ...request
+    });
+    return gas;
+  } catch (error) {
+    const account = request.account ? parseAccount(request.account) : void 0;
+    throw getContractError(error, {
+      abi: abi2,
+      address,
+      args,
+      docsPath: "/docs/contract/estimateContractGas",
+      functionName,
+      sender: account?.address
+    });
+  }
+}
+var init_estimateContractGas = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/estimateContractGas.js"() {
+    init_parseAccount();
+    init_encodeFunctionData();
+    init_getContractError();
+    init_getAction();
+    init_estimateGas2();
+  }
+});
+
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/address/isAddressEqual.js
 function isAddressEqual(a, b) {
   if (!isAddress(a, { strict: false }))
@@ -7754,6 +9668,467 @@ var init_isAddressEqual = __esm({
   "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/address/isAddressEqual.js"() {
     init_address();
     init_isAddress();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/formatters/log.js
+function formatLog(log, { args, eventName } = {}) {
+  return {
+    ...log,
+    blockHash: log.blockHash ? log.blockHash : null,
+    blockNumber: log.blockNumber ? BigInt(log.blockNumber) : null,
+    blockTimestamp: log.blockTimestamp ? BigInt(log.blockTimestamp) : log.blockTimestamp === null ? null : void 0,
+    logIndex: log.logIndex ? Number(log.logIndex) : null,
+    transactionHash: log.transactionHash ? log.transactionHash : null,
+    transactionIndex: log.transactionIndex ? Number(log.transactionIndex) : null,
+    ...eventName ? { args, eventName } : {}
+  };
+}
+var init_log2 = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/formatters/log.js"() {
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/abi/decodeEventLog.js
+function decodeEventLog(parameters) {
+  const { abi: abi2, data, eventName, strict: strict_, topics } = parameters;
+  const strict = strict_ ?? true;
+  const events = abi2.filter((item) => item.type === "event" && "name" in item);
+  const signature = topics[0];
+  const bySelector = signature ? events.find((item) => !item.anonymous && signature === toEventSelector(formatAbiItem2(item))) : void 0;
+  const candidates = bySelector ? [bySelector] : anonymousCandidates(events, topics.length, eventName);
+  if (candidates.length > 1)
+    throw new AbiEventAmbiguityError(candidates.map((item) => item.name));
+  const abiItem = candidates[0];
+  if (!abiItem) {
+    if (!signature)
+      throw new AbiEventSignatureEmptyTopicsError({ docsPath: docsPath3 });
+    throw new AbiEventSignatureNotFoundError(signature, { docsPath: docsPath3 });
+  }
+  return decodeMatchedEventLog({
+    abiItem,
+    argTopics: abiItem.anonymous ? topics : topics.slice(1),
+    data,
+    strict
+  });
+}
+function anonymousCandidates(events, topicCount, eventName) {
+  const requested = (() => {
+    if (eventName)
+      return events.filter((item) => item.name === eventName);
+    if (events.every((item) => item.anonymous))
+      return events;
+    return [];
+  })();
+  return requested.filter((item) => item.anonymous && indexedCount(item) === topicCount);
+}
+function indexedCount(item) {
+  return item.inputs?.filter((input) => input.indexed).length ?? 0;
+}
+function decodeMatchedEventLog({ abiItem, argTopics, data, strict }) {
+  const { name, inputs } = abiItem;
+  const isUnnamed = inputs?.some((x) => !("name" in x && x.name));
+  const args = isUnnamed ? [] : {};
+  const indexedInputs = inputs.map((x, i) => [x, i]).filter(([x]) => "indexed" in x && x.indexed);
+  const missingIndexedInputs = [];
+  for (let i = 0; i < indexedInputs.length; i++) {
+    const [param, argIndex] = indexedInputs[i];
+    const topic = argTopics[i];
+    if (!topic) {
+      if (strict)
+        throw new DecodeLogTopicsMismatch({
+          abiItem,
+          param
+        });
+      missingIndexedInputs.push([param, argIndex]);
+      continue;
+    }
+    args[isUnnamed ? argIndex : param.name || argIndex] = decodeTopic({
+      param,
+      value: topic
+    });
+  }
+  const nonIndexedInputs = inputs.filter((x) => !("indexed" in x && x.indexed));
+  const inputsToDecode = strict ? nonIndexedInputs : [...missingIndexedInputs.map(([param]) => param), ...nonIndexedInputs];
+  if (inputsToDecode.length > 0) {
+    if (data && data !== "0x") {
+      try {
+        const decodedData = decodeAbiParameters(inputsToDecode, data);
+        if (decodedData) {
+          let dataIndex = 0;
+          if (!strict) {
+            for (const [param, argIndex] of missingIndexedInputs) {
+              args[isUnnamed ? argIndex : param.name || argIndex] = decodedData[dataIndex++];
+            }
+          }
+          if (isUnnamed) {
+            for (let i = 0; i < inputs.length; i++)
+              if (args[i] === void 0 && dataIndex < decodedData.length)
+                args[i] = decodedData[dataIndex++];
+          } else
+            for (let i = 0; i < nonIndexedInputs.length; i++)
+              args[nonIndexedInputs[i].name] = decodedData[dataIndex++];
+        }
+      } catch (err) {
+        if (strict) {
+          if (err instanceof AbiDecodingDataSizeTooSmallError || err instanceof PositionOutOfBoundsError)
+            throw new DecodeLogDataMismatch({
+              abiItem,
+              data,
+              params: inputsToDecode,
+              size: size(data)
+            });
+          throw err;
+        }
+      }
+    } else if (strict) {
+      throw new DecodeLogDataMismatch({
+        abiItem,
+        data: "0x",
+        params: inputsToDecode,
+        size: 0
+      });
+    }
+  }
+  return {
+    eventName: name,
+    args: Object.values(args).length > 0 ? args : void 0
+  };
+}
+function decodeTopic({ param, value }) {
+  if (param.type === "string" || param.type === "bytes" || param.type === "tuple" || param.type.match(/^(.*)\[(\d+)?\]$/))
+    return value;
+  const decodedArg = decodeAbiParameters([param], value) || [];
+  return decodedArg[0];
+}
+var docsPath3, AbiEventAmbiguityError;
+var init_decodeEventLog = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/abi/decodeEventLog.js"() {
+    init_abi();
+    init_base();
+    init_cursor();
+    init_size();
+    init_toEventSelector();
+    init_decodeAbiParameters();
+    init_formatAbiItem2();
+    docsPath3 = "/docs/contract/decodeEventLog";
+    AbiEventAmbiguityError = class extends BaseError2 {
+      constructor(eventNames) {
+        const distinct = new Set(eventNames).size === eventNames.length;
+        super("Ambiguous anonymous event log.", {
+          docsPath: docsPath3,
+          metaMessages: [
+            `Matched ${eventNames.map((name) => `\`${name}\``).join(", ")}.`,
+            "These events take the same number of indexed topics.",
+            distinct ? "Pass `eventName` to choose one." : "Pass an `abi` that holds only the event to decode."
+          ],
+          name: "AbiEventAmbiguityError"
+        });
+      }
+    };
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/abi/parseEventLogs.js
+function parseEventLogs(parameters) {
+  const { abi: abi2, args, logs, strict = true } = parameters;
+  const eventName = (() => {
+    if (!parameters.eventName)
+      return void 0;
+    if (Array.isArray(parameters.eventName))
+      return parameters.eventName;
+    return [parameters.eventName];
+  })();
+  const abiTopics = abi2.filter((abiItem) => abiItem.type === "event").map((abiItem) => ({
+    abi: abiItem,
+    selector: toEventSelector(abiItem)
+  }));
+  const anonymousTopics = (() => {
+    if (eventName)
+      return abiTopics.filter((item) => item.abi.anonymous && eventName.includes(item.abi.name));
+    if (abiTopics.every((item) => item.abi.anonymous))
+      return abiTopics;
+    return [];
+  })();
+  return logs.map((log) => {
+    const formattedLog = typeof log.blockNumber === "string" ? formatLog(log) : log;
+    const bySelector = abiTopics.filter((item) => !item.abi.anonymous && formattedLog.topics[0] === item.selector);
+    const abiItems = (() => {
+      if (bySelector.length > 0) {
+        if (!eventName)
+          return bySelector;
+        return bySelector.filter((item) => eventName.includes(item.abi.name));
+      }
+      const anonymous = anonymousTopics.filter((item) => (item.abi.inputs?.filter((input) => input.indexed).length ?? 0) === formattedLog.topics.length);
+      if (anonymous.length === 1)
+        return anonymous;
+      return [];
+    })();
+    if (abiItems.length === 0)
+      return null;
+    let event;
+    let abiItem;
+    for (const item of abiItems) {
+      try {
+        event = decodeEventLog({
+          ...formattedLog,
+          abi: [item.abi],
+          strict: true
+        });
+        abiItem = item;
+        break;
+      } catch {
+      }
+    }
+    if (!event && !strict) {
+      const fallback2 = abiItems[0];
+      if (!fallback2 || fallback2.abi.anonymous)
+        return null;
+      abiItem = fallback2;
+      try {
+        event = decodeEventLog({
+          data: formattedLog.data,
+          topics: formattedLog.topics,
+          abi: [abiItem.abi],
+          strict: false
+        });
+      } catch {
+        const isUnnamed = abiItem.abi.inputs?.some((x) => !("name" in x && x.name));
+        event = { eventName: abiItem.abi.name, args: isUnnamed ? [] : {} };
+      }
+    }
+    if (!event || !abiItem)
+      return null;
+    if (eventName && !eventName.includes(event.eventName))
+      return null;
+    if (!includesArgs({
+      anonymous: abiItem.abi.anonymous,
+      args: event.args,
+      inputs: abiItem.abi.inputs,
+      matchArgs: args,
+      topics: formattedLog.topics
+    }))
+      return null;
+    return { ...event, ...formattedLog };
+  }).filter(Boolean);
+}
+function includesArgs(parameters) {
+  const { anonymous, args, inputs, matchArgs, topics } = parameters;
+  if (!matchArgs)
+    return true;
+  if (!args)
+    return false;
+  const topicInputs = inputs.filter((input) => input.indexed).slice(0, anonymous ? topics.length : topics.length - 1);
+  function isEqual2(input, value, arg) {
+    try {
+      if (input.type === "address")
+        return isAddressEqual(value, arg);
+      if (topicInputs.includes(input) && (input.type === "string" || input.type === "bytes")) {
+        const bytes = input.type === "string" ? stringToBytes(value) : toBytes(value);
+        return keccak256(bytes) === arg;
+      }
+      if (typeof value === "string" && typeof arg === "string" && bytesRegex2.test(input.type))
+        return value.toLowerCase() === arg.toLowerCase();
+      if (integerRegex2.test(input.type) && (typeof value === "number" || typeof value === "bigint") && (typeof arg === "number" || typeof arg === "bigint"))
+        return BigInt(value) === BigInt(arg);
+      return value === arg;
+    } catch {
+      return false;
+    }
+  }
+  if (Array.isArray(args) && Array.isArray(matchArgs)) {
+    return matchArgs.every((value, index2) => {
+      if (value === null || value === void 0)
+        return true;
+      const input = inputs[index2];
+      if (!input)
+        return false;
+      const value_ = Array.isArray(value) ? value : [value];
+      return value_.some((value2) => isEqual2(input, value2, args[index2]));
+    });
+  }
+  if (typeof args === "object" && !Array.isArray(args) && typeof matchArgs === "object" && !Array.isArray(matchArgs))
+    return Object.entries(matchArgs).every(([key, value]) => {
+      if (value === null || value === void 0)
+        return true;
+      const input = inputs.find((input2) => input2.name === key);
+      if (!input)
+        return false;
+      const value_ = Array.isArray(value) ? value : [value];
+      return value_.some((value2) => isEqual2(input, value2, args[key]));
+    });
+  return false;
+}
+var init_parseEventLogs = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/abi/parseEventLogs.js"() {
+    init_isAddressEqual();
+    init_toBytes();
+    init_log2();
+    init_keccak256();
+    init_toEventSelector();
+    init_regex2();
+    init_decodeEventLog();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/internal/isRangeError.js
+function isRangeError(error) {
+  if (!(error instanceof BaseError2))
+    return true;
+  const cause = error.walk((err) => err instanceof HttpRequestError || err instanceof RpcRequestError);
+  if (!cause)
+    return true;
+  if (cause instanceof RpcRequestError && cause.code === 429)
+    return false;
+  if (cause instanceof HttpRequestError && cause.status === void 0)
+    return false;
+  return cause.status !== 401 && cause.status !== 403 && cause.status !== 429;
+}
+var init_isRangeError = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/internal/isRangeError.js"() {
+    init_base();
+    init_request();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/iterateLogs.js
+async function* iterateLogs(client2, parameters) {
+  const { address, args, blockRange = 1000n, event, events, fromBlock, strict, toBlock = "latest" } = parameters;
+  if (blockRange < 1n)
+    throw new BaseError2(`\`blockRange\` must be at least 1n.`);
+  const endBlock = typeof toBlock === "bigint" ? toBlock : (await getAction(client2, getBlock, "getBlock")({ blockTag: toBlock })).number;
+  let size5 = blockRange;
+  let from16 = fromBlock;
+  while (from16 <= endBlock) {
+    const end = from16 + size5 - 1n;
+    const to = end < endBlock ? end : endBlock;
+    const logs = await getAction(client2, getLogs, "getLogs")({
+      address,
+      args,
+      event,
+      events,
+      fromBlock: from16,
+      strict,
+      toBlock: to
+    }).catch((error) => {
+      if (from16 === to || !isRangeError(error))
+        throw error;
+    });
+    if (!logs) {
+      size5 = (to - from16 + 1n) / 2n;
+      continue;
+    }
+    yield {
+      endBlock,
+      fromBlock: from16,
+      logs,
+      toBlock: to
+    };
+    from16 = to + 1n;
+    size5 = size5 * 2n < blockRange ? size5 * 2n : blockRange;
+  }
+}
+var init_iterateLogs = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/iterateLogs.js"() {
+    init_base();
+    init_getAction();
+    init_getBlock();
+    init_getLogs();
+    init_isRangeError();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/getLogs.js
+async function getLogs(client2, { address, blockHash, fromBlock, toBlock, event, events: events_, args, blockRange, strict: strict_ } = {}) {
+  if (blockRange !== void 0) {
+    const logs2 = [];
+    for await (const page of iterateLogs(client2, {
+      address,
+      args,
+      blockRange,
+      event,
+      events: events_,
+      fromBlock,
+      strict: strict_,
+      toBlock
+    }))
+      for (const log of page.logs)
+        logs2.push(log);
+    return logs2;
+  }
+  const strict = strict_ ?? false;
+  const events = events_ ?? (event ? [event] : void 0);
+  let topics = [];
+  if (events) {
+    const encoded = events.flatMap((event2) => encodeEventTopics({
+      abi: [event2],
+      eventName: event2.name,
+      args: events_ ? void 0 : args
+    }));
+    topics = [encoded];
+    if (event)
+      topics = topics[0];
+  }
+  let logs;
+  if (blockHash) {
+    logs = await client2.request({
+      method: "eth_getLogs",
+      params: [{ address, topics, blockHash }]
+    });
+  } else {
+    logs = await client2.request({
+      method: "eth_getLogs",
+      params: [
+        {
+          address,
+          topics,
+          fromBlock: typeof fromBlock === "bigint" ? numberToHex(fromBlock) : fromBlock,
+          toBlock: typeof toBlock === "bigint" ? numberToHex(toBlock) : toBlock
+        }
+      ]
+    });
+  }
+  const formattedLogs = logs.map((log) => formatLog(log));
+  if (!events)
+    return formattedLogs;
+  return parseEventLogs({
+    abi: events,
+    args,
+    logs: formattedLogs,
+    strict
+  });
+}
+var init_getLogs = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/getLogs.js"() {
+    init_encodeEventTopics();
+    init_parseEventLogs();
+    init_toHex();
+    init_log2();
+    init_iterateLogs();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/getContractEvents.js
+async function getContractEvents(client2, parameters) {
+  const { abi: abi2, address, args, blockHash, eventName, fromBlock, toBlock, strict } = parameters;
+  const event = eventName ? getAbiItem({ abi: abi2, name: eventName }) : void 0;
+  const events = !event ? abi2.filter((x) => x.type === "event") : void 0;
+  return getAction(client2, getLogs, "getLogs")({
+    address,
+    args,
+    blockHash,
+    event,
+    events,
+    fromBlock,
+    toBlock,
+    strict
+  });
+}
+var init_getContractEvents = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/getContractEvents.js"() {
+    init_getAbiItem();
+    init_getAction();
+    init_getLogs();
   }
 });
 
@@ -7838,22 +10213,22 @@ var init_Errors = __esm({
             return options.cause.message;
           return options.details;
         })();
-        const docsPath8 = (() => {
+        const docsPath9 = (() => {
           if (options.cause instanceof _BaseError)
             return options.cause.docsPath || options.docsPath;
           return options.docsPath;
         })();
         const docsBaseUrl = options.docsOrigin ?? _BaseError.prototype.docsOrigin;
-        const docs = `${docsBaseUrl}${docsPath8 ?? ""}`;
+        const docs = `${docsBaseUrl}${docsPath9 ?? ""}`;
         const showVersion = Boolean(options.version ?? _BaseError.prototype.showVersion);
         const version4 = options.version ?? _BaseError.prototype.version;
         const message = [
           shortMessage || "An error occurred.",
           ...options.metaMessages ? ["", ...options.metaMessages] : [],
-          ...details || docsPath8 || showVersion ? [
+          ...details || docsPath9 || showVersion ? [
             "",
             details ? `Details: ${details}` : void 0,
-            docsPath8 ? `See: ${docs}` : void 0,
+            docsPath9 ? `See: ${docs}` : void 0,
             showVersion ? `Version: ${version4}` : void 0
           ] : []
         ].filter((x) => typeof x === "string").join("\n");
@@ -7916,7 +10291,7 @@ var init_Errors = __esm({
         this.details = details;
         this.docs = docs;
         this.docsOrigin = docsBaseUrl;
-        this.docsPath = docsPath8;
+        this.docsPath = docsPath9;
         this.shortMessage = shortMessage;
         this.showVersion = showVersion;
         this.version = version4;
@@ -8115,13 +10490,13 @@ function from2(value) {
   if (value instanceof Uint8Array)
     return value;
   if (typeof value === "string")
-    return fromHex(value);
+    return fromHex2(value);
   return fromArray(value);
 }
 function fromArray(value) {
   return value instanceof Uint8Array ? value : new Uint8Array(value);
 }
-function fromHex(value, options = {}) {
+function fromHex2(value, options = {}) {
   const { size: size5 } = options;
   let hexString = value.slice(2);
   if (hexString.length % 2)
@@ -8169,7 +10544,7 @@ function toBigInt2(bytes, options = {}) {
   const { size: size5 } = options;
   if (typeof size5 !== "undefined")
     assertSize2(bytes, size5);
-  const hex = fromBytes(bytes, options);
+  const hex = fromBytes2(bytes, options);
   return toBigInt(hex, options);
 }
 function toBoolean(bytes, options = {}) {
@@ -8187,7 +10562,7 @@ function toNumber2(bytes, options = {}) {
   const { size: size5 } = options;
   if (typeof size5 !== "undefined")
     assertSize2(bytes, size5);
-  const hex = fromBytes(bytes, options);
+  const hex = fromBytes2(bytes, options);
   return toNumber(hex, options);
 }
 function toString(bytes, options = {}) {
@@ -8308,9 +10683,9 @@ function concat2(...values) {
 }
 function from3(value) {
   if (value instanceof Uint8Array)
-    return fromBytes(value);
+    return fromBytes2(value);
   if (Array.isArray(value))
-    return fromBytes(new Uint8Array(value));
+    return fromBytes2(new Uint8Array(value));
   return value;
 }
 function fromBoolean(value, options = {}) {
@@ -8321,7 +10696,7 @@ function fromBoolean(value, options = {}) {
   }
   return hex;
 }
-function fromBytes(value, options = {}) {
+function fromBytes2(value, options = {}) {
   let string = "";
   for (let i = 0; i < value.length; i++)
     string += hexes3[value[i]];
@@ -8362,7 +10737,7 @@ function fromNumber(value, options = {}) {
   return hex;
 }
 function fromString2(value, options = {}) {
-  return fromBytes(encoder4.encode(value), options);
+  return fromBytes2(encoder4.encode(value), options);
 }
 function padLeft(value, size5) {
   return pad3(value, { dir: "left", size: size5 });
@@ -8561,7 +10936,7 @@ var init_BlockOverrides = __esm({
 });
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/constants/abis.js
-var multicall3Abi, batchGatewayAbi, universalResolverErrors, universalResolverResolveAbi, universalResolverReverseAbi, textResolverAbi, addressResolverAbi, erc1271Abi, erc6492SignatureValidatorAbi, erc20Abi;
+var multicall3Abi, batchGatewayAbi, universalResolverErrors, universalResolverResolveAbi, universalResolverReverseAbi, textResolverAbi, addressResolverAbi, erc1271Abi, erc6492SignatureValidatorAbi, erc20Abi, erc20Abi_bytes32, erc1155Abi, erc721Abi, erc4626Abi;
 var init_abis = __esm({
   "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/constants/abis.js"() {
     multicall3Abi = [
@@ -9103,6 +11478,1428 @@ var init_abis = __esm({
         ]
       }
     ];
+    erc20Abi_bytes32 = [
+      {
+        type: "event",
+        name: "Approval",
+        inputs: [
+          {
+            indexed: true,
+            name: "owner",
+            type: "address"
+          },
+          {
+            indexed: true,
+            name: "spender",
+            type: "address"
+          },
+          {
+            indexed: false,
+            name: "value",
+            type: "uint256"
+          }
+        ]
+      },
+      {
+        type: "event",
+        name: "Transfer",
+        inputs: [
+          {
+            indexed: true,
+            name: "from",
+            type: "address"
+          },
+          {
+            indexed: true,
+            name: "to",
+            type: "address"
+          },
+          {
+            indexed: false,
+            name: "value",
+            type: "uint256"
+          }
+        ]
+      },
+      {
+        type: "function",
+        name: "allowance",
+        stateMutability: "view",
+        inputs: [
+          {
+            name: "owner",
+            type: "address"
+          },
+          {
+            name: "spender",
+            type: "address"
+          }
+        ],
+        outputs: [
+          {
+            type: "uint256"
+          }
+        ]
+      },
+      {
+        type: "function",
+        name: "approve",
+        stateMutability: "nonpayable",
+        inputs: [
+          {
+            name: "spender",
+            type: "address"
+          },
+          {
+            name: "amount",
+            type: "uint256"
+          }
+        ],
+        outputs: [
+          {
+            type: "bool"
+          }
+        ]
+      },
+      {
+        type: "function",
+        name: "balanceOf",
+        stateMutability: "view",
+        inputs: [
+          {
+            name: "account",
+            type: "address"
+          }
+        ],
+        outputs: [
+          {
+            type: "uint256"
+          }
+        ]
+      },
+      {
+        type: "function",
+        name: "decimals",
+        stateMutability: "view",
+        inputs: [],
+        outputs: [
+          {
+            type: "uint8"
+          }
+        ]
+      },
+      {
+        type: "function",
+        name: "name",
+        stateMutability: "view",
+        inputs: [],
+        outputs: [
+          {
+            type: "bytes32"
+          }
+        ]
+      },
+      {
+        type: "function",
+        name: "symbol",
+        stateMutability: "view",
+        inputs: [],
+        outputs: [
+          {
+            type: "bytes32"
+          }
+        ]
+      },
+      {
+        type: "function",
+        name: "totalSupply",
+        stateMutability: "view",
+        inputs: [],
+        outputs: [
+          {
+            type: "uint256"
+          }
+        ]
+      },
+      {
+        type: "function",
+        name: "transfer",
+        stateMutability: "nonpayable",
+        inputs: [
+          {
+            name: "recipient",
+            type: "address"
+          },
+          {
+            name: "amount",
+            type: "uint256"
+          }
+        ],
+        outputs: [
+          {
+            type: "bool"
+          }
+        ]
+      },
+      {
+        type: "function",
+        name: "transferFrom",
+        stateMutability: "nonpayable",
+        inputs: [
+          {
+            name: "sender",
+            type: "address"
+          },
+          {
+            name: "recipient",
+            type: "address"
+          },
+          {
+            name: "amount",
+            type: "uint256"
+          }
+        ],
+        outputs: [
+          {
+            type: "bool"
+          }
+        ]
+      }
+    ];
+    erc1155Abi = [
+      {
+        inputs: [
+          {
+            internalType: "address",
+            name: "sender",
+            type: "address"
+          },
+          {
+            internalType: "uint256",
+            name: "balance",
+            type: "uint256"
+          },
+          {
+            internalType: "uint256",
+            name: "needed",
+            type: "uint256"
+          },
+          {
+            internalType: "uint256",
+            name: "tokenId",
+            type: "uint256"
+          }
+        ],
+        name: "ERC1155InsufficientBalance",
+        type: "error"
+      },
+      {
+        inputs: [
+          {
+            internalType: "address",
+            name: "approver",
+            type: "address"
+          }
+        ],
+        name: "ERC1155InvalidApprover",
+        type: "error"
+      },
+      {
+        inputs: [
+          {
+            internalType: "uint256",
+            name: "idsLength",
+            type: "uint256"
+          },
+          {
+            internalType: "uint256",
+            name: "valuesLength",
+            type: "uint256"
+          }
+        ],
+        name: "ERC1155InvalidArrayLength",
+        type: "error"
+      },
+      {
+        inputs: [
+          {
+            internalType: "address",
+            name: "operator",
+            type: "address"
+          }
+        ],
+        name: "ERC1155InvalidOperator",
+        type: "error"
+      },
+      {
+        inputs: [
+          {
+            internalType: "address",
+            name: "receiver",
+            type: "address"
+          }
+        ],
+        name: "ERC1155InvalidReceiver",
+        type: "error"
+      },
+      {
+        inputs: [
+          {
+            internalType: "address",
+            name: "sender",
+            type: "address"
+          }
+        ],
+        name: "ERC1155InvalidSender",
+        type: "error"
+      },
+      {
+        inputs: [
+          {
+            internalType: "address",
+            name: "operator",
+            type: "address"
+          },
+          {
+            internalType: "address",
+            name: "owner",
+            type: "address"
+          }
+        ],
+        name: "ERC1155MissingApprovalForAll",
+        type: "error"
+      },
+      {
+        anonymous: false,
+        inputs: [
+          {
+            indexed: true,
+            internalType: "address",
+            name: "account",
+            type: "address"
+          },
+          {
+            indexed: true,
+            internalType: "address",
+            name: "operator",
+            type: "address"
+          },
+          {
+            indexed: false,
+            internalType: "bool",
+            name: "approved",
+            type: "bool"
+          }
+        ],
+        name: "ApprovalForAll",
+        type: "event"
+      },
+      {
+        anonymous: false,
+        inputs: [
+          {
+            indexed: true,
+            internalType: "address",
+            name: "operator",
+            type: "address"
+          },
+          {
+            indexed: true,
+            internalType: "address",
+            name: "from",
+            type: "address"
+          },
+          {
+            indexed: true,
+            internalType: "address",
+            name: "to",
+            type: "address"
+          },
+          {
+            indexed: false,
+            internalType: "uint256[]",
+            name: "ids",
+            type: "uint256[]"
+          },
+          {
+            indexed: false,
+            internalType: "uint256[]",
+            name: "values",
+            type: "uint256[]"
+          }
+        ],
+        name: "TransferBatch",
+        type: "event"
+      },
+      {
+        anonymous: false,
+        inputs: [
+          {
+            indexed: true,
+            internalType: "address",
+            name: "operator",
+            type: "address"
+          },
+          {
+            indexed: true,
+            internalType: "address",
+            name: "from",
+            type: "address"
+          },
+          {
+            indexed: true,
+            internalType: "address",
+            name: "to",
+            type: "address"
+          },
+          {
+            indexed: false,
+            internalType: "uint256",
+            name: "id",
+            type: "uint256"
+          },
+          {
+            indexed: false,
+            internalType: "uint256",
+            name: "value",
+            type: "uint256"
+          }
+        ],
+        name: "TransferSingle",
+        type: "event"
+      },
+      {
+        anonymous: false,
+        inputs: [
+          {
+            indexed: false,
+            internalType: "string",
+            name: "value",
+            type: "string"
+          },
+          {
+            indexed: true,
+            internalType: "uint256",
+            name: "id",
+            type: "uint256"
+          }
+        ],
+        name: "URI",
+        type: "event"
+      },
+      {
+        inputs: [
+          {
+            internalType: "address",
+            name: "account",
+            type: "address"
+          },
+          {
+            internalType: "uint256",
+            name: "id",
+            type: "uint256"
+          }
+        ],
+        name: "balanceOf",
+        outputs: [
+          {
+            internalType: "uint256",
+            name: "",
+            type: "uint256"
+          }
+        ],
+        stateMutability: "view",
+        type: "function"
+      },
+      {
+        inputs: [
+          {
+            internalType: "address[]",
+            name: "accounts",
+            type: "address[]"
+          },
+          {
+            internalType: "uint256[]",
+            name: "ids",
+            type: "uint256[]"
+          }
+        ],
+        name: "balanceOfBatch",
+        outputs: [
+          {
+            internalType: "uint256[]",
+            name: "",
+            type: "uint256[]"
+          }
+        ],
+        stateMutability: "view",
+        type: "function"
+      },
+      {
+        inputs: [
+          {
+            internalType: "address",
+            name: "account",
+            type: "address"
+          },
+          {
+            internalType: "address",
+            name: "operator",
+            type: "address"
+          }
+        ],
+        name: "isApprovedForAll",
+        outputs: [
+          {
+            internalType: "bool",
+            name: "",
+            type: "bool"
+          }
+        ],
+        stateMutability: "view",
+        type: "function"
+      },
+      {
+        inputs: [
+          {
+            internalType: "address",
+            name: "from",
+            type: "address"
+          },
+          {
+            internalType: "address",
+            name: "to",
+            type: "address"
+          },
+          {
+            internalType: "uint256[]",
+            name: "ids",
+            type: "uint256[]"
+          },
+          {
+            internalType: "uint256[]",
+            name: "values",
+            type: "uint256[]"
+          },
+          {
+            internalType: "bytes",
+            name: "data",
+            type: "bytes"
+          }
+        ],
+        name: "safeBatchTransferFrom",
+        outputs: [],
+        stateMutability: "nonpayable",
+        type: "function"
+      },
+      {
+        inputs: [
+          {
+            internalType: "address",
+            name: "from",
+            type: "address"
+          },
+          {
+            internalType: "address",
+            name: "to",
+            type: "address"
+          },
+          {
+            internalType: "uint256",
+            name: "id",
+            type: "uint256"
+          },
+          {
+            internalType: "uint256",
+            name: "value",
+            type: "uint256"
+          },
+          {
+            internalType: "bytes",
+            name: "data",
+            type: "bytes"
+          }
+        ],
+        name: "safeTransferFrom",
+        outputs: [],
+        stateMutability: "nonpayable",
+        type: "function"
+      },
+      {
+        inputs: [
+          {
+            internalType: "address",
+            name: "operator",
+            type: "address"
+          },
+          {
+            internalType: "bool",
+            name: "approved",
+            type: "bool"
+          }
+        ],
+        name: "setApprovalForAll",
+        outputs: [],
+        stateMutability: "nonpayable",
+        type: "function"
+      },
+      {
+        inputs: [
+          {
+            internalType: "bytes4",
+            name: "interfaceId",
+            type: "bytes4"
+          }
+        ],
+        name: "supportsInterface",
+        outputs: [
+          {
+            internalType: "bool",
+            name: "",
+            type: "bool"
+          }
+        ],
+        stateMutability: "view",
+        type: "function"
+      },
+      {
+        inputs: [
+          {
+            internalType: "uint256",
+            name: "",
+            type: "uint256"
+          }
+        ],
+        name: "uri",
+        outputs: [
+          {
+            internalType: "string",
+            name: "",
+            type: "string"
+          }
+        ],
+        stateMutability: "view",
+        type: "function"
+      }
+    ];
+    erc721Abi = [
+      {
+        type: "event",
+        name: "Approval",
+        inputs: [
+          {
+            indexed: true,
+            name: "owner",
+            type: "address"
+          },
+          {
+            indexed: true,
+            name: "spender",
+            type: "address"
+          },
+          {
+            indexed: true,
+            name: "tokenId",
+            type: "uint256"
+          }
+        ]
+      },
+      {
+        type: "event",
+        name: "ApprovalForAll",
+        inputs: [
+          {
+            indexed: true,
+            name: "owner",
+            type: "address"
+          },
+          {
+            indexed: true,
+            name: "operator",
+            type: "address"
+          },
+          {
+            indexed: false,
+            name: "approved",
+            type: "bool"
+          }
+        ]
+      },
+      {
+        type: "event",
+        name: "Transfer",
+        inputs: [
+          {
+            indexed: true,
+            name: "from",
+            type: "address"
+          },
+          {
+            indexed: true,
+            name: "to",
+            type: "address"
+          },
+          {
+            indexed: true,
+            name: "tokenId",
+            type: "uint256"
+          }
+        ]
+      },
+      {
+        type: "function",
+        name: "approve",
+        stateMutability: "payable",
+        inputs: [
+          {
+            name: "spender",
+            type: "address"
+          },
+          {
+            name: "tokenId",
+            type: "uint256"
+          }
+        ],
+        outputs: []
+      },
+      {
+        type: "function",
+        name: "balanceOf",
+        stateMutability: "view",
+        inputs: [
+          {
+            name: "account",
+            type: "address"
+          }
+        ],
+        outputs: [
+          {
+            type: "uint256"
+          }
+        ]
+      },
+      {
+        type: "function",
+        name: "getApproved",
+        stateMutability: "view",
+        inputs: [
+          {
+            name: "tokenId",
+            type: "uint256"
+          }
+        ],
+        outputs: [
+          {
+            type: "address"
+          }
+        ]
+      },
+      {
+        type: "function",
+        name: "isApprovedForAll",
+        stateMutability: "view",
+        inputs: [
+          {
+            name: "owner",
+            type: "address"
+          },
+          {
+            name: "operator",
+            type: "address"
+          }
+        ],
+        outputs: [
+          {
+            type: "bool"
+          }
+        ]
+      },
+      {
+        type: "function",
+        name: "name",
+        stateMutability: "view",
+        inputs: [],
+        outputs: [
+          {
+            type: "string"
+          }
+        ]
+      },
+      {
+        type: "function",
+        name: "ownerOf",
+        stateMutability: "view",
+        inputs: [
+          {
+            name: "tokenId",
+            type: "uint256"
+          }
+        ],
+        outputs: [
+          {
+            name: "owner",
+            type: "address"
+          }
+        ]
+      },
+      {
+        type: "function",
+        name: "safeTransferFrom",
+        stateMutability: "payable",
+        inputs: [
+          {
+            name: "from",
+            type: "address"
+          },
+          {
+            name: "to",
+            type: "address"
+          },
+          {
+            name: "tokenId",
+            type: "uint256"
+          }
+        ],
+        outputs: []
+      },
+      {
+        type: "function",
+        name: "safeTransferFrom",
+        stateMutability: "nonpayable",
+        inputs: [
+          {
+            name: "from",
+            type: "address"
+          },
+          {
+            name: "to",
+            type: "address"
+          },
+          {
+            name: "id",
+            type: "uint256"
+          },
+          {
+            name: "data",
+            type: "bytes"
+          }
+        ],
+        outputs: []
+      },
+      {
+        type: "function",
+        name: "setApprovalForAll",
+        stateMutability: "nonpayable",
+        inputs: [
+          {
+            name: "operator",
+            type: "address"
+          },
+          {
+            name: "approved",
+            type: "bool"
+          }
+        ],
+        outputs: []
+      },
+      {
+        type: "function",
+        name: "symbol",
+        stateMutability: "view",
+        inputs: [],
+        outputs: [
+          {
+            type: "string"
+          }
+        ]
+      },
+      {
+        type: "function",
+        name: "tokenByIndex",
+        stateMutability: "view",
+        inputs: [
+          {
+            name: "index",
+            type: "uint256"
+          }
+        ],
+        outputs: [
+          {
+            type: "uint256"
+          }
+        ]
+      },
+      {
+        type: "function",
+        name: "tokenByIndex",
+        stateMutability: "view",
+        inputs: [
+          {
+            name: "owner",
+            type: "address"
+          },
+          {
+            name: "index",
+            type: "uint256"
+          }
+        ],
+        outputs: [
+          {
+            name: "tokenId",
+            type: "uint256"
+          }
+        ]
+      },
+      {
+        type: "function",
+        name: "tokenURI",
+        stateMutability: "view",
+        inputs: [
+          {
+            name: "tokenId",
+            type: "uint256"
+          }
+        ],
+        outputs: [
+          {
+            type: "string"
+          }
+        ]
+      },
+      {
+        type: "function",
+        name: "totalSupply",
+        stateMutability: "view",
+        inputs: [],
+        outputs: [
+          {
+            type: "uint256"
+          }
+        ]
+      },
+      {
+        type: "function",
+        name: "transferFrom",
+        stateMutability: "payable",
+        inputs: [
+          {
+            name: "sender",
+            type: "address"
+          },
+          {
+            name: "recipient",
+            type: "address"
+          },
+          {
+            name: "tokenId",
+            type: "uint256"
+          }
+        ],
+        outputs: []
+      }
+    ];
+    erc4626Abi = [
+      {
+        anonymous: false,
+        inputs: [
+          {
+            indexed: true,
+            name: "owner",
+            type: "address"
+          },
+          {
+            indexed: true,
+            name: "spender",
+            type: "address"
+          },
+          {
+            indexed: false,
+            name: "value",
+            type: "uint256"
+          }
+        ],
+        name: "Approval",
+        type: "event"
+      },
+      {
+        anonymous: false,
+        inputs: [
+          {
+            indexed: true,
+            name: "sender",
+            type: "address"
+          },
+          {
+            indexed: true,
+            name: "receiver",
+            type: "address"
+          },
+          {
+            indexed: false,
+            name: "assets",
+            type: "uint256"
+          },
+          {
+            indexed: false,
+            name: "shares",
+            type: "uint256"
+          }
+        ],
+        name: "Deposit",
+        type: "event"
+      },
+      {
+        anonymous: false,
+        inputs: [
+          {
+            indexed: true,
+            name: "from",
+            type: "address"
+          },
+          {
+            indexed: true,
+            name: "to",
+            type: "address"
+          },
+          {
+            indexed: false,
+            name: "value",
+            type: "uint256"
+          }
+        ],
+        name: "Transfer",
+        type: "event"
+      },
+      {
+        anonymous: false,
+        inputs: [
+          {
+            indexed: true,
+            name: "sender",
+            type: "address"
+          },
+          {
+            indexed: true,
+            name: "receiver",
+            type: "address"
+          },
+          {
+            indexed: true,
+            name: "owner",
+            type: "address"
+          },
+          {
+            indexed: false,
+            name: "assets",
+            type: "uint256"
+          },
+          {
+            indexed: false,
+            name: "shares",
+            type: "uint256"
+          }
+        ],
+        name: "Withdraw",
+        type: "event"
+      },
+      {
+        inputs: [
+          {
+            name: "owner",
+            type: "address"
+          },
+          {
+            name: "spender",
+            type: "address"
+          }
+        ],
+        name: "allowance",
+        outputs: [
+          {
+            type: "uint256"
+          }
+        ],
+        stateMutability: "view",
+        type: "function"
+      },
+      {
+        inputs: [
+          {
+            name: "spender",
+            type: "address"
+          },
+          {
+            name: "amount",
+            type: "uint256"
+          }
+        ],
+        name: "approve",
+        outputs: [
+          {
+            type: "bool"
+          }
+        ],
+        stateMutability: "nonpayable",
+        type: "function"
+      },
+      {
+        inputs: [],
+        name: "asset",
+        outputs: [
+          {
+            name: "assetTokenAddress",
+            type: "address"
+          }
+        ],
+        stateMutability: "view",
+        type: "function"
+      },
+      {
+        inputs: [
+          {
+            name: "account",
+            type: "address"
+          }
+        ],
+        name: "balanceOf",
+        outputs: [
+          {
+            type: "uint256"
+          }
+        ],
+        stateMutability: "view",
+        type: "function"
+      },
+      {
+        inputs: [
+          {
+            name: "shares",
+            type: "uint256"
+          }
+        ],
+        name: "convertToAssets",
+        outputs: [
+          {
+            name: "assets",
+            type: "uint256"
+          }
+        ],
+        stateMutability: "view",
+        type: "function"
+      },
+      {
+        inputs: [
+          {
+            name: "assets",
+            type: "uint256"
+          }
+        ],
+        name: "convertToShares",
+        outputs: [
+          {
+            name: "shares",
+            type: "uint256"
+          }
+        ],
+        stateMutability: "view",
+        type: "function"
+      },
+      {
+        inputs: [
+          {
+            name: "assets",
+            type: "uint256"
+          },
+          {
+            name: "receiver",
+            type: "address"
+          }
+        ],
+        name: "deposit",
+        outputs: [
+          {
+            name: "shares",
+            type: "uint256"
+          }
+        ],
+        stateMutability: "nonpayable",
+        type: "function"
+      },
+      {
+        inputs: [
+          {
+            name: "caller",
+            type: "address"
+          }
+        ],
+        name: "maxDeposit",
+        outputs: [
+          {
+            name: "maxAssets",
+            type: "uint256"
+          }
+        ],
+        stateMutability: "view",
+        type: "function"
+      },
+      {
+        inputs: [
+          {
+            name: "caller",
+            type: "address"
+          }
+        ],
+        name: "maxMint",
+        outputs: [
+          {
+            name: "maxShares",
+            type: "uint256"
+          }
+        ],
+        stateMutability: "view",
+        type: "function"
+      },
+      {
+        inputs: [
+          {
+            name: "owner",
+            type: "address"
+          }
+        ],
+        name: "maxRedeem",
+        outputs: [
+          {
+            name: "maxShares",
+            type: "uint256"
+          }
+        ],
+        stateMutability: "view",
+        type: "function"
+      },
+      {
+        inputs: [
+          {
+            name: "owner",
+            type: "address"
+          }
+        ],
+        name: "maxWithdraw",
+        outputs: [
+          {
+            name: "maxAssets",
+            type: "uint256"
+          }
+        ],
+        stateMutability: "view",
+        type: "function"
+      },
+      {
+        inputs: [
+          {
+            name: "shares",
+            type: "uint256"
+          },
+          {
+            name: "receiver",
+            type: "address"
+          }
+        ],
+        name: "mint",
+        outputs: [
+          {
+            name: "assets",
+            type: "uint256"
+          }
+        ],
+        stateMutability: "nonpayable",
+        type: "function"
+      },
+      {
+        inputs: [
+          {
+            name: "assets",
+            type: "uint256"
+          }
+        ],
+        name: "previewDeposit",
+        outputs: [
+          {
+            name: "shares",
+            type: "uint256"
+          }
+        ],
+        stateMutability: "view",
+        type: "function"
+      },
+      {
+        inputs: [
+          {
+            name: "shares",
+            type: "uint256"
+          }
+        ],
+        name: "previewMint",
+        outputs: [
+          {
+            name: "assets",
+            type: "uint256"
+          }
+        ],
+        stateMutability: "view",
+        type: "function"
+      },
+      {
+        inputs: [
+          {
+            name: "shares",
+            type: "uint256"
+          }
+        ],
+        name: "previewRedeem",
+        outputs: [
+          {
+            name: "assets",
+            type: "uint256"
+          }
+        ],
+        stateMutability: "view",
+        type: "function"
+      },
+      {
+        inputs: [
+          {
+            name: "assets",
+            type: "uint256"
+          }
+        ],
+        name: "previewWithdraw",
+        outputs: [
+          {
+            name: "shares",
+            type: "uint256"
+          }
+        ],
+        stateMutability: "view",
+        type: "function"
+      },
+      {
+        inputs: [
+          {
+            name: "shares",
+            type: "uint256"
+          },
+          {
+            name: "receiver",
+            type: "address"
+          },
+          {
+            name: "owner",
+            type: "address"
+          }
+        ],
+        name: "redeem",
+        outputs: [
+          {
+            name: "assets",
+            type: "uint256"
+          }
+        ],
+        stateMutability: "nonpayable",
+        type: "function"
+      },
+      {
+        inputs: [],
+        name: "totalAssets",
+        outputs: [
+          {
+            name: "totalManagedAssets",
+            type: "uint256"
+          }
+        ],
+        stateMutability: "view",
+        type: "function"
+      },
+      {
+        inputs: [],
+        name: "totalSupply",
+        outputs: [
+          {
+            type: "uint256"
+          }
+        ],
+        stateMutability: "view",
+        type: "function"
+      },
+      {
+        inputs: [
+          {
+            name: "to",
+            type: "address"
+          },
+          {
+            name: "amount",
+            type: "uint256"
+          }
+        ],
+        name: "transfer",
+        outputs: [
+          {
+            type: "bool"
+          }
+        ],
+        stateMutability: "nonpayable",
+        type: "function"
+      },
+      {
+        inputs: [
+          {
+            name: "from",
+            type: "address"
+          },
+          {
+            name: "to",
+            type: "address"
+          },
+          {
+            name: "amount",
+            type: "uint256"
+          }
+        ],
+        name: "transferFrom",
+        outputs: [
+          {
+            type: "bool"
+          }
+        ],
+        stateMutability: "nonpayable",
+        type: "function"
+      },
+      {
+        inputs: [
+          {
+            name: "assets",
+            type: "uint256"
+          },
+          {
+            name: "receiver",
+            type: "address"
+          },
+          {
+            name: "owner",
+            type: "address"
+          }
+        ],
+        name: "withdraw",
+        outputs: [
+          {
+            name: "shares",
+            type: "uint256"
+          }
+        ],
+        stateMutability: "nonpayable",
+        type: "function"
+      }
+    ];
   }
 });
 
@@ -9176,7 +12973,7 @@ var init_getChainContractAddress = __esm({
 });
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/errors/getCallError.js
-function getCallError(err, { docsPath: docsPath8, ...args }) {
+function getCallError(err, { docsPath: docsPath9, ...args }) {
   const cause = (() => {
     const cause2 = getNodeError(err, args);
     if (cause2 instanceof UnknownNodeError)
@@ -9184,7 +12981,7 @@ function getCallError(err, { docsPath: docsPath8, ...args }) {
     return cause2;
   })();
   return new CallExecutionError(cause, {
-    docsPath: docsPath8,
+    docsPath: docsPath9,
     ...args
   });
 }
@@ -9647,15 +13444,15 @@ __export(ccip_exports, {
   offchainLookupAbiItem: () => offchainLookupAbiItem,
   offchainLookupSignature: () => offchainLookupSignature
 });
-async function offchainLookup(client, { blockHash, blockNumber, blockTag, budget = createCcipReadBudget(), data, depth = 0, requestOptions, requireCanonical, to }) {
+async function offchainLookup(client2, { blockHash, blockNumber, blockTag, budget = createCcipReadBudget(), data, depth = 0, requestOptions, requireCanonical, to }) {
   const { args } = decodeErrorResult({
     data,
     abi: [offchainLookupAbiItem]
   });
   const [sender, urls, callData, callbackSelector, extraData] = args;
-  const { ccipRead } = client;
+  const { ccipRead } = client2;
   const ccipRequest_ = ccipRead && typeof ccipRead?.request === "function" ? ccipRead.request : ccipRequest;
-  const timeout = getTransportTimeout(client.transport);
+  const timeout = getTransportTimeout(client2.transport);
   try {
     if (depth >= ccipReadLimit.depth)
       throw new HttpRequestError({
@@ -9695,7 +13492,7 @@ async function offchainLookup(client, { blockHash, blockNumber, blockTag, budget
       encodeAbiParameters([{ type: "bytes" }, { type: "bytes" }], [result, extraData])
     ]);
     try {
-      const { data: data_ } = await call({ ...client, ccipRead: false }, {
+      const { data: data_ } = await call({ ...client2, ccipRead: false }, {
         blockHash,
         blockNumber,
         blockTag,
@@ -9709,7 +13506,7 @@ async function offchainLookup(client, { blockHash, blockNumber, blockTag, budget
       const revertData = getRevertErrorData(err);
       if (revertData?.slice(0, 10) !== offchainLookupSignature)
         throw err;
-      return await offchainLookup(client, {
+      return await offchainLookup(client2, {
         blockHash,
         blockNumber,
         blockTag,
@@ -9890,8 +13687,8 @@ var init_ccip2 = __esm({
 });
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/call.js
-async function call(client, args) {
-  const { account: account_ = client.account, authorizationList, batch = Boolean(client.batch?.multicall), blockHash, blockNumber, blockTag = client.experimental_blockTag ?? "latest", requireCanonical, accessList, blobs, blockOverrides, code, data: data_, factory, factoryData, gas, gasPrice, maxFeePerBlobGas, maxFeePerGas, maxPriorityFeePerGas, nonce, requestOptions, to, value, stateOverride, ...rest } = args;
+async function call(client2, args) {
+  const { account: account_ = client2.account, authorizationList, batch = Boolean(client2.batch?.multicall), blockHash, blockNumber, blockTag = client2.experimental_blockTag ?? "latest", requireCanonical, accessList, blobs, blockOverrides, code, data: data_, factory, factoryData, gas, gasPrice, maxFeePerBlobGas, maxFeePerGas, maxPriorityFeePerGas, nonce, requestOptions, to, value, stateOverride, ...rest } = args;
   const account = account_ ? parseAccount(account_) : void 0;
   if (code && (factory || factoryData))
     throw new BaseError2("Cannot provide both `code` & `factory`/`factoryData` as parameters.");
@@ -9925,7 +13722,7 @@ async function call(client, args) {
     });
     const rpcBlockOverrides = blockOverrides ? toRpc2(blockOverrides) : void 0;
     const rpcStateOverride = serializeStateOverride(stateOverride);
-    const chainFormat = client.chain?.formatters?.transactionRequest?.format;
+    const chainFormat = client2.chain?.formatters?.transactionRequest?.format;
     const format2 = chainFormat || formatTransactionRequest;
     const request = format2({
       // Pick out extra data that might exist on the chain's transaction request type.
@@ -9946,13 +13743,13 @@ async function call(client, args) {
     }, "call");
     if (batch && shouldPerformMulticall({ request }) && !rpcBlockOverrides && blockHash === void 0) {
       try {
-        const { deployless = false } = typeof client.batch?.multicall === "object" ? client.batch.multicall : {};
-        const multicallAddress = getMulticallAddress(client, {
+        const { deployless = false } = typeof client2.batch?.multicall === "object" ? client2.batch.multicall : {};
+        const multicallAddress = getMulticallAddress(client2, {
           blockNumber,
           deployless
         });
         if (!multicallAddress || !hasStateOverrideForAddress(rpcStateOverride, multicallAddress))
-          return await scheduleMulticall(client, {
+          return await scheduleMulticall(client2, {
             ...request,
             blockHash,
             blockNumber,
@@ -9980,7 +13777,7 @@ async function call(client, args) {
         return [...base, {}, rpcBlockOverrides];
       return base;
     })();
-    const response = await client.request({
+    const response = await client2.request({
       method: "eth_call",
       params
     }, requestOptions);
@@ -9994,9 +13791,9 @@ async function call(client, args) {
       throw err;
     const data2 = getRevertErrorData(err);
     const { offchainLookup: offchainLookup2, offchainLookupSignature: offchainLookupSignature2 } = await Promise.resolve().then(() => (init_ccip2(), ccip_exports));
-    if (client.ccipRead !== false && data2?.slice(0, 10) === offchainLookupSignature2 && to)
+    if (client2.ccipRead !== false && data2?.slice(0, 10) === offchainLookupSignature2 && to)
       return {
-        data: await offchainLookup2(client, {
+        data: await offchainLookup2(client2, {
           blockHash,
           blockNumber,
           blockTag,
@@ -10011,7 +13808,7 @@ async function call(client, args) {
     throw getCallError(err, {
       ...args,
       account,
-      chain: client.chain
+      chain: client2.chain
     });
   }
 }
@@ -10037,10 +13834,10 @@ function getRequestOptionsId(requestOptions) {
   requestOptionsIds.set(requestOptions, nextId);
   return nextId;
 }
-async function scheduleMulticall(client, args) {
-  const { batchSize = 1024, deployless = false, wait: wait2 = 0 } = typeof client.batch?.multicall === "object" ? client.batch.multicall : {};
-  const { blockHash, blockNumber, blockTag = client.experimental_blockTag ?? "latest", requireCanonical, data, multicallAddress: multicallAddress_, requestOptions, rpcStateOverride, to } = args;
-  const multicallAddress = multicallAddress_ !== void 0 ? multicallAddress_ : getMulticallAddress(client, {
+async function scheduleMulticall(client2, args) {
+  const { batchSize = 1024, deployless = false, wait: wait2 = 0 } = typeof client2.batch?.multicall === "object" ? client2.batch.multicall : {};
+  const { blockHash, blockNumber, blockTag = client2.experimental_blockTag ?? "latest", requireCanonical, data, multicallAddress: multicallAddress_, requestOptions, rpcStateOverride, to } = args;
+  const multicallAddress = multicallAddress_ !== void 0 ? multicallAddress_ : getMulticallAddress(client2, {
     blockNumber,
     deployless
   });
@@ -10053,7 +13850,7 @@ async function scheduleMulticall(client, args) {
   const blockId = typeof block === "string" ? block : JSON.stringify(block);
   const stateOverrideKey = rpcStateOverride ? `.${JSON.stringify(rpcStateOverride)}` : "";
   const { schedule } = createBatchScheduler({
-    id: `${client.uid}.${blockId}.${getRequestOptionsId(requestOptions)}${stateOverrideKey}`,
+    id: `${client2.uid}.${blockId}.${getRequestOptionsId(requestOptions)}${stateOverrideKey}`,
     wait: wait2,
     shouldSplitBatch(args2) {
       const size5 = args2.reduce((size6, { data: data2 }) => size6 + (data2.length - 2), 0);
@@ -10078,7 +13875,7 @@ async function scheduleMulticall(client, args) {
           })
         } : { to: multicallAddress, data: calldata }
       };
-      const data2 = await client.request({
+      const data2 = await client2.request({
         method: "eth_call",
         params: rpcStateOverride ? [multicallRequest, block, rpcStateOverride] : [multicallRequest, block]
       }, requestOptions);
@@ -10100,14 +13897,14 @@ async function scheduleMulticall(client, args) {
     return { data: void 0 };
   return { data: returnData };
 }
-function getMulticallAddress(client, parameters) {
+function getMulticallAddress(client2, parameters) {
   const { blockNumber, deployless } = parameters;
   if (deployless)
     return null;
-  if (client.chain)
+  if (client2.chain)
     return getChainContractAddress({
       blockNumber,
-      chain: client.chain,
+      chain: client2.chain,
       contract: "multicall3"
     });
   throw new ClientChainNotConfiguredError();
@@ -10185,1866 +13982,8 @@ var init_call = __esm({
   }
 });
 
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/index.js
-init_exports();
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/getAction.js
-function getAction(client, actionFn, name) {
-  const action_implicit = client[actionFn.name];
-  if (typeof action_implicit === "function")
-    return action_implicit;
-  const action_explicit = client[name];
-  if (typeof action_explicit === "function")
-    return action_explicit;
-  return (params) => actionFn(client, params);
-}
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/abi/encodeEventTopics.js
-init_abi();
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/errors/log.js
-init_base();
-var FilterTypeNotSupportedError = class extends BaseError2 {
-  constructor(type) {
-    super(`Filter type "${type}" is not supported.`, {
-      name: "FilterTypeNotSupportedError"
-    });
-  }
-};
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/abi/encodeEventTopics.js
-init_toBytes();
-init_keccak256();
-init_toEventSelector();
-init_encodeAbiParameters();
-init_formatAbiItem2();
-init_getAbiItem();
-var docsPath = "/docs/contract/encodeEventTopics";
-function encodeEventTopics(parameters) {
-  const { abi: abi2, eventName, args } = parameters;
-  let abiItem = abi2[0];
-  if (eventName) {
-    const item = getAbiItem({ abi: abi2, name: eventName });
-    if (!item)
-      throw new AbiEventNotFoundError(eventName, { docsPath });
-    abiItem = item;
-  }
-  if (abiItem.type !== "event")
-    throw new AbiEventNotFoundError(void 0, { docsPath });
-  let topics = [];
-  if (args && "inputs" in abiItem) {
-    const indexedInputs = abiItem.inputs?.filter((param) => "indexed" in param && param.indexed);
-    const args_ = Array.isArray(args) ? args : Object.values(args).length > 0 ? indexedInputs?.map((x) => args[x.name]) ?? [] : [];
-    if (args_.length > 0) {
-      topics = indexedInputs?.map((param, i) => {
-        if (Array.isArray(args_[i]))
-          return args_[i].map((_, j) => encodeArg({ param, value: args_[i][j] }));
-        return typeof args_[i] !== "undefined" && args_[i] !== null ? encodeArg({ param, value: args_[i] }) : null;
-      }) ?? [];
-    }
-  }
-  if (abiItem.anonymous)
-    return topics;
-  const definition = formatAbiItem2(abiItem);
-  const signature = toEventSelector(definition);
-  return [signature, ...topics];
-}
-function encodeArg({ param, value }) {
-  if (param.type === "string")
-    return keccak256(stringToBytes(value));
-  if (param.type === "bytes")
-    return keccak256(toBytes(value));
-  if (param.type === "tuple" || param.type.match(/^(.*)\[(\d+)?\]$/))
-    throw new FilterTypeNotSupportedError(param.type);
-  return encodeAbiParameters([param], [value]);
-}
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/createContractEventFilter.js
-init_toHex();
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/filters/createFilterRequestScope.js
-function createFilterRequestScope(client, { method }) {
-  const requestMap = {};
-  if (client.transport.type === "fallback")
-    client.transport.onResponse?.(({ method: method_, response: id, status, transport }) => {
-      if (status === "success" && method === method_)
-        requestMap[id] = transport.request;
-    });
-  return ((id) => requestMap[id] || client.request);
-}
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/createContractEventFilter.js
-async function createContractEventFilter(client, parameters) {
-  const { address, abi: abi2, args, eventName, fromBlock, strict, toBlock } = parameters;
-  const getRequest = createFilterRequestScope(client, {
-    method: "eth_newFilter"
-  });
-  const topics = eventName ? encodeEventTopics({
-    abi: abi2,
-    args,
-    eventName
-  }) : void 0;
-  const id = await client.request({
-    method: "eth_newFilter",
-    params: [
-      {
-        address,
-        fromBlock: typeof fromBlock === "bigint" ? numberToHex(fromBlock) : fromBlock,
-        toBlock: typeof toBlock === "bigint" ? numberToHex(toBlock) : toBlock,
-        topics
-      }
-    ]
-  });
-  return {
-    abi: abi2,
-    args,
-    eventName,
-    id,
-    request: getRequest(id),
-    strict: Boolean(strict),
-    type: "event"
-  };
-}
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/estimateContractGas.js
-init_parseAccount();
-init_encodeFunctionData();
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/errors/getContractError.js
-init_abi();
-init_base();
-init_contract();
-init_request();
-init_rpc();
-var EXECUTION_REVERTED_ERROR_CODE = 3;
-function getContractError(err, { abi: abi2, address, args, docsPath: docsPath8, functionName, sender }) {
-  const error = err instanceof RawContractError ? err : err instanceof BaseError2 ? err.walk((err2) => typeof err2 === "object" && err2 !== null && "data" in err2) || err.walk() : {};
-  const { code, data, details, message, shortMessage } = error;
-  const cause = (() => {
-    if (err instanceof AbiDecodingZeroDataError)
-      return new ContractFunctionZeroDataError({ functionName, cause: err });
-    if ([EXECUTION_REVERTED_ERROR_CODE, InternalRpcError.code].includes(code) && (data || details || message || shortMessage) || code === InvalidInputRpcError.code && details === "execution reverted" && data) {
-      return new ContractFunctionRevertedError({
-        abi: abi2,
-        data: typeof data === "object" ? data.data : data,
-        functionName,
-        message: error instanceof RpcRequestError ? details : shortMessage ?? message,
-        cause: err
-      });
-    }
-    return err;
-  })();
-  return new ContractFunctionExecutionError(cause, {
-    abi: abi2,
-    args,
-    contractAddress: address,
-    docsPath: docsPath8,
-    functionName,
-    sender
-  });
-}
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/estimateGas.js
-init_parseAccount();
-init_base();
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/authorization/recoverAuthorizationAddress.js
-init_transaction();
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/accounts/utils/publicKeyToAddress.js
-init_base();
-init_getAddress();
-init_keccak256();
-function publicKeyToAddress(publicKey) {
-  if (publicKey.length !== 132 || !publicKey.startsWith("0x04"))
-    throw new InvalidPublicKeyError({ publicKey });
-  const address = keccak256(`0x${publicKey.substring(4)}`).substring(26);
-  return checksumAddress(`0x${address}`);
-}
-var InvalidPublicKeyError = class extends BaseError2 {
-  constructor({ publicKey }) {
-    super(`Public key "${publicKey}" is invalid.`, {
-      metaMessages: [
-        "- Public key must be uncompressed: 65 bytes with a `0x04` prefix."
-      ],
-      name: "publicKeyToAddress.InvalidPublicKeyError"
-    });
-  }
-};
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/signature/recoverPublicKey.js
-init_isHex();
-init_size();
-init_fromHex();
-init_toHex();
-async function recoverPublicKey({ hash: hash3, signature }) {
-  const hashHex = isHex(hash3) ? hash3 : toHex(hash3);
-  const { secp256k1: secp256k12 } = await Promise.resolve().then(() => (init_secp256k1(), secp256k1_exports));
-  const signature_ = (() => {
-    if (typeof signature === "object" && "r" in signature && "s" in signature) {
-      const { r, s, v, yParity } = signature;
-      const recoveryBit2 = (() => {
-        if (yParity === void 0 && v !== void 0 && v >= 35n)
-          return v % 2n === 0n ? 1 : 0;
-        return toRecoveryBit(Number(yParity ?? v));
-      })();
-      return new secp256k12.Signature(hexToBigInt(r), hexToBigInt(s)).addRecoveryBit(recoveryBit2);
-    }
-    const signatureHex = isHex(signature) ? signature : toHex(signature);
-    if (size(signatureHex) !== 65)
-      throw new Error("invalid signature length");
-    const yParityOrV = hexToNumber(`0x${signatureHex.slice(130)}`);
-    const recoveryBit = toRecoveryBit(yParityOrV);
-    return secp256k12.Signature.fromCompact(signatureHex.substring(2, 130)).addRecoveryBit(recoveryBit);
-  })();
-  const publicKey = signature_.recoverPublicKey(hashHex.substring(2)).toHex(false);
-  return `0x${publicKey}`;
-}
-function toRecoveryBit(yParityOrV) {
-  if (yParityOrV === 0 || yParityOrV === 1)
-    return yParityOrV;
-  if (yParityOrV === 27)
-    return 0;
-  if (yParityOrV === 28)
-    return 1;
-  throw new Error("Invalid yParityOrV value");
-}
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/signature/recoverAddress.js
-async function recoverAddress({ hash: hash3, signature }) {
-  return publicKeyToAddress(await recoverPublicKey({ hash: hash3, signature }));
-}
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/authorization/hashAuthorization.js
-init_concat();
-init_toBytes();
-init_toHex();
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/encoding/toRlp.js
-init_base();
-init_cursor2();
-init_toBytes();
-init_toHex();
-function toRlp(bytes, to = "hex") {
-  const encodable = getEncodable(bytes);
-  const cursor = createCursor(new Uint8Array(encodable.length));
-  encodable.encode(cursor);
-  if (to === "hex")
-    return bytesToHex(cursor.bytes);
-  return cursor.bytes;
-}
-function getEncodable(bytes) {
-  if (Array.isArray(bytes))
-    return getEncodableList(bytes.map((x) => getEncodable(x)));
-  return getEncodableBytes(bytes);
-}
-function getEncodableList(list) {
-  const bodyLength = list.reduce((acc, x) => acc + x.length, 0);
-  const sizeOfBodyLength = getSizeOfLength(bodyLength);
-  const length = (() => {
-    if (bodyLength <= 55)
-      return 1 + bodyLength;
-    return 1 + sizeOfBodyLength + bodyLength;
-  })();
-  return {
-    length,
-    encode(cursor) {
-      if (bodyLength <= 55) {
-        cursor.pushByte(192 + bodyLength);
-      } else {
-        cursor.pushByte(192 + 55 + sizeOfBodyLength);
-        if (sizeOfBodyLength === 1)
-          cursor.pushUint8(bodyLength);
-        else if (sizeOfBodyLength === 2)
-          cursor.pushUint16(bodyLength);
-        else if (sizeOfBodyLength === 3)
-          cursor.pushUint24(bodyLength);
-        else
-          cursor.pushUint32(bodyLength);
-      }
-      for (const { encode: encode4 } of list) {
-        encode4(cursor);
-      }
-    }
-  };
-}
-function getEncodableBytes(bytesOrHex) {
-  const bytes = typeof bytesOrHex === "string" ? hexToBytes(bytesOrHex) : bytesOrHex;
-  const sizeOfBytesLength = getSizeOfLength(bytes.length);
-  const length = (() => {
-    if (bytes.length === 1 && bytes[0] < 128)
-      return 1;
-    if (bytes.length <= 55)
-      return 1 + bytes.length;
-    return 1 + sizeOfBytesLength + bytes.length;
-  })();
-  return {
-    length,
-    encode(cursor) {
-      if (bytes.length === 1 && bytes[0] < 128) {
-        cursor.pushBytes(bytes);
-      } else if (bytes.length <= 55) {
-        cursor.pushByte(128 + bytes.length);
-        cursor.pushBytes(bytes);
-      } else {
-        cursor.pushByte(128 + 55 + sizeOfBytesLength);
-        if (sizeOfBytesLength === 1)
-          cursor.pushUint8(bytes.length);
-        else if (sizeOfBytesLength === 2)
-          cursor.pushUint16(bytes.length);
-        else if (sizeOfBytesLength === 3)
-          cursor.pushUint24(bytes.length);
-        else
-          cursor.pushUint32(bytes.length);
-        cursor.pushBytes(bytes);
-      }
-    }
-  };
-}
-function getSizeOfLength(length) {
-  if (length < 2 ** 8)
-    return 1;
-  if (length < 2 ** 16)
-    return 2;
-  if (length < 2 ** 24)
-    return 3;
-  if (length < 2 ** 32)
-    return 4;
-  throw new BaseError2("Length is too large.");
-}
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/authorization/hashAuthorization.js
-init_keccak256();
-function hashAuthorization(parameters) {
-  const { chainId: chainId2, nonce, to } = parameters;
-  const address = parameters.contractAddress ?? parameters.address;
-  const hash3 = keccak256(concatHex([
-    "0x05",
-    toRlp([
-      chainId2 ? numberToHex(chainId2) : "0x",
-      address,
-      nonce ? numberToHex(nonce) : "0x"
-    ])
-  ]));
-  if (to === "bytes")
-    return hexToBytes(hash3);
-  return hash3;
-}
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/authorization/recoverAuthorizationAddress.js
-async function recoverAuthorizationAddress(parameters) {
-  const { authorization } = parameters;
-  const signature = parameters.signature ?? authorization;
-  if (typeof signature === "object" && typeof signature.yParity === "number" && signature.yParity !== 0 && signature.yParity !== 1)
-    throw new InvalidYParityError({ yParity: BigInt(signature.yParity) });
-  return recoverAddress({
-    hash: hashAuthorization(authorization),
-    signature
-  });
-}
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/estimateGas.js
-init_toHex();
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/errors/estimateGas.js
-init_formatEther();
-init_formatGwei();
-init_base();
-init_transaction();
-var EstimateGasExecutionError = class extends BaseError2 {
-  constructor(cause, { account, docsPath: docsPath8, chain: chain2, data, gas, gasPrice, maxFeePerGas, maxPriorityFeePerGas, nonce, to, value }) {
-    const prettyArgs = prettyPrint({
-      from: account?.address,
-      to,
-      value: typeof value !== "undefined" && `${formatEther2(value)} ${chain2?.nativeCurrency?.symbol || "ETH"}`,
-      data,
-      gas,
-      gasPrice: typeof gasPrice !== "undefined" && `${formatGwei2(gasPrice)} gwei`,
-      maxFeePerGas: typeof maxFeePerGas !== "undefined" && `${formatGwei2(maxFeePerGas)} gwei`,
-      maxPriorityFeePerGas: typeof maxPriorityFeePerGas !== "undefined" && `${formatGwei2(maxPriorityFeePerGas)} gwei`,
-      nonce
-    });
-    super(cause.shortMessage, {
-      cause,
-      docsPath: docsPath8,
-      metaMessages: [
-        ...cause.metaMessages ? [...cause.metaMessages, " "] : [],
-        "Estimate Gas Arguments:",
-        prettyArgs
-      ].filter(Boolean),
-      name: "EstimateGasExecutionError"
-    });
-    Object.defineProperty(this, "cause", {
-      enumerable: true,
-      configurable: true,
-      writable: true,
-      value: void 0
-    });
-    this.cause = cause;
-  }
-};
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/errors/getEstimateGasError.js
-init_node();
-init_getNodeError();
-function getEstimateGasError(err, { docsPath: docsPath8, ...args }) {
-  const cause = (() => {
-    const cause2 = getNodeError(err, args);
-    if (cause2 instanceof UnknownNodeError)
-      return err;
-    return cause2;
-  })();
-  return new EstimateGasExecutionError(cause, {
-    docsPath: docsPath8,
-    ...args
-  });
-}
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/estimateGas.js
-init_extract();
-init_transactionRequest();
-init_stateOverride2();
-init_assertRequest();
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/wallet/prepareTransactionRequest.js
-init_parseAccount();
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/errors/fee.js
-init_formatGwei();
-init_base();
-var BaseFeeScalarError = class extends BaseError2 {
-  constructor() {
-    super("`baseFeeMultiplier` must be greater than 1.", {
-      name: "BaseFeeScalarError"
-    });
-  }
-};
-var Eip1559FeesNotSupportedError = class extends BaseError2 {
-  constructor() {
-    super("Chain does not support EIP-1559 fees.", {
-      name: "Eip1559FeesNotSupportedError"
-    });
-  }
-};
-var MaxFeePerGasTooLowError = class extends BaseError2 {
-  constructor({ maxPriorityFeePerGas }) {
-    super(`\`maxFeePerGas\` cannot be less than the \`maxPriorityFeePerGas\` (${formatGwei2(maxPriorityFeePerGas)} gwei).`, { name: "MaxFeePerGasTooLowError" });
-  }
-};
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/estimateMaxPriorityFeePerGas.js
-init_fromHex();
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/errors/block.js
-init_base();
-var BlockNotFoundError = class extends BaseError2 {
-  constructor({ blockHash, blockNumber }) {
-    let identifier = "Block";
-    if (blockHash)
-      identifier = `Block at hash "${blockHash}"`;
-    if (blockNumber)
-      identifier = `Block at number "${blockNumber}"`;
-    super(`${identifier} could not be found.`, { name: "BlockNotFoundError" });
-  }
-};
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/getBlock.js
-init_toHex();
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/formatters/transaction.js
-init_fromHex();
-var transactionType = {
-  "0x0": "legacy",
-  "0x1": "eip2930",
-  "0x2": "eip1559",
-  "0x3": "eip4844",
-  "0x4": "eip7702"
-};
-function formatTransaction(transaction, _) {
-  const transaction_ = {
-    ...transaction,
-    blockHash: transaction.blockHash ? transaction.blockHash : null,
-    blockNumber: transaction.blockNumber ? BigInt(transaction.blockNumber) : null,
-    ...transaction.blockTimestamp != null && {
-      blockTimestamp: BigInt(transaction.blockTimestamp)
-    },
-    chainId: transaction.chainId ? hexToNumber(transaction.chainId) : void 0,
-    gas: transaction.gas ? BigInt(transaction.gas) : void 0,
-    gasPrice: transaction.gasPrice ? BigInt(transaction.gasPrice) : void 0,
-    maxFeePerBlobGas: transaction.maxFeePerBlobGas ? BigInt(transaction.maxFeePerBlobGas) : void 0,
-    maxFeePerGas: transaction.maxFeePerGas ? BigInt(transaction.maxFeePerGas) : void 0,
-    maxPriorityFeePerGas: transaction.maxPriorityFeePerGas ? BigInt(transaction.maxPriorityFeePerGas) : void 0,
-    nonce: transaction.nonce ? hexToNumber(transaction.nonce) : void 0,
-    to: transaction.to ? transaction.to : null,
-    transactionIndex: transaction.transactionIndex ? Number(transaction.transactionIndex) : null,
-    type: transaction.type ? transactionType[transaction.type] : void 0,
-    typeHex: transaction.type ? transaction.type : void 0,
-    value: transaction.value ? BigInt(transaction.value) : void 0,
-    v: transaction.v ? BigInt(transaction.v) : void 0
-  };
-  if (transaction.authorizationList)
-    transaction_.authorizationList = formatAuthorizationList2(transaction.authorizationList);
-  transaction_.yParity = (() => {
-    if (transaction.yParity)
-      return Number(transaction.yParity);
-    if (typeof transaction_.v === "bigint") {
-      if (transaction_.v === 0n || transaction_.v === 27n)
-        return 0;
-      if (transaction_.v === 1n || transaction_.v === 28n)
-        return 1;
-      if (transaction_.v >= 35n)
-        return transaction_.v % 2n === 0n ? 1 : 0;
-    }
-    return void 0;
-  })();
-  if (transaction_.type === "legacy") {
-    delete transaction_.accessList;
-    delete transaction_.maxFeePerBlobGas;
-    delete transaction_.maxFeePerGas;
-    delete transaction_.maxPriorityFeePerGas;
-    delete transaction_.yParity;
-  }
-  if (transaction_.type === "eip2930") {
-    delete transaction_.maxFeePerBlobGas;
-    delete transaction_.maxFeePerGas;
-    delete transaction_.maxPriorityFeePerGas;
-  }
-  if (transaction_.type === "eip1559")
-    delete transaction_.maxFeePerBlobGas;
-  return transaction_;
-}
-function formatAuthorizationList2(authorizationList) {
-  return authorizationList.map((authorization) => ({
-    address: authorization.address,
-    chainId: Number(authorization.chainId),
-    nonce: Number(authorization.nonce),
-    r: authorization.r,
-    s: authorization.s,
-    yParity: Number(authorization.yParity)
-  }));
-}
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/formatters/block.js
-function formatBlock(block, _) {
-  const transactions = (block.transactions ?? []).map((transaction) => {
-    if (typeof transaction === "string")
-      return transaction;
-    return formatTransaction(transaction);
-  });
-  return {
-    ...block,
-    baseFeePerGas: block.baseFeePerGas ? BigInt(block.baseFeePerGas) : null,
-    blobGasUsed: block.blobGasUsed ? BigInt(block.blobGasUsed) : void 0,
-    difficulty: block.difficulty ? BigInt(block.difficulty) : void 0,
-    excessBlobGas: block.excessBlobGas ? BigInt(block.excessBlobGas) : void 0,
-    gasLimit: block.gasLimit ? BigInt(block.gasLimit) : void 0,
-    gasUsed: block.gasUsed ? BigInt(block.gasUsed) : void 0,
-    hash: block.hash ? block.hash : null,
-    logsBloom: block.logsBloom ? block.logsBloom : null,
-    nonce: block.nonce ? block.nonce : null,
-    number: block.number ? BigInt(block.number) : null,
-    size: block.size ? BigInt(block.size) : void 0,
-    timestamp: block.timestamp ? BigInt(block.timestamp) : void 0,
-    transactions,
-    totalDifficulty: block.totalDifficulty ? BigInt(block.totalDifficulty) : null
-  };
-}
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/getBlock.js
-async function getBlock(client, { blockHash, blockNumber, blockTag = client.experimental_blockTag ?? "latest", includeTransactions: includeTransactions_ } = {}) {
-  const includeTransactions = includeTransactions_ ?? false;
-  const blockNumberHex = blockNumber !== void 0 ? numberToHex(blockNumber) : void 0;
-  let block = null;
-  if (blockHash) {
-    block = await client.request({
-      method: "eth_getBlockByHash",
-      params: [blockHash, includeTransactions]
-    }, { dedupe: true });
-  } else {
-    block = await client.request({
-      method: "eth_getBlockByNumber",
-      params: [blockNumberHex || blockTag, includeTransactions]
-    }, { dedupe: Boolean(blockNumberHex) });
-  }
-  if (!block)
-    throw new BlockNotFoundError({ blockHash, blockNumber });
-  const format2 = client.chain?.formatters?.block?.format || formatBlock;
-  return format2(block, "getBlock");
-}
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/getGasPrice.js
-async function getGasPrice(client) {
-  const gasPrice = await client.request({
-    method: "eth_gasPrice"
-  });
-  return BigInt(gasPrice);
-}
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/estimateMaxPriorityFeePerGas.js
-async function estimateMaxPriorityFeePerGas(client, args) {
-  return internal_estimateMaxPriorityFeePerGas(client, args);
-}
-async function internal_estimateMaxPriorityFeePerGas(client, args) {
-  const { block: block_, chain: chain2 = client.chain, request } = args || {};
-  try {
-    const maxPriorityFeePerGas = chain2?.fees?.maxPriorityFeePerGas ?? chain2?.fees?.defaultPriorityFee;
-    if (typeof maxPriorityFeePerGas === "function") {
-      const block = await block_ || await getAction(client, getBlock, "getBlock")({});
-      const maxPriorityFeePerGas_ = await maxPriorityFeePerGas({
-        block,
-        client,
-        request
-      });
-      if (maxPriorityFeePerGas_ === null)
-        throw new Error();
-      return maxPriorityFeePerGas_;
-    }
-    if (typeof maxPriorityFeePerGas !== "undefined")
-      return maxPriorityFeePerGas;
-    const maxPriorityFeePerGasHex = await client.request({
-      method: "eth_maxPriorityFeePerGas"
-    });
-    return hexToBigInt(maxPriorityFeePerGasHex);
-  } catch {
-    const [block, gasPrice] = await Promise.all([
-      block_ ? Promise.resolve(block_) : getAction(client, getBlock, "getBlock")({}),
-      getAction(client, getGasPrice, "getGasPrice")({})
-    ]);
-    if (typeof block.baseFeePerGas !== "bigint")
-      throw new Eip1559FeesNotSupportedError();
-    const maxPriorityFeePerGas = gasPrice - block.baseFeePerGas;
-    if (maxPriorityFeePerGas < 0n)
-      return 0n;
-    return maxPriorityFeePerGas;
-  }
-}
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/estimateFeesPerGas.js
-async function estimateFeesPerGas(client, args) {
-  return internal_estimateFeesPerGas(client, args);
-}
-async function internal_estimateFeesPerGas(client, args) {
-  const { block: block_, chain: chain2 = client.chain, request, type = "eip1559" } = args || {};
-  const baseFeeMultiplier = await (async () => {
-    if (typeof chain2?.fees?.baseFeeMultiplier === "function")
-      return chain2.fees.baseFeeMultiplier({
-        block: block_,
-        client,
-        request
-      });
-    return chain2?.fees?.baseFeeMultiplier ?? 1.2;
-  })();
-  if (baseFeeMultiplier < 1)
-    throw new BaseFeeScalarError();
-  const decimals = baseFeeMultiplier.toString().split(".")[1]?.length ?? 0;
-  const denominator = 10 ** decimals;
-  const multiply = (base) => base * BigInt(Math.round(baseFeeMultiplier * denominator)) / BigInt(denominator);
-  const block = block_ ? block_ : await getAction(client, getBlock, "getBlock")({});
-  if (typeof chain2?.fees?.estimateFeesPerGas === "function") {
-    const fees = await chain2.fees.estimateFeesPerGas({
-      block: block_,
-      client,
-      multiply,
-      request,
-      type
-    });
-    if (fees !== null)
-      return fees;
-  }
-  if (type === "eip1559") {
-    if (typeof block.baseFeePerGas !== "bigint")
-      throw new Eip1559FeesNotSupportedError();
-    const maxPriorityFeePerGas = typeof request?.maxPriorityFeePerGas === "bigint" ? request.maxPriorityFeePerGas : await internal_estimateMaxPriorityFeePerGas(client, {
-      block,
-      chain: chain2,
-      request
-    });
-    const baseFeePerGas = multiply(block.baseFeePerGas);
-    const maxFeePerGas = request?.maxFeePerGas ?? baseFeePerGas + maxPriorityFeePerGas;
-    return {
-      maxFeePerGas,
-      maxPriorityFeePerGas
-    };
-  }
-  const gasPrice = request?.gasPrice ?? multiply(await getAction(client, getGasPrice, "getGasPrice")({}));
-  return {
-    gasPrice
-  };
-}
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/getTransactionCount.js
-init_formatBlockParameter();
-init_fromHex();
-async function getTransactionCount(client, { address, blockHash, blockNumber, blockTag = "latest", requireCanonical }) {
-  const block = formatBlockParameter({
-    blockHash,
-    blockNumber,
-    blockTag,
-    requireCanonical
-  });
-  const count = await client.request({
-    method: "eth_getTransactionCount",
-    params: [address, block]
-  }, {
-    dedupe: typeof blockNumber === "bigint" || blockHash !== void 0
-  });
-  return hexToNumber(count);
-}
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/wallet/prepareTransactionRequest.js
-init_chain();
-init_transaction();
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/blob/blobsToCommitments.js
-init_toBytes();
-init_toHex();
-function blobsToCommitments(parameters) {
-  const { kzg } = parameters;
-  const to = parameters.to ?? (typeof parameters.blobs[0] === "string" ? "hex" : "bytes");
-  const blobs = typeof parameters.blobs[0] === "string" ? parameters.blobs.map((x) => hexToBytes(x)) : parameters.blobs;
-  const commitments = [];
-  for (const blob of blobs)
-    commitments.push(Uint8Array.from(kzg.blobToKzgCommitment(blob)));
-  return to === "bytes" ? commitments : commitments.map((x) => bytesToHex(x));
-}
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/blob/blobsToProofs.js
-init_toBytes();
-init_toHex();
-function blobsToProofs(parameters) {
-  const { kzg } = parameters;
-  const to = parameters.to ?? (typeof parameters.blobs[0] === "string" ? "hex" : "bytes");
-  const blobs = typeof parameters.blobs[0] === "string" ? parameters.blobs.map((x) => hexToBytes(x)) : parameters.blobs;
-  const commitments = typeof parameters.commitments[0] === "string" ? parameters.commitments.map((x) => hexToBytes(x)) : parameters.commitments;
-  const proofs = [];
-  for (let i = 0; i < blobs.length; i++) {
-    const blob = blobs[i];
-    const commitment = commitments[i];
-    proofs.push(Uint8Array.from(kzg.computeBlobKzgProof(blob, commitment)));
-  }
-  return to === "bytes" ? proofs : proofs.map((x) => bytesToHex(x));
-}
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/blob/commitmentToVersionedHash.js
-init_toHex();
-
-// node_modules/.pnpm/@noble+hashes@1.8.0/node_modules/@noble/hashes/esm/sha256.js
-init_sha2();
-var sha2562 = sha256;
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/hash/sha256.js
-init_isHex();
-init_toBytes();
-init_toHex();
-function sha2563(value, to_) {
-  const to = to_ || "hex";
-  const bytes = sha2562(isHex(value, { strict: false }) ? toBytes(value) : value);
-  if (to === "bytes")
-    return bytes;
-  return toHex(bytes);
-}
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/blob/commitmentToVersionedHash.js
-function commitmentToVersionedHash(parameters) {
-  const { commitment, version: version4 = 1 } = parameters;
-  const to = parameters.to ?? (typeof commitment === "string" ? "hex" : "bytes");
-  const versionedHash = sha2563(commitment, "bytes");
-  versionedHash.set([version4], 0);
-  return to === "bytes" ? versionedHash : bytesToHex(versionedHash);
-}
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/blob/commitmentsToVersionedHashes.js
-function commitmentsToVersionedHashes(parameters) {
-  const { commitments, version: version4 } = parameters;
-  const to = parameters.to ?? (typeof commitments[0] === "string" ? "hex" : "bytes");
-  const hashes = [];
-  for (const commitment of commitments) {
-    hashes.push(commitmentToVersionedHash({
-      commitment,
-      to,
-      version: version4
-    }));
-  }
-  return hashes;
-}
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/constants/blob.js
-var blobsPerTransaction = 6;
-var bytesPerFieldElement = 32;
-var fieldElementsPerBlob = 4096;
-var bytesPerBlob = bytesPerFieldElement * fieldElementsPerBlob;
-var maxBytesPerTransaction = bytesPerBlob * blobsPerTransaction - // terminator byte (0x80).
-1 - // zero byte (0x00) appended to each field element.
-1 * fieldElementsPerBlob * blobsPerTransaction;
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/constants/kzg.js
-var versionedHashVersionKzg = 1;
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/errors/blob.js
-init_base();
-var BlobSizeTooLargeError = class extends BaseError2 {
-  constructor({ maxSize, size: size5 }) {
-    super("Blob size is too large.", {
-      metaMessages: [`Max: ${maxSize} bytes`, `Given: ${size5} bytes`],
-      name: "BlobSizeTooLargeError"
-    });
-  }
-};
-var EmptyBlobError = class extends BaseError2 {
-  constructor() {
-    super("Blob data must not be empty.", { name: "EmptyBlobError" });
-  }
-};
-var InvalidVersionedHashSizeError = class extends BaseError2 {
-  constructor({ hash: hash3, size: size5 }) {
-    super(`Versioned hash "${hash3}" size is invalid.`, {
-      metaMessages: ["Expected: 32", `Received: ${size5}`],
-      name: "InvalidVersionedHashSizeError"
-    });
-  }
-};
-var InvalidVersionedHashVersionError = class extends BaseError2 {
-  constructor({ hash: hash3, version: version4 }) {
-    super(`Versioned hash "${hash3}" version is invalid.`, {
-      metaMessages: [
-        `Expected: ${versionedHashVersionKzg}`,
-        `Received: ${version4}`
-      ],
-      name: "InvalidVersionedHashVersionError"
-    });
-  }
-};
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/blob/toBlobs.js
-init_cursor2();
-init_size();
-init_toBytes();
-init_toHex();
-function toBlobs(parameters) {
-  const to = parameters.to ?? (typeof parameters.data === "string" ? "hex" : "bytes");
-  const data = typeof parameters.data === "string" ? hexToBytes(parameters.data) : parameters.data;
-  const size_ = size(data);
-  if (!size_)
-    throw new EmptyBlobError();
-  if (size_ > maxBytesPerTransaction)
-    throw new BlobSizeTooLargeError({
-      maxSize: maxBytesPerTransaction,
-      size: size_
-    });
-  const blobs = [];
-  let active = true;
-  let position = 0;
-  while (active) {
-    const blob = createCursor(new Uint8Array(bytesPerBlob));
-    let size5 = 0;
-    while (size5 < fieldElementsPerBlob) {
-      const bytes = data.slice(position, position + (bytesPerFieldElement - 1));
-      blob.pushByte(0);
-      blob.pushBytes(bytes);
-      if (bytes.length < 31) {
-        blob.pushByte(128);
-        active = false;
-        break;
-      }
-      size5++;
-      position += 31;
-    }
-    blobs.push(blob);
-  }
-  return to === "bytes" ? blobs.map((x) => x.bytes) : blobs.map((x) => bytesToHex(x.bytes));
-}
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/blob/toBlobSidecars.js
-function toBlobSidecars(parameters) {
-  const { data, kzg, to } = parameters;
-  const blobs = parameters.blobs ?? toBlobs({ data, to });
-  const commitments = parameters.commitments ?? blobsToCommitments({ blobs, kzg, to });
-  const proofs = parameters.proofs ?? blobsToProofs({ blobs, commitments, kzg, to });
-  const sidecars = [];
-  for (let i = 0; i < blobs.length; i++)
-    sidecars.push({
-      blob: blobs[i],
-      commitment: commitments[i],
-      proof: proofs[i]
-    });
-  return sidecars;
-}
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/wallet/prepareTransactionRequest.js
-init_lru();
-init_assertRequest();
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/transaction/getTransactionType.js
-init_transaction();
-function getTransactionType(transaction) {
-  if (transaction.type)
-    return transaction.type;
-  if (typeof transaction.authorizationList !== "undefined")
-    return "eip7702";
-  if (typeof transaction.blobs !== "undefined" || typeof transaction.blobVersionedHashes !== "undefined" || typeof transaction.maxFeePerBlobGas !== "undefined" || typeof transaction.sidecars !== "undefined")
-    return "eip4844";
-  if (typeof transaction.maxFeePerGas !== "undefined" || typeof transaction.maxPriorityFeePerGas !== "undefined") {
-    return "eip1559";
-  }
-  if (typeof transaction.gasPrice !== "undefined") {
-    if (typeof transaction.accessList !== "undefined")
-      return "eip2930";
-    return "legacy";
-  }
-  throw new InvalidSerializableTransactionError({ transaction });
-}
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/fillTransaction.js
-init_parseAccount();
-init_transaction();
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/errors/getTransactionError.js
-init_node();
-init_transaction();
-init_getNodeError();
-function getTransactionError(err, { docsPath: docsPath8, ...args }) {
-  const cause = (() => {
-    const cause2 = getNodeError(err, args);
-    if (cause2 instanceof UnknownNodeError)
-      return err;
-    return cause2;
-  })();
-  return new TransactionExecutionError(cause, {
-    docsPath: docsPath8,
-    ...args
-  });
-}
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/fillTransaction.js
-init_extract();
-init_transactionRequest();
-init_assertRequest();
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/getChainId.js
-init_fromHex();
-async function getChainId(client) {
-  const chainIdHex = await client.request({
-    method: "eth_chainId"
-  }, { dedupe: true });
-  return hexToNumber(chainIdHex);
-}
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/fillTransaction.js
-async function fillTransaction(client, parameters) {
-  const { account = client.account, accessList, authorizationList, chain: chain2 = client.chain, blobVersionedHashes, blobs, data, gas, gasPrice, maxFeePerBlobGas, maxFeePerGas, maxPriorityFeePerGas, nonce: nonce_, nonceManager, to, type, value, ...rest } = parameters;
-  const nonce = await (async () => {
-    if (!account)
-      return nonce_;
-    if (!nonceManager)
-      return nonce_;
-    if (typeof nonce_ !== "undefined")
-      return nonce_;
-    const account_ = parseAccount(account);
-    const chainId2 = chain2 ? chain2.id : await getAction(client, getChainId, "getChainId")({});
-    return await nonceManager.consume({
-      address: account_.address,
-      chainId: chainId2,
-      client
-    });
-  })();
-  assertRequest(parameters);
-  const chainFormat = chain2?.formatters?.transactionRequest?.format;
-  const format2 = chainFormat || formatTransactionRequest;
-  const request = format2({
-    // Pick out extra data that might exist on the chain's transaction request type.
-    ...extract(rest, { format: chainFormat }),
-    account: account ? parseAccount(account) : void 0,
-    accessList,
-    authorizationList,
-    blobs,
-    blobVersionedHashes,
-    data,
-    gas,
-    gasPrice,
-    maxFeePerBlobGas,
-    maxFeePerGas,
-    maxPriorityFeePerGas,
-    nonce,
-    to,
-    type,
-    value
-  }, "fillTransaction");
-  try {
-    const response = await client.request({
-      method: "eth_fillTransaction",
-      params: [request]
-    });
-    const format3 = chain2?.formatters?.transaction?.format || formatTransaction;
-    const transaction = format3(response.tx);
-    delete transaction.blockHash;
-    delete transaction.blockNumber;
-    delete transaction.r;
-    delete transaction.s;
-    delete transaction.transactionIndex;
-    delete transaction.v;
-    delete transaction.yParity;
-    if (typeof transaction.maxFeePerGas !== "undefined")
-      delete transaction.gasPrice;
-    transaction.data = transaction.input;
-    const hasFeePayerSignature = typeof transaction.feePayerSignature !== "undefined" && transaction.feePayerSignature !== null;
-    if (hasFeePayerSignature && typeof nonce !== "undefined" && // Tempo formats nonces as bigints (TIP-1106 discriminators exceed 2^53).
-    BigInt(transaction.nonce) !== BigInt(nonce))
-      throw new FeePayerNonceMismatchError({
-        filledNonce: transaction.nonce,
-        requestedNonce: nonce
-      });
-    if (!hasFeePayerSignature) {
-      if (transaction.gas)
-        transaction.gas = parameters.gas ?? transaction.gas;
-      if (transaction.gasPrice)
-        transaction.gasPrice = parameters.gasPrice ?? transaction.gasPrice;
-      if (transaction.maxFeePerBlobGas)
-        transaction.maxFeePerBlobGas = parameters.maxFeePerBlobGas ?? transaction.maxFeePerBlobGas;
-      if (transaction.maxFeePerGas)
-        transaction.maxFeePerGas = parameters.maxFeePerGas ?? transaction.maxFeePerGas;
-      if (transaction.maxPriorityFeePerGas)
-        transaction.maxPriorityFeePerGas = parameters.maxPriorityFeePerGas ?? transaction.maxPriorityFeePerGas;
-      if (typeof transaction.nonce !== "undefined" && typeof parameters.nonce !== "undefined")
-        transaction.nonce = typeof transaction.nonce === "bigint" ? BigInt(parameters.nonce) : parameters.nonce;
-      const feeMultiplier = await (async () => {
-        if (typeof chain2?.fees?.baseFeeMultiplier === "function") {
-          const block = await getAction(client, getBlock, "getBlock")({});
-          return chain2.fees.baseFeeMultiplier({
-            block,
-            client,
-            request: parameters
-          });
-        }
-        return chain2?.fees?.baseFeeMultiplier ?? 1.2;
-      })();
-      if (feeMultiplier < 1)
-        throw new BaseFeeScalarError();
-      const decimals = feeMultiplier.toString().split(".")[1]?.length ?? 0;
-      const denominator = 10 ** decimals;
-      const multiplyFee = (base) => base * BigInt(Math.round(feeMultiplier * denominator)) / BigInt(denominator);
-      if (transaction.maxFeePerGas && !parameters.maxFeePerGas)
-        transaction.maxFeePerGas = multiplyFee(transaction.maxFeePerGas);
-      if (transaction.gasPrice && !parameters.gasPrice)
-        transaction.gasPrice = multiplyFee(transaction.gasPrice);
-    }
-    return {
-      raw: response.raw,
-      transaction: {
-        from: request.from,
-        ...transaction
-      },
-      ...response.capabilities ? { capabilities: response.capabilities } : {}
-    };
-  } catch (err) {
-    throw getTransactionError(err, {
-      ...parameters,
-      chain: client.chain
-    });
-  }
-}
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/wallet/prepareTransactionRequest.js
-var defaultParameters = [
-  "blobVersionedHashes",
-  "chainId",
-  "fees",
-  "gas",
-  "nonce",
-  "type"
-];
-var eip1559NetworkCache = /* @__PURE__ */ new Map();
-var supportsFillTransaction = /* @__PURE__ */ new LruMap(128);
-async function prepareTransactionRequest(client, args) {
-  let request = { ...args };
-  if (typeof request.account === "undefined")
-    request.account = client.account;
-  request.parameters ??= defaultParameters;
-  const { account: account_, chain: chain2 = client.chain, nonceManager, parameters } = request;
-  const prepareTransactionRequest2 = (() => {
-    if (typeof chain2?.prepareTransactionRequest === "function")
-      return {
-        fn: chain2.prepareTransactionRequest,
-        runAt: ["beforeFillTransaction"]
-      };
-    if (Array.isArray(chain2?.prepareTransactionRequest))
-      return {
-        fn: chain2.prepareTransactionRequest[0],
-        runAt: chain2.prepareTransactionRequest[1].runAt
-      };
-    return void 0;
-  })();
-  let chainId2;
-  async function getChainId2() {
-    if (chainId2)
-      return chainId2;
-    if (typeof request.chainId !== "undefined")
-      return request.chainId;
-    if (chain2)
-      return chain2.id;
-    const chainId_ = await getAction(client, getChainId, "getChainId")({});
-    chainId2 = chainId_;
-    return chainId2;
-  }
-  let account = account_ ? parseAccount(account_) : account_;
-  let nonce = request.nonce;
-  if (prepareTransactionRequest2?.fn && prepareTransactionRequest2.runAt?.includes("beforeFillTransaction")) {
-    request = await prepareTransactionRequest2.fn({ ...request, chain: chain2 }, {
-      client,
-      phase: "beforeFillTransaction"
-    }) ?? request;
-    nonce ??= request.nonce;
-    const sender = request.account ?? request.from;
-    account = sender ? parseAccount(sender) : void 0;
-  }
-  if (parameters.includes("nonce") && typeof nonce === "undefined" && account && nonceManager) {
-    const chainId3 = await getChainId2();
-    nonce = await nonceManager.consume({
-      address: account.address,
-      chainId: chainId3,
-      client
-    });
-  }
-  const attemptFill = (() => {
-    if ((parameters.includes("blobVersionedHashes") || parameters.includes("sidecars")) && request.kzg && request.blobs)
-      return false;
-    if (parameters.length > 0 && "feePayer" in request && request.feePayer && !("feePayerSignature" in request && request.feePayerSignature))
-      return true;
-    if (supportsFillTransaction.get(client.uid) === false)
-      return false;
-    const shouldAttempt = ["fees", "gas"].some((parameter) => parameters.includes(parameter));
-    if (!shouldAttempt)
-      return false;
-    if (parameters.includes("chainId") && typeof request.chainId !== "number")
-      return true;
-    if (parameters.includes("nonce") && typeof nonce !== "number")
-      return true;
-    if (parameters.includes("fees") && typeof request.gasPrice !== "bigint" && (typeof request.maxFeePerGas !== "bigint" || typeof request.maxPriorityFeePerGas !== "bigint"))
-      return true;
-    if (parameters.includes("gas") && typeof request.gas !== "bigint")
-      return true;
-    return false;
-  })();
-  let filledChainId;
-  const fill = (request2) => getAction(client, fillTransaction, "fillTransaction")({ ...request2, nonce }).then((result) => {
-    const { chainId: chainId3, from: from16, gas: gas2, gasPrice, nonce: nonce2, maxFeePerBlobGas, maxFeePerGas, maxPriorityFeePerGas, type: type2, ...rest } = result.transaction;
-    const feeToken = "feeToken" in rest ? rest.feeToken : void 0;
-    const hasFilledFeePayerSignature = "feePayerSignature" in rest && rest.feePayerSignature !== null && typeof rest.feePayerSignature !== "undefined";
-    const shouldUseFilledFeeToken = typeof feeToken !== "undefined" && feeToken !== null && (!("feeToken" in request2) || hasFilledFeePayerSignature);
-    supportsFillTransaction.set(client.uid, true);
-    filledChainId = chainId3;
-    const { feeToken: _feeToken, ...unsponsored } = request2;
-    return {
-      ...hasFilledFeePayerSignature ? unsponsored : request2,
-      ...from16 ? { from: from16 } : {},
-      ...type2 && !request2.type ? { type: type2 } : {},
-      ...typeof gas2 !== "undefined" ? { gas: gas2 } : {},
-      ...typeof gasPrice !== "undefined" ? { gasPrice } : {},
-      ...typeof nonce2 !== "undefined" ? { nonce: nonce2 } : {},
-      ...typeof maxFeePerBlobGas !== "undefined" && request2.type !== "legacy" && request2.type !== "eip2930" ? { maxFeePerBlobGas } : {},
-      ...typeof maxFeePerGas !== "undefined" && request2.type !== "legacy" && request2.type !== "eip2930" ? { maxFeePerGas } : {},
-      ...typeof maxPriorityFeePerGas !== "undefined" && request2.type !== "legacy" && request2.type !== "eip2930" ? { maxPriorityFeePerGas } : {},
-      ..."nonceKey" in rest && typeof rest.nonceKey !== "undefined" ? { nonceKey: rest.nonceKey } : {},
-      // Validity bounds are part of the fee-payer signing payload.
-      ..."validBefore" in rest && rest.validBefore !== null && typeof rest.validBefore !== "undefined" ? { validBefore: rest.validBefore } : {},
-      ..."validAfter" in rest && rest.validAfter !== null && typeof rest.validAfter !== "undefined" ? { validAfter: rest.validAfter } : {},
-      ..."keyAuthorization" in rest && typeof rest.keyAuthorization !== "undefined" && rest.keyAuthorization !== null && !("keyAuthorization" in request2) ? { keyAuthorization: rest.keyAuthorization } : {},
-      ..."feePayerSignature" in rest && typeof rest.feePayerSignature !== "undefined" && rest.feePayerSignature !== null ? { feePayerSignature: rest.feePayerSignature } : {},
-      ...shouldUseFilledFeeToken ? { feeToken } : {},
-      ...result.capabilities ? { _capabilities: result.capabilities } : {}
-    };
-  });
-  const recover = (e, request2) => {
-    const error = e;
-    if (error.name !== "TransactionExecutionError")
-      return request2;
-    const nonceMismatch = error.walk?.((error2) => error2 instanceof FeePayerNonceMismatchError);
-    if (nonceMismatch)
-      throw e;
-    const executionReverted = error.walk?.((e2) => {
-      const error2 = e2;
-      return error2.name === "ExecutionRevertedError";
-    });
-    if (executionReverted)
-      throw e;
-    const unsupported = error.walk?.((e2) => {
-      const error2 = e2;
-      return error2.name === "MethodNotFoundRpcError" || error2.name === "MethodNotSupportedRpcError" || error2.message?.includes("eth_fillTransaction is not available");
-    });
-    if (unsupported)
-      supportsFillTransaction.set(client.uid, false);
-    return request2;
-  };
-  const fillResult = attemptFill ? await fill(request).catch(async (error) => {
-    const retry = prepareTransactionRequest2?.fn && prepareTransactionRequest2.runAt?.includes("afterFillTransactionError") ? await prepareTransactionRequest2.fn({ ...request, chain: chain2 }, { client, error, phase: "afterFillTransactionError" }) : void 0;
-    if (!retry)
-      return recover(error, request);
-    return fill(retry).catch((error2) => recover(error2, retry));
-  }) : request;
-  nonce ??= fillResult.nonce;
-  request = {
-    ...fillResult,
-    ...account ? { from: account?.address } : {},
-    ...typeof nonce !== "undefined" ? { nonce } : {}
-  };
-  if (typeof filledChainId !== "undefined") {
-    request.chainId ??= chain2?.id ?? filledChainId;
-    if (request.chainId !== filledChainId)
-      throw new ChainMismatchError({
-        chain: chain2?.id === request.chainId ? chain2 : { id: request.chainId, name: "Unknown" },
-        currentChainId: filledChainId
-      });
-  }
-  const { blobs, gas, kzg, type } = request;
-  if (prepareTransactionRequest2?.fn && prepareTransactionRequest2.runAt?.includes("beforeFillParameters")) {
-    request = await prepareTransactionRequest2.fn({ ...request, chain: chain2 }, {
-      client,
-      phase: "beforeFillParameters"
-    }) ?? request;
-  }
-  let block;
-  function getBlock2() {
-    block ??= getAction(client, getBlock, "getBlock")({ blockTag: "latest" });
-    return block;
-  }
-  const hasFeeHooks = Object.values(chain2?.fees ?? {}).some((fee) => typeof fee === "function");
-  const noncePromise = parameters.includes("nonce") && typeof nonce === "undefined" && account && !nonceManager ? getAction(client, getTransactionCount, "getTransactionCount")({
-    address: account.address,
-    blockTag: "pending"
-  }) : void 0;
-  noncePromise?.catch(() => {
-  });
-  if (noncePromise && hasFeeHooks)
-    request.nonce = await noncePromise;
-  try {
-    if ((parameters.includes("blobVersionedHashes") || parameters.includes("sidecars")) && blobs && kzg) {
-      const commitments = blobsToCommitments({ blobs, kzg });
-      if (parameters.includes("blobVersionedHashes")) {
-        const versionedHashes = commitmentsToVersionedHashes({
-          commitments,
-          to: "hex"
-        });
-        request.blobVersionedHashes = versionedHashes;
-      }
-      if (parameters.includes("sidecars")) {
-        const proofs = blobsToProofs({ blobs, commitments, kzg });
-        const sidecars = toBlobSidecars({
-          blobs,
-          commitments,
-          proofs,
-          to: "hex"
-        });
-        request.sidecars = sidecars;
-      }
-    }
-    if (parameters.includes("chainId"))
-      request.chainId = await getChainId2();
-    if ((parameters.includes("fees") || parameters.includes("type")) && typeof type === "undefined") {
-      try {
-        request.type = getTransactionType(request);
-      } catch {
-        let isEip1559Network = eip1559NetworkCache.get(client.uid);
-        if (typeof isEip1559Network === "undefined") {
-          const block2 = await getBlock2();
-          isEip1559Network = typeof block2?.baseFeePerGas === "bigint";
-          eip1559NetworkCache.set(client.uid, isEip1559Network);
-        }
-        request.type = isEip1559Network ? "eip1559" : "legacy";
-      }
-    }
-    if (parameters.includes("fees")) {
-      if (request.type !== "legacy" && request.type !== "eip2930") {
-        if (typeof request.maxFeePerGas === "undefined" || typeof request.maxPriorityFeePerGas === "undefined") {
-          const [block2, priorityFee] = await Promise.all([
-            getBlock2(),
-            hasFeeHooks || typeof request.maxPriorityFeePerGas === "bigint" ? void 0 : internal_estimateMaxPriorityFeePerGas(client, {
-              block: getBlock2(),
-              chain: chain2,
-              request
-            })
-          ]);
-          const { maxFeePerGas, maxPriorityFeePerGas } = await internal_estimateFeesPerGas(client, {
-            block: block2,
-            chain: chain2,
-            request: typeof priorityFee === "bigint" ? { ...request, maxPriorityFeePerGas: priorityFee } : request
-          });
-          if (typeof request.maxPriorityFeePerGas === "undefined" && typeof request.maxFeePerGas === "bigint" && request.maxFeePerGas < maxPriorityFeePerGas)
-            throw new MaxFeePerGasTooLowError({
-              maxPriorityFeePerGas
-            });
-          request.maxPriorityFeePerGas = maxPriorityFeePerGas;
-          request.maxFeePerGas = maxFeePerGas;
-        }
-      } else {
-        if (typeof request.maxFeePerGas !== "undefined" || typeof request.maxPriorityFeePerGas !== "undefined")
-          throw new Eip1559FeesNotSupportedError();
-        if (typeof request.gasPrice === "undefined") {
-          const block2 = await getBlock2();
-          const { gasPrice: gasPrice_ } = await internal_estimateFeesPerGas(client, {
-            block: block2,
-            chain: chain2,
-            request,
-            type: "legacy"
-          });
-          request.gasPrice = gasPrice_;
-        }
-      }
-    }
-  } catch (error) {
-    await noncePromise;
-    throw error;
-  }
-  if (noncePromise)
-    request.nonce = await noncePromise;
-  if (parameters.includes("gas") && typeof gas === "undefined")
-    request.gas = await getAction(client, estimateGas, "estimateGas")({
-      ...request,
-      account,
-      prepare: account?.type === "local" ? [] : ["blobVersionedHashes"]
-    });
-  if (prepareTransactionRequest2?.fn && prepareTransactionRequest2.runAt?.includes("afterFillParameters"))
-    request = await prepareTransactionRequest2.fn({ ...request, chain: chain2 }, {
-      client,
-      phase: "afterFillParameters"
-    }) ?? request;
-  assertRequest(request);
-  delete request.parameters;
-  return request;
-}
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/estimateGas.js
-async function estimateGas(client, args) {
-  const { account: account_ = client.account, prepare = true } = args;
-  const account = account_ ? parseAccount(account_) : void 0;
-  const hasContext = args.stateOverride !== void 0 || typeof args.blockNumber === "bigint" || args.blockTag !== void 0;
-  const parameters = (() => {
-    if (Array.isArray(prepare))
-      return prepare;
-    if (account?.type !== "local" || hasContext)
-      return ["blobVersionedHashes"];
-    return void 0;
-  })();
-  try {
-    const to = await (async () => {
-      if (args.to)
-        return args.to;
-      if (args.authorizationList && args.authorizationList.length > 0)
-        return await recoverAuthorizationAddress({
-          authorization: args.authorizationList[0]
-        }).catch(() => {
-          throw new BaseError2("`to` is required. Could not infer from `authorizationList`");
-        });
-      return void 0;
-    })();
-    const { accessList, authorizationList, blobs, blobVersionedHashes, blockNumber, blockTag, data, gas, gasPrice, maxFeePerBlobGas, maxFeePerGas, maxPriorityFeePerGas, nonce, value, stateOverride, ...rest } = prepare ? await prepareTransactionRequest(client, {
-      ...args,
-      parameters,
-      to
-    }) : args;
-    if (gas && args.gas !== gas && !hasContext)
-      return gas;
-    const blockNumberHex = typeof blockNumber === "bigint" ? numberToHex(blockNumber) : void 0;
-    const block = blockNumberHex || blockTag;
-    const rpcStateOverride = serializeStateOverride(stateOverride);
-    assertRequest(args);
-    const chainFormat = client.chain?.formatters?.transactionRequest?.format;
-    const format2 = chainFormat || formatTransactionRequest;
-    const request = format2({
-      // Pick out extra data that might exist on the chain's transaction request type.
-      ...extract(rest, { format: chainFormat }),
-      account,
-      accessList,
-      authorizationList,
-      blobs,
-      blobVersionedHashes,
-      data,
-      gasPrice,
-      maxFeePerBlobGas,
-      maxFeePerGas,
-      maxPriorityFeePerGas,
-      nonce,
-      to,
-      value
-    }, "estimateGas");
-    return BigInt(await client.request({
-      method: "eth_estimateGas",
-      params: rpcStateOverride ? [
-        request,
-        block ?? client.experimental_blockTag ?? "latest",
-        rpcStateOverride
-      ] : block ? [request, block] : [request]
-    }));
-  } catch (err) {
-    throw getEstimateGasError(err, {
-      ...args,
-      account,
-      chain: client.chain
-    });
-  }
-}
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/estimateContractGas.js
-async function estimateContractGas(client, parameters) {
-  const { abi: abi2, address, args, functionName, dataSuffix = typeof client.dataSuffix === "string" ? client.dataSuffix : client.dataSuffix?.value, ...request } = parameters;
-  const data = encodeFunctionData({
-    abi: abi2,
-    args,
-    functionName
-  });
-  try {
-    const gas = await getAction(client, estimateGas, "estimateGas")({
-      data: `${data}${dataSuffix ? dataSuffix.replace("0x", "") : ""}`,
-      to: address,
-      ...request
-    });
-    return gas;
-  } catch (error) {
-    const account = request.account ? parseAccount(request.account) : void 0;
-    throw getContractError(error, {
-      abi: abi2,
-      address,
-      args,
-      docsPath: "/docs/contract/estimateContractGas",
-      functionName,
-      sender: account?.address
-    });
-  }
-}
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/getContractEvents.js
-init_getAbiItem();
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/abi/parseEventLogs.js
-init_isAddressEqual();
-init_toBytes();
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/formatters/log.js
-function formatLog(log, { args, eventName } = {}) {
-  return {
-    ...log,
-    blockHash: log.blockHash ? log.blockHash : null,
-    blockNumber: log.blockNumber ? BigInt(log.blockNumber) : null,
-    blockTimestamp: log.blockTimestamp ? BigInt(log.blockTimestamp) : log.blockTimestamp === null ? null : void 0,
-    logIndex: log.logIndex ? Number(log.logIndex) : null,
-    transactionHash: log.transactionHash ? log.transactionHash : null,
-    transactionIndex: log.transactionIndex ? Number(log.transactionIndex) : null,
-    ...eventName ? { args, eventName } : {}
-  };
-}
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/abi/parseEventLogs.js
-init_keccak256();
-init_toEventSelector();
-init_regex2();
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/abi/decodeEventLog.js
-init_abi();
-init_base();
-init_cursor();
-init_size();
-init_toEventSelector();
-init_decodeAbiParameters();
-init_formatAbiItem2();
-var docsPath3 = "/docs/contract/decodeEventLog";
-function decodeEventLog(parameters) {
-  const { abi: abi2, data, eventName, strict: strict_, topics } = parameters;
-  const strict = strict_ ?? true;
-  const events = abi2.filter((item) => item.type === "event" && "name" in item);
-  const signature = topics[0];
-  const bySelector = signature ? events.find((item) => !item.anonymous && signature === toEventSelector(formatAbiItem2(item))) : void 0;
-  const candidates = bySelector ? [bySelector] : anonymousCandidates(events, topics.length, eventName);
-  if (candidates.length > 1)
-    throw new AbiEventAmbiguityError(candidates.map((item) => item.name));
-  const abiItem = candidates[0];
-  if (!abiItem) {
-    if (!signature)
-      throw new AbiEventSignatureEmptyTopicsError({ docsPath: docsPath3 });
-    throw new AbiEventSignatureNotFoundError(signature, { docsPath: docsPath3 });
-  }
-  return decodeMatchedEventLog({
-    abiItem,
-    argTopics: abiItem.anonymous ? topics : topics.slice(1),
-    data,
-    strict
-  });
-}
-function anonymousCandidates(events, topicCount, eventName) {
-  const requested = (() => {
-    if (eventName)
-      return events.filter((item) => item.name === eventName);
-    if (events.every((item) => item.anonymous))
-      return events;
-    return [];
-  })();
-  return requested.filter((item) => item.anonymous && indexedCount(item) === topicCount);
-}
-function indexedCount(item) {
-  return item.inputs?.filter((input) => input.indexed).length ?? 0;
-}
-function decodeMatchedEventLog({ abiItem, argTopics, data, strict }) {
-  const { name, inputs } = abiItem;
-  const isUnnamed = inputs?.some((x) => !("name" in x && x.name));
-  const args = isUnnamed ? [] : {};
-  const indexedInputs = inputs.map((x, i) => [x, i]).filter(([x]) => "indexed" in x && x.indexed);
-  const missingIndexedInputs = [];
-  for (let i = 0; i < indexedInputs.length; i++) {
-    const [param, argIndex] = indexedInputs[i];
-    const topic = argTopics[i];
-    if (!topic) {
-      if (strict)
-        throw new DecodeLogTopicsMismatch({
-          abiItem,
-          param
-        });
-      missingIndexedInputs.push([param, argIndex]);
-      continue;
-    }
-    args[isUnnamed ? argIndex : param.name || argIndex] = decodeTopic({
-      param,
-      value: topic
-    });
-  }
-  const nonIndexedInputs = inputs.filter((x) => !("indexed" in x && x.indexed));
-  const inputsToDecode = strict ? nonIndexedInputs : [...missingIndexedInputs.map(([param]) => param), ...nonIndexedInputs];
-  if (inputsToDecode.length > 0) {
-    if (data && data !== "0x") {
-      try {
-        const decodedData = decodeAbiParameters(inputsToDecode, data);
-        if (decodedData) {
-          let dataIndex = 0;
-          if (!strict) {
-            for (const [param, argIndex] of missingIndexedInputs) {
-              args[isUnnamed ? argIndex : param.name || argIndex] = decodedData[dataIndex++];
-            }
-          }
-          if (isUnnamed) {
-            for (let i = 0; i < inputs.length; i++)
-              if (args[i] === void 0 && dataIndex < decodedData.length)
-                args[i] = decodedData[dataIndex++];
-          } else
-            for (let i = 0; i < nonIndexedInputs.length; i++)
-              args[nonIndexedInputs[i].name] = decodedData[dataIndex++];
-        }
-      } catch (err) {
-        if (strict) {
-          if (err instanceof AbiDecodingDataSizeTooSmallError || err instanceof PositionOutOfBoundsError)
-            throw new DecodeLogDataMismatch({
-              abiItem,
-              data,
-              params: inputsToDecode,
-              size: size(data)
-            });
-          throw err;
-        }
-      }
-    } else if (strict) {
-      throw new DecodeLogDataMismatch({
-        abiItem,
-        data: "0x",
-        params: inputsToDecode,
-        size: 0
-      });
-    }
-  }
-  return {
-    eventName: name,
-    args: Object.values(args).length > 0 ? args : void 0
-  };
-}
-function decodeTopic({ param, value }) {
-  if (param.type === "string" || param.type === "bytes" || param.type === "tuple" || param.type.match(/^(.*)\[(\d+)?\]$/))
-    return value;
-  const decodedArg = decodeAbiParameters([param], value) || [];
-  return decodedArg[0];
-}
-var AbiEventAmbiguityError = class extends BaseError2 {
-  constructor(eventNames) {
-    const distinct = new Set(eventNames).size === eventNames.length;
-    super("Ambiguous anonymous event log.", {
-      docsPath: docsPath3,
-      metaMessages: [
-        `Matched ${eventNames.map((name) => `\`${name}\``).join(", ")}.`,
-        "These events take the same number of indexed topics.",
-        distinct ? "Pass `eventName` to choose one." : "Pass an `abi` that holds only the event to decode."
-      ],
-      name: "AbiEventAmbiguityError"
-    });
-  }
-};
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/abi/parseEventLogs.js
-function parseEventLogs(parameters) {
-  const { abi: abi2, args, logs, strict = true } = parameters;
-  const eventName = (() => {
-    if (!parameters.eventName)
-      return void 0;
-    if (Array.isArray(parameters.eventName))
-      return parameters.eventName;
-    return [parameters.eventName];
-  })();
-  const abiTopics = abi2.filter((abiItem) => abiItem.type === "event").map((abiItem) => ({
-    abi: abiItem,
-    selector: toEventSelector(abiItem)
-  }));
-  const anonymousTopics = (() => {
-    if (eventName)
-      return abiTopics.filter((item) => item.abi.anonymous && eventName.includes(item.abi.name));
-    if (abiTopics.every((item) => item.abi.anonymous))
-      return abiTopics;
-    return [];
-  })();
-  return logs.map((log) => {
-    const formattedLog = typeof log.blockNumber === "string" ? formatLog(log) : log;
-    const bySelector = abiTopics.filter((item) => !item.abi.anonymous && formattedLog.topics[0] === item.selector);
-    const abiItems = (() => {
-      if (bySelector.length > 0) {
-        if (!eventName)
-          return bySelector;
-        return bySelector.filter((item) => eventName.includes(item.abi.name));
-      }
-      const anonymous = anonymousTopics.filter((item) => (item.abi.inputs?.filter((input) => input.indexed).length ?? 0) === formattedLog.topics.length);
-      if (anonymous.length === 1)
-        return anonymous;
-      return [];
-    })();
-    if (abiItems.length === 0)
-      return null;
-    let event;
-    let abiItem;
-    for (const item of abiItems) {
-      try {
-        event = decodeEventLog({
-          ...formattedLog,
-          abi: [item.abi],
-          strict: true
-        });
-        abiItem = item;
-        break;
-      } catch {
-      }
-    }
-    if (!event && !strict) {
-      const fallback = abiItems[0];
-      if (!fallback || fallback.abi.anonymous)
-        return null;
-      abiItem = fallback;
-      try {
-        event = decodeEventLog({
-          data: formattedLog.data,
-          topics: formattedLog.topics,
-          abi: [abiItem.abi],
-          strict: false
-        });
-      } catch {
-        const isUnnamed = abiItem.abi.inputs?.some((x) => !("name" in x && x.name));
-        event = { eventName: abiItem.abi.name, args: isUnnamed ? [] : {} };
-      }
-    }
-    if (!event || !abiItem)
-      return null;
-    if (eventName && !eventName.includes(event.eventName))
-      return null;
-    if (!includesArgs({
-      anonymous: abiItem.abi.anonymous,
-      args: event.args,
-      inputs: abiItem.abi.inputs,
-      matchArgs: args,
-      topics: formattedLog.topics
-    }))
-      return null;
-    return { ...event, ...formattedLog };
-  }).filter(Boolean);
-}
-function includesArgs(parameters) {
-  const { anonymous, args, inputs, matchArgs, topics } = parameters;
-  if (!matchArgs)
-    return true;
-  if (!args)
-    return false;
-  const topicInputs = inputs.filter((input) => input.indexed).slice(0, anonymous ? topics.length : topics.length - 1);
-  function isEqual2(input, value, arg) {
-    try {
-      if (input.type === "address")
-        return isAddressEqual(value, arg);
-      if (topicInputs.includes(input) && (input.type === "string" || input.type === "bytes")) {
-        const bytes = input.type === "string" ? stringToBytes(value) : toBytes(value);
-        return keccak256(bytes) === arg;
-      }
-      if (typeof value === "string" && typeof arg === "string" && bytesRegex2.test(input.type))
-        return value.toLowerCase() === arg.toLowerCase();
-      if (integerRegex2.test(input.type) && (typeof value === "number" || typeof value === "bigint") && (typeof arg === "number" || typeof arg === "bigint"))
-        return BigInt(value) === BigInt(arg);
-      return value === arg;
-    } catch {
-      return false;
-    }
-  }
-  if (Array.isArray(args) && Array.isArray(matchArgs)) {
-    return matchArgs.every((value, index2) => {
-      if (value === null || value === void 0)
-        return true;
-      const input = inputs[index2];
-      if (!input)
-        return false;
-      const value_ = Array.isArray(value) ? value : [value];
-      return value_.some((value2) => isEqual2(input, value2, args[index2]));
-    });
-  }
-  if (typeof args === "object" && !Array.isArray(args) && typeof matchArgs === "object" && !Array.isArray(matchArgs))
-    return Object.entries(matchArgs).every(([key, value]) => {
-      if (value === null || value === void 0)
-        return true;
-      const input = inputs.find((input2) => input2.name === key);
-      if (!input)
-        return false;
-      const value_ = Array.isArray(value) ? value : [value];
-      return value_.some((value2) => isEqual2(input, value2, args[key]));
-    });
-  return false;
-}
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/getLogs.js
-init_toHex();
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/iterateLogs.js
-init_base();
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/internal/isRangeError.js
-init_base();
-init_request();
-function isRangeError(error) {
-  if (!(error instanceof BaseError2))
-    return true;
-  const cause = error.walk((err) => err instanceof HttpRequestError || err instanceof RpcRequestError);
-  if (!cause)
-    return true;
-  if (cause instanceof RpcRequestError && cause.code === 429)
-    return false;
-  if (cause instanceof HttpRequestError && cause.status === void 0)
-    return false;
-  return cause.status !== 401 && cause.status !== 403 && cause.status !== 429;
-}
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/iterateLogs.js
-async function* iterateLogs(client, parameters) {
-  const { address, args, blockRange = 1000n, event, events, fromBlock, strict, toBlock = "latest" } = parameters;
-  if (blockRange < 1n)
-    throw new BaseError2(`\`blockRange\` must be at least 1n.`);
-  const endBlock = typeof toBlock === "bigint" ? toBlock : (await getAction(client, getBlock, "getBlock")({ blockTag: toBlock })).number;
-  let size5 = blockRange;
-  let from16 = fromBlock;
-  while (from16 <= endBlock) {
-    const end = from16 + size5 - 1n;
-    const to = end < endBlock ? end : endBlock;
-    const logs = await getAction(client, getLogs, "getLogs")({
-      address,
-      args,
-      event,
-      events,
-      fromBlock: from16,
-      strict,
-      toBlock: to
-    }).catch((error) => {
-      if (from16 === to || !isRangeError(error))
-        throw error;
-    });
-    if (!logs) {
-      size5 = (to - from16 + 1n) / 2n;
-      continue;
-    }
-    yield {
-      endBlock,
-      fromBlock: from16,
-      logs,
-      toBlock: to
-    };
-    from16 = to + 1n;
-    size5 = size5 * 2n < blockRange ? size5 * 2n : blockRange;
-  }
-}
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/getLogs.js
-async function getLogs(client, { address, blockHash, fromBlock, toBlock, event, events: events_, args, blockRange, strict: strict_ } = {}) {
-  if (blockRange !== void 0) {
-    const logs2 = [];
-    for await (const page of iterateLogs(client, {
-      address,
-      args,
-      blockRange,
-      event,
-      events: events_,
-      fromBlock,
-      strict: strict_,
-      toBlock
-    }))
-      for (const log of page.logs)
-        logs2.push(log);
-    return logs2;
-  }
-  const strict = strict_ ?? false;
-  const events = events_ ?? (event ? [event] : void 0);
-  let topics = [];
-  if (events) {
-    const encoded = events.flatMap((event2) => encodeEventTopics({
-      abi: [event2],
-      eventName: event2.name,
-      args: events_ ? void 0 : args
-    }));
-    topics = [encoded];
-    if (event)
-      topics = topics[0];
-  }
-  let logs;
-  if (blockHash) {
-    logs = await client.request({
-      method: "eth_getLogs",
-      params: [{ address, topics, blockHash }]
-    });
-  } else {
-    logs = await client.request({
-      method: "eth_getLogs",
-      params: [
-        {
-          address,
-          topics,
-          fromBlock: typeof fromBlock === "bigint" ? numberToHex(fromBlock) : fromBlock,
-          toBlock: typeof toBlock === "bigint" ? numberToHex(toBlock) : toBlock
-        }
-      ]
-    });
-  }
-  const formattedLogs = logs.map((log) => formatLog(log));
-  if (!events)
-    return formattedLogs;
-  return parseEventLogs({
-    abi: events,
-    args,
-    logs: formattedLogs,
-    strict
-  });
-}
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/getContractEvents.js
-async function getContractEvents(client, parameters) {
-  const { abi: abi2, address, args, blockHash, eventName, fromBlock, toBlock, strict } = parameters;
-  const event = eventName ? getAbiItem({ abi: abi2, name: eventName }) : void 0;
-  const events = !event ? abi2.filter((x) => x.type === "event") : void 0;
-  return getAction(client, getLogs, "getLogs")({
-    address,
-    args,
-    blockHash,
-    event,
-    events,
-    fromBlock,
-    toBlock,
-    strict
-  });
-}
-
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/readContract.js
-init_decodeFunctionResult();
-init_encodeFunctionData();
-init_call();
-async function readContract(client, parameters) {
+async function readContract(client2, parameters) {
   const { abi: abi2, address, args, functionName, ...rest } = parameters;
   const calldata = encodeFunctionData({
     abi: abi2,
@@ -12052,7 +13991,7 @@ async function readContract(client, parameters) {
     functionName
   });
   try {
-    const { data } = await getAction(client, call, "call")({
+    const { data } = await getAction(client2, call, "call")({
       ...rest,
       data: calldata,
       to: address
@@ -12073,18 +14012,23 @@ async function readContract(client, parameters) {
     });
   }
 }
+var init_readContract = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/readContract.js"() {
+    init_decodeFunctionResult();
+    init_encodeFunctionData();
+    init_getContractError();
+    init_getAction();
+    init_call();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/simulateContract.js
-init_parseAccount();
-init_decodeFunctionResult();
-init_encodeFunctionData();
-init_call();
-async function simulateContract(client, parameters) {
-  const { abi: abi2, address, args, functionName, dataSuffix = typeof client.dataSuffix === "string" ? client.dataSuffix : client.dataSuffix?.value, ...callRequest } = parameters;
-  const account = callRequest.account === void 0 ? client.account : callRequest.account && parseAccount(callRequest.account);
+async function simulateContract(client2, parameters) {
+  const { abi: abi2, address, args, functionName, dataSuffix = typeof client2.dataSuffix === "string" ? client2.dataSuffix : client2.dataSuffix?.value, ...callRequest } = parameters;
+  const account = callRequest.account === void 0 ? client2.account : callRequest.account && parseAccount(callRequest.account);
   const calldata = encodeFunctionData({ abi: abi2, args, functionName });
   try {
-    const { data } = await getAction(client, call, "call")({
+    const { data } = await getAction(client2, call, "call")({
       batch: false,
       data: `${calldata}${dataSuffix ? dataSuffix.replace("0x", "") : ""}`,
       to: address,
@@ -12122,15 +14066,18 @@ async function simulateContract(client, parameters) {
     });
   }
 }
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/watchContractEvent.js
-init_abi();
-init_rpc();
+var init_simulateContract = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/simulateContract.js"() {
+    init_parseAccount();
+    init_decodeFunctionResult();
+    init_encodeFunctionData();
+    init_getContractError();
+    init_getAction();
+    init_call();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/observe.js
-var listenersCache = /* @__PURE__ */ new Map();
-var cleanupCache = /* @__PURE__ */ new Map();
-var callbackCount = 0;
 function observe(observerId, callbacks, fn) {
   const callbackId = ++callbackCount;
   const getListeners = () => listenersCache.get(observerId) || [];
@@ -12179,9 +14126,16 @@ function observe(observerId, callbacks, fn) {
     cleanupCache.set(observerId, cleanup);
   return unwatch;
 }
+var listenersCache, cleanupCache, callbackCount;
+var init_observe = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/observe.js"() {
+    listenersCache = /* @__PURE__ */ new Map();
+    cleanupCache = /* @__PURE__ */ new Map();
+    callbackCount = 0;
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/wait.js
-init_utils3();
 async function wait(time, { signal } = {}) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) {
@@ -12201,6 +14155,11 @@ async function wait(time, { signal } = {}) {
     signal?.addEventListener("abort", onAbort, { once: true });
   });
 }
+var init_wait = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/wait.js"() {
+    init_utils3();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/poll.js
 function poll(fn, { emitOnBegin, initialWaitTime, interval }) {
@@ -12224,13 +14183,13 @@ function poll(fn, { emitOnBegin, initialWaitTime, interval }) {
   watch();
   return unwatch;
 }
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/watchContractEvent.js
-init_stringify();
+var init_poll = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/poll.js"() {
+    init_wait();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/promise/withCache.js
-var promiseCache = /* @__PURE__ */ new Map();
-var responseCache = /* @__PURE__ */ new Map();
 function getCache(cacheKey2) {
   const buildCache = (cacheKey3, cache) => ({
     clear: () => cache.delete(cacheKey3),
@@ -12269,15 +14228,28 @@ async function withCache(fn, { cacheKey: cacheKey2, cacheTime = Number.POSITIVE_
     cache.promise.clear();
   }
 }
+var promiseCache, responseCache;
+var init_withCache = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/promise/withCache.js"() {
+    promiseCache = /* @__PURE__ */ new Map();
+    responseCache = /* @__PURE__ */ new Map();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/getBlockNumber.js
-var cacheKey = (id) => `blockNumber.${id}`;
-async function getBlockNumber(client, { cacheTime = client.cacheTime } = {}) {
-  const blockNumberHex = await withCache(() => client.request({
+async function getBlockNumber(client2, { cacheTime = client2.cacheTime } = {}) {
+  const blockNumberHex = await withCache(() => client2.request({
     method: "eth_blockNumber"
-  }), { cacheKey: cacheKey(client.uid), cacheTime });
+  }), { cacheKey: cacheKey(client2.uid), cacheTime });
   return BigInt(blockNumberHex);
 }
+var cacheKey;
+var init_getBlockNumber = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/getBlockNumber.js"() {
+    init_withCache();
+    cacheKey = (id) => `blockNumber.${id}`;
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/getFilterChanges.js
 async function getFilterChanges(_client, { filter }) {
@@ -12298,24 +14270,34 @@ async function getFilterChanges(_client, { filter }) {
     strict
   });
 }
+var init_getFilterChanges = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/getFilterChanges.js"() {
+    init_parseEventLogs();
+    init_log2();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/internal/watchTransport.js
-function getSubscriptionTransport(client) {
-  if (client.transport.type === "fallback") {
-    const transport = client.transport.transports.find((transport2) => transport2.config.type === "webSocket" || transport2.config.type === "ipc");
+function getSubscriptionTransport(client2) {
+  if (client2.transport.type === "fallback") {
+    const transport = client2.transport.transports.find((transport2) => transport2.config.type === "webSocket" || transport2.config.type === "ipc");
     if (!transport)
-      return client.transport;
+      return client2.transport;
     return transport.value;
   }
-  return client.transport;
+  return client2.transport;
 }
-function shouldPoll(client) {
-  if (client.transport.type === "webSocket" || client.transport.type === "ipc")
+function shouldPoll(client2) {
+  if (client2.transport.type === "webSocket" || client2.transport.type === "ipc")
     return false;
-  if (client.transport.type === "fallback" && (client.transport.transports[0].config.type === "webSocket" || client.transport.transports[0].config.type === "ipc"))
+  if (client2.transport.type === "fallback" && (client2.transport.transports[0].config.type === "webSocket" || client2.transport.transports[0].config.type === "ipc"))
     return false;
   return true;
 }
+var init_watchTransport = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/internal/watchTransport.js"() {
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/uninstallFilter.js
 async function uninstallFilter(_client, { filter }) {
@@ -12324,16 +14306,20 @@ async function uninstallFilter(_client, { filter }) {
     params: [filter.id]
   });
 }
+var init_uninstallFilter = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/uninstallFilter.js"() {
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/watchContractEvent.js
-function watchContractEvent(client, parameters) {
-  const { abi: abi2, address, args, batch = true, eventName, fromBlock, onError, onLogs, poll: poll_, pollingInterval = client.pollingInterval, strict: strict_ } = parameters;
+function watchContractEvent(client2, parameters) {
+  const { abi: abi2, address, args, batch = true, eventName, fromBlock, onError, onLogs, poll: poll_, pollingInterval = client2.pollingInterval, strict: strict_ } = parameters;
   const enablePolling = (() => {
     if (typeof poll_ !== "undefined")
       return poll_;
     if (typeof fromBlock === "bigint")
       return true;
-    return shouldPoll(client);
+    return shouldPoll(client2);
   })();
   const pollContractEvent = () => {
     const strict = strict_ ?? false;
@@ -12342,7 +14328,7 @@ function watchContractEvent(client, parameters) {
       address,
       args,
       batch,
-      client.uid,
+      client2.uid,
       eventName,
       pollingInterval,
       strict,
@@ -12362,7 +14348,7 @@ function watchContractEvent(client, parameters) {
           for (const log of logs)
             emit.onLogs([log]);
       };
-      const getLogsInRange = (from16, to) => getAction(client, getContractEvents, "getContractEvents")({
+      const getLogsInRange = (from16, to) => getAction(client2, getContractEvents, "getContractEvents")({
         abi: abi2,
         address,
         args,
@@ -12374,7 +14360,7 @@ function watchContractEvent(client, parameters) {
       const unwatch = poll(async () => {
         if (!initialized) {
           try {
-            filter = await getAction(client, createContractEventFilter, "createContractEventFilter")({
+            filter = await getAction(client2, createContractEventFilter, "createContractEventFilter")({
               abi: abi2,
               address,
               args,
@@ -12390,11 +14376,11 @@ function watchContractEvent(client, parameters) {
         }
         try {
           if (filter) {
-            const logs = await getAction(client, getFilterChanges, "getFilterChanges")({ filter });
+            const logs = await getAction(client2, getFilterChanges, "getFilterChanges")({ filter });
             emitLogs(logs);
             return;
           }
-          const blockNumber = await getAction(client, getBlockNumber, "getBlockNumber")({});
+          const blockNumber = await getAction(client2, getBlockNumber, "getBlockNumber")({});
           previousBlockNumber ??= blockNumber;
           let size5 = blockNumber - previousBlockNumber;
           while (previousBlockNumber < blockNumber) {
@@ -12426,7 +14412,7 @@ function watchContractEvent(client, parameters) {
       return async () => {
         active = false;
         if (filter)
-          await getAction(client, uninstallFilter, "uninstallFilter")({ filter });
+          await getAction(client2, uninstallFilter, "uninstallFilter")({ filter });
         unwatch();
       };
     });
@@ -12438,7 +14424,7 @@ function watchContractEvent(client, parameters) {
       address,
       args,
       batch,
-      client.uid,
+      client2.uid,
       eventName,
       pollingInterval,
       strict
@@ -12449,7 +14435,7 @@ function watchContractEvent(client, parameters) {
       ;
       (async () => {
         try {
-          const transport = getSubscriptionTransport(client);
+          const transport = getSubscriptionTransport(client2);
           const skipUnmatched = Boolean(eventName || strict_);
           const topics = eventName ? encodeEventTopics({
             abi: abi2,
@@ -12509,69 +14495,84 @@ function watchContractEvent(client, parameters) {
   };
   return enablePolling ? pollContractEvent() : subscribeContractEvent();
 }
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/wallet/writeContract.js
-init_parseAccount();
+var init_watchContractEvent = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/watchContractEvent.js"() {
+    init_abi();
+    init_rpc();
+    init_decodeEventLog();
+    init_encodeEventTopics();
+    init_log2();
+    init_getAction();
+    init_observe();
+    init_poll();
+    init_stringify();
+    init_createContractEventFilter();
+    init_getBlockNumber();
+    init_getContractEvents();
+    init_getFilterChanges();
+    init_isRangeError();
+    init_watchTransport();
+    init_uninstallFilter();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/errors/account.js
-init_base();
-var AccountNotFoundError = class extends BaseError2 {
-  constructor({ docsPath: docsPath8 } = {}) {
-    super([
-      "Could not find an Account to execute with this Action.",
-      "Please provide an Account with the `account` argument on the Action, or by supplying an `account` to the Client."
-    ].join("\n"), {
-      docsPath: docsPath8,
-      docsSlug: "account",
-      name: "AccountNotFoundError"
-    });
+var AccountNotFoundError, AccountTypeNotSupportedError;
+var init_account = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/errors/account.js"() {
+    init_base();
+    AccountNotFoundError = class extends BaseError2 {
+      constructor({ docsPath: docsPath9 } = {}) {
+        super([
+          "Could not find an Account to execute with this Action.",
+          "Please provide an Account with the `account` argument on the Action, or by supplying an `account` to the Client."
+        ].join("\n"), {
+          docsPath: docsPath9,
+          docsSlug: "account",
+          name: "AccountNotFoundError"
+        });
+      }
+    };
+    AccountTypeNotSupportedError = class extends BaseError2 {
+      constructor({ docsPath: docsPath9, metaMessages, type }) {
+        super(`Account type "${type}" is not supported.`, {
+          docsPath: docsPath9,
+          metaMessages,
+          name: "AccountTypeNotSupportedError"
+        });
+      }
+    };
   }
-};
-var AccountTypeNotSupportedError = class extends BaseError2 {
-  constructor({ docsPath: docsPath8, metaMessages, type }) {
-    super(`Account type "${type}" is not supported.`, {
-      docsPath: docsPath8,
-      metaMessages,
-      name: "AccountTypeNotSupportedError"
-    });
-  }
-};
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/wallet/writeContract.js
-init_encodeFunctionData();
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/wallet/sendTransaction.js
-init_parseAccount();
-init_base();
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/chain/assertCurrentChain.js
-init_chain();
 function assertCurrentChain({ chain: chain2, currentChainId }) {
   if (!chain2)
     throw new ChainNotFoundError();
   if (currentChainId !== chain2.id)
     throw new ChainMismatchError({ chain: chain2, currentChainId });
 }
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/wallet/sendTransaction.js
-init_concat();
-init_extract();
-init_transactionRequest();
-init_lru();
-init_assertRequest();
+var init_assertCurrentChain = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/chain/assertCurrentChain.js"() {
+    init_chain();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/wallet/sendRawTransaction.js
-async function sendRawTransaction(client, { serializedTransaction }) {
-  return client.request({
+async function sendRawTransaction(client2, { serializedTransaction }) {
+  return client2.request({
     method: "eth_sendRawTransaction",
     params: [serializedTransaction]
   }, { retryCount: 0 });
 }
+var init_sendRawTransaction = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/wallet/sendRawTransaction.js"() {
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/wallet/sendTransaction.js
-var supportsWalletNamespace = new LruMap(128);
-async function sendTransaction(client, parameters) {
-  const { account: account_ = client.account, assertChainId = true, chain: chain2 = client.chain, accessList, authorizationList, blobs, data, dataSuffix = typeof client.dataSuffix === "string" ? client.dataSuffix : client.dataSuffix?.value, gas, gasPrice, maxFeePerBlobGas, maxFeePerGas, maxPriorityFeePerGas, nonce, type, value, ...rest } = parameters;
+async function sendTransaction(client2, parameters) {
+  const { account: account_ = client2.account, assertChainId = true, chain: chain2 = client2.chain, accessList, authorizationList, blobs, data, dataSuffix = typeof client2.dataSuffix === "string" ? client2.dataSuffix : client2.dataSuffix?.value, gas, gasPrice, maxFeePerBlobGas, maxFeePerGas, maxPriorityFeePerGas, nonce, type, value, ...rest } = parameters;
   if (typeof account_ === "undefined")
     throw new AccountNotFoundError({
       docsPath: "/docs/actions/wallet/sendTransaction"
@@ -12596,14 +14597,14 @@ async function sendTransaction(client, parameters) {
     if (account?.type === "json-rpc" || account === null) {
       let chainId2;
       if (chain2 !== null) {
-        chainId2 = await getAction(client, getChainId, "getChainId")({});
+        chainId2 = await getAction(client2, getChainId, "getChainId")({});
         if (assertChainId)
           assertCurrentChain({
             currentChainId: chainId2,
             chain: chain2
           });
       }
-      const chainFormat = client.chain?.formatters?.transactionRequest?.format;
+      const chainFormat = client2.chain?.formatters?.transactionRequest?.format;
       const format2 = chainFormat || formatTransactionRequest;
       const request = format2({
         // Pick out extra data that might exist on the chain's transaction request type.
@@ -12624,10 +14625,10 @@ async function sendTransaction(client, parameters) {
         type,
         value
       }, "sendTransaction");
-      const isWalletNamespaceSupported = supportsWalletNamespace.get(client.uid);
+      const isWalletNamespaceSupported = supportsWalletNamespace.get(client2.uid);
       const method = isWalletNamespaceSupported ? "wallet_sendTransaction" : "eth_sendTransaction";
       try {
-        return await client.request({
+        return await client2.request({
           method,
           params: [request]
         }, { retryCount: 0 });
@@ -12636,16 +14637,16 @@ async function sendTransaction(client, parameters) {
           throw e;
         const error = e;
         if (error.name === "InvalidInputRpcError" || error.name === "InvalidParamsRpcError" || error.name === "MethodNotFoundRpcError" || error.name === "MethodNotSupportedRpcError") {
-          return await client.request({
+          return await client2.request({
             method: "wallet_sendTransaction",
             params: [request]
           }, { retryCount: 0 }).then((hash3) => {
-            supportsWalletNamespace.set(client.uid, true);
+            supportsWalletNamespace.set(client2.uid, true);
             return hash3;
           }).catch((e2) => {
             const walletNamespaceError = e2;
             if (walletNamespaceError.name === "MethodNotFoundRpcError" || walletNamespaceError.name === "MethodNotSupportedRpcError") {
-              supportsWalletNamespace.set(client.uid, false);
+              supportsWalletNamespace.set(client2.uid, false);
               throw error;
             }
             throw walletNamespaceError;
@@ -12655,32 +14656,32 @@ async function sendTransaction(client, parameters) {
       }
     }
     if (account?.type === "local") {
-      const nonceManager = (() => {
+      const nonceManager2 = (() => {
         if (!account.nonceManager || typeof nonce !== "undefined")
           return account.nonceManager;
-        const nonceManager2 = account.nonceManager;
+        const nonceManager3 = account.nonceManager;
         return {
           async consume(parameters2) {
             nonceManagerParameters = {
               address: parameters2.address,
               chainId: parameters2.chainId
             };
-            const nonce2 = await nonceManager2.consume(parameters2);
+            const nonce2 = await nonceManager3.consume(parameters2);
             nonceManagerParameters = { ...nonceManagerParameters, nonce: nonce2 };
             return nonce2;
           },
           get(parameters2) {
-            return nonceManager2.get(parameters2);
+            return nonceManager3.get(parameters2);
           },
           increment(parameters2) {
-            return nonceManager2.increment(parameters2);
+            return nonceManager3.increment(parameters2);
           },
           reset(parameters2) {
-            return nonceManager2.reset(parameters2);
+            return nonceManager3.reset(parameters2);
           }
         };
       })();
-      const request = await getAction(client, prepareTransactionRequest, "prepareTransactionRequest")({
+      const request = await getAction(client2, prepareTransactionRequest, "prepareTransactionRequest")({
         account,
         accessList,
         authorizationList,
@@ -12693,7 +14694,7 @@ async function sendTransaction(client, parameters) {
         maxFeePerGas,
         maxPriorityFeePerGas,
         nonce,
-        nonceManager,
+        nonceManager: nonceManager2,
         parameters: [...defaultParameters, "sidecars"],
         type,
         value,
@@ -12704,12 +14705,12 @@ async function sendTransaction(client, parameters) {
       const signedTransaction = await account.signTransaction(request, {
         serializer
       });
-      const transactionEnvelope = (chain2 ?? client.chain)?.serializers?.transactionEnvelope;
+      const transactionEnvelope = (chain2 ?? client2.chain)?.serializers?.transactionEnvelope;
       const serializedTransaction = transactionEnvelope ? await transactionEnvelope({
         serializedTransaction: signedTransaction,
         transaction: request
       }) : signedTransaction;
-      return await getAction(client, sendRawTransaction, "sendRawTransaction")({
+      return await getAction(client2, sendRawTransaction, "sendRawTransaction")({
         serializedTransaction
       });
     }
@@ -12737,70 +14738,281 @@ async function sendTransaction(client, parameters) {
     });
   }
 }
+var supportsWalletNamespace;
+var init_sendTransaction = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/wallet/sendTransaction.js"() {
+    init_parseAccount();
+    init_account();
+    init_base();
+    init_recoverAuthorizationAddress();
+    init_assertCurrentChain();
+    init_concat();
+    init_getTransactionError();
+    init_extract();
+    init_transactionRequest();
+    init_getAction();
+    init_lru();
+    init_assertRequest();
+    init_getChainId();
+    init_prepareTransactionRequest();
+    init_sendRawTransaction();
+    supportsWalletNamespace = new LruMap(128);
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/wallet/writeContract.js
-async function writeContract(client, parameters) {
-  return writeContract.internal(client, sendTransaction, "sendTransaction", parameters);
+async function writeContract(client2, parameters) {
+  return writeContract.internal(client2, sendTransaction, "sendTransaction", parameters);
 }
-(function(writeContract2) {
-  async function internal(client, actionFn, name, parameters) {
-    const { abi: abi2, account: account_ = client.account, address, args, functionName, ...request } = parameters;
-    if (typeof account_ === "undefined")
-      throw new AccountNotFoundError({
-        docsPath: "/docs/contract/writeContract"
+var init_writeContract = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/wallet/writeContract.js"() {
+    init_parseAccount();
+    init_account();
+    init_encodeFunctionData();
+    init_getContractError();
+    init_getAction();
+    init_sendTransaction();
+    (function(writeContract2) {
+      async function internal(client2, actionFn, name, parameters) {
+        const { abi: abi2, account: account_ = client2.account, address, args, functionName, ...request } = parameters;
+        if (typeof account_ === "undefined")
+          throw new AccountNotFoundError({
+            docsPath: "/docs/contract/writeContract"
+          });
+        const account = account_ ? parseAccount(account_) : null;
+        const data = encodeFunctionData({
+          abi: abi2,
+          args,
+          functionName
+        });
+        try {
+          return await getAction(client2, actionFn, name)({
+            data,
+            to: address,
+            account,
+            ...request
+          });
+        } catch (error) {
+          throw getContractError(error, {
+            abi: abi2,
+            address,
+            args,
+            docsPath: "/docs/contract/writeContract",
+            functionName,
+            sender: account?.address
+          });
+        }
+      }
+      writeContract2.internal = internal;
+    })(writeContract || (writeContract = {}));
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/getContract.js
+function getContract({ abi: abi2, address, client: client_ }) {
+  const client2 = client_;
+  const [publicClient, walletClient] = (() => {
+    if (!client2)
+      return [void 0, void 0];
+    if ("public" in client2 && "wallet" in client2)
+      return [client2.public, client2.wallet];
+    if ("public" in client2)
+      return [client2.public, void 0];
+    if ("wallet" in client2)
+      return [void 0, client2.wallet];
+    return [client2, client2];
+  })();
+  const hasPublicClient = publicClient !== void 0 && publicClient !== null;
+  const hasWalletClient = walletClient !== void 0 && walletClient !== null;
+  const contract = {};
+  let hasReadFunction = false;
+  let hasWriteFunction = false;
+  let hasEvent = false;
+  for (const item of abi2) {
+    if (item.type === "function")
+      if (item.stateMutability === "view" || item.stateMutability === "pure")
+        hasReadFunction = true;
+      else
+        hasWriteFunction = true;
+    else if (item.type === "event")
+      hasEvent = true;
+    if (hasReadFunction && hasWriteFunction && hasEvent)
+      break;
+  }
+  if (hasPublicClient) {
+    if (hasReadFunction)
+      contract.read = new Proxy({}, {
+        get(_, functionName) {
+          return (...parameters) => {
+            const { args, options } = getFunctionParameters(parameters);
+            return getAction(publicClient, readContract, "readContract")({
+              abi: abi2,
+              address,
+              functionName,
+              args,
+              ...options
+            });
+          };
+        }
       });
-    const account = account_ ? parseAccount(account_) : null;
-    const data = encodeFunctionData({
-      abi: abi2,
-      args,
-      functionName
-    });
-    try {
-      return await getAction(client, actionFn, name)({
-        data,
-        to: address,
-        account,
-        ...request
+    if (hasWriteFunction)
+      contract.simulate = new Proxy({}, {
+        get(_, functionName) {
+          return (...parameters) => {
+            const { args, options } = getFunctionParameters(parameters);
+            return getAction(publicClient, simulateContract, "simulateContract")({
+              abi: abi2,
+              address,
+              functionName,
+              args,
+              ...options
+            });
+          };
+        }
       });
-    } catch (error) {
-      throw getContractError(error, {
-        abi: abi2,
-        address,
-        args,
-        docsPath: "/docs/contract/writeContract",
-        functionName,
-        sender: account?.address
+    if (hasEvent) {
+      contract.createEventFilter = new Proxy({}, {
+        get(_, eventName) {
+          return (...parameters) => {
+            const abiEvent = abi2.find((x) => x.type === "event" && x.name === eventName);
+            const { args, options } = getEventParameters(parameters, abiEvent);
+            return getAction(publicClient, createContractEventFilter, "createContractEventFilter")({
+              abi: abi2,
+              address,
+              eventName,
+              args,
+              ...options
+            });
+          };
+        }
+      });
+      contract.getEvents = new Proxy({}, {
+        get(_, eventName) {
+          return (...parameters) => {
+            const abiEvent = abi2.find((x) => x.type === "event" && x.name === eventName);
+            const { args, options } = getEventParameters(parameters, abiEvent);
+            return getAction(publicClient, getContractEvents, "getContractEvents")({
+              abi: abi2,
+              address,
+              eventName,
+              args,
+              ...options
+            });
+          };
+        }
+      });
+      contract.watchEvent = new Proxy({}, {
+        get(_, eventName) {
+          return (...parameters) => {
+            const abiEvent = abi2.find((x) => x.type === "event" && x.name === eventName);
+            const { args, options } = getEventParameters(parameters, abiEvent);
+            return getAction(publicClient, watchContractEvent, "watchContractEvent")({
+              abi: abi2,
+              address,
+              eventName,
+              args,
+              ...options
+            });
+          };
+        }
       });
     }
   }
-  writeContract2.internal = internal;
-})(writeContract || (writeContract = {}));
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/wallet/waitForCallsStatus.js
-init_base();
+  if (hasWalletClient) {
+    if (hasWriteFunction)
+      contract.write = new Proxy({}, {
+        get(_, functionName) {
+          return (...parameters) => {
+            const { args, options } = getFunctionParameters(parameters);
+            return getAction(walletClient, writeContract, "writeContract")({
+              abi: abi2,
+              address,
+              functionName,
+              args,
+              ...options
+            });
+          };
+        }
+      });
+  }
+  if (hasPublicClient || hasWalletClient) {
+    if (hasWriteFunction)
+      contract.estimateGas = new Proxy({}, {
+        get(_, functionName) {
+          return (...parameters) => {
+            const { args, options } = getFunctionParameters(parameters);
+            const client3 = publicClient ?? walletClient;
+            return getAction(client3, estimateContractGas, "estimateContractGas")({
+              abi: abi2,
+              address,
+              functionName,
+              args,
+              ...options,
+              account: options.account ?? walletClient.account
+            });
+          };
+        }
+      });
+  }
+  contract.address = address;
+  contract.abi = abi2;
+  return contract;
+}
+function getFunctionParameters(values) {
+  const hasArgs = values.length && Array.isArray(values[0]);
+  const args = hasArgs ? values[0] : [];
+  const options = (hasArgs ? values[1] : values[0]) ?? {};
+  return { args, options };
+}
+function getEventParameters(values, abiEvent) {
+  let hasArgs = false;
+  if (Array.isArray(values[0]))
+    hasArgs = true;
+  else if (values.length === 1) {
+    hasArgs = abiEvent.inputs.some((x) => x.indexed);
+  } else if (values.length === 2) {
+    hasArgs = true;
+  }
+  const args = hasArgs ? values[0] : void 0;
+  const options = (hasArgs ? values[1] : values[0]) ?? {};
+  return { args, options };
+}
+var init_getContract = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/getContract.js"() {
+    init_getAction();
+    init_createContractEventFilter();
+    init_estimateContractGas();
+    init_getContractEvents();
+    init_readContract();
+    init_simulateContract();
+    init_watchContractEvent();
+    init_writeContract();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/errors/calls.js
-init_base();
-var BundleFailedError = class extends BaseError2 {
-  constructor(result) {
-    super(`Call bundle failed with status: ${result.statusCode}`, {
-      name: "BundleFailedError"
-    });
-    Object.defineProperty(this, "result", {
-      enumerable: true,
-      configurable: true,
-      writable: true,
-      value: void 0
-    });
-    this.result = result;
+var BundleFailedError;
+var init_calls = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/errors/calls.js"() {
+    init_base();
+    BundleFailedError = class extends BaseError2 {
+      constructor(result) {
+        super(`Call bundle failed with status: ${result.statusCode}`, {
+          name: "BundleFailedError"
+        });
+        Object.defineProperty(this, "result", {
+          enumerable: true,
+          configurable: true,
+          writable: true,
+          value: void 0
+        });
+        this.result = result;
+      }
+    };
   }
-};
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/wallet/waitForCallsStatus.js
-init_withResolvers();
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/promise/withRetry.js
-init_utils3();
 function withRetry(fn, { delay: delay_ = 100, retryCount = 2, shouldRetry: shouldRetry2 = () => true, signal } = {}) {
   return new Promise((resolve, reject) => {
     const onAbort = () => reject(getAbortError(signal));
@@ -12842,21 +15054,14 @@ function withRetry(fn, { delay: delay_ = 100, retryCount = 2, shouldRetry: shoul
     void attemptRetry().catch(reject).finally(() => signal?.removeEventListener("abort", onAbort));
   });
 }
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/wallet/waitForCallsStatus.js
-init_stringify();
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/wallet/getCallsStatus.js
-init_slice();
-init_trim();
-init_fromHex();
+var init_withRetry = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/promise/withRetry.js"() {
+    init_utils3();
+    init_wait();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/formatters/transactionReceipt.js
-init_fromHex();
-var receiptStatuses = {
-  "0x0": "reverted",
-  "0x1": "success"
-};
 function formatTransactionReceipt(transactionReceipt, _) {
   const receipt = {
     ...transactionReceipt,
@@ -12877,35 +15082,38 @@ function formatTransactionReceipt(transactionReceipt, _) {
     receipt.blobGasUsed = BigInt(transactionReceipt.blobGasUsed);
   return receipt;
 }
+var receiptStatuses, defineTransactionReceipt;
+var init_transactionReceipt = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/formatters/transactionReceipt.js"() {
+    init_fromHex();
+    init_formatter();
+    init_log2();
+    init_transaction2();
+    receiptStatuses = {
+      "0x0": "reverted",
+      "0x1": "success"
+    };
+    defineTransactionReceipt = /* @__PURE__ */ defineFormatter("transactionReceipt", formatTransactionReceipt);
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/wallet/sendCalls.js
-init_parseAccount();
-init_base();
-init_rpc();
-init_encodeFunctionData();
-init_concat();
-init_fromHex();
-init_toHex();
-var fallbackMagicIdentifier = "0x5792579257925792579257925792579257925792579257925792579257925792";
-var fallbackTransactionErrorMagicIdentifier = numberToHex(0, {
-  size: 32
-});
-async function sendCalls(client, parameters) {
-  const { account: account_ = client.account, chain: chain2 = client.chain, experimental_fallback, experimental_fallbackDelay = 32, forceAtomic = false, id, version: version4 = "2.0.0" } = parameters;
+async function sendCalls(client2, parameters) {
+  const { account: account_ = client2.account, chain: chain2 = client2.chain, experimental_fallback, experimental_fallbackDelay = 32, forceAtomic = false, id, version: version4 = "2.0.0" } = parameters;
   const account = account_ ? parseAccount(account_) : null;
   let capabilities = parameters.capabilities;
-  if (client.dataSuffix && !parameters.capabilities?.dataSuffix) {
-    if (typeof client.dataSuffix === "string")
+  if (client2.dataSuffix && !parameters.capabilities?.dataSuffix) {
+    if (typeof client2.dataSuffix === "string")
       capabilities = {
         ...parameters.capabilities,
-        dataSuffix: { value: client.dataSuffix, optional: true }
+        dataSuffix: { value: client2.dataSuffix, optional: true }
       };
     else
       capabilities = {
         ...parameters.capabilities,
         dataSuffix: {
-          value: client.dataSuffix.value,
-          ...client.dataSuffix.required ? {} : { optional: true }
+          value: client2.dataSuffix.value,
+          ...client2.dataSuffix.required ? {} : { optional: true }
         }
       };
   }
@@ -12923,7 +15131,7 @@ async function sendCalls(client, parameters) {
     };
   });
   try {
-    const response = await client.request({
+    const response = await client2.request({
       method: "wallet_sendCalls",
       params: [
         {
@@ -12963,7 +15171,7 @@ async function sendCalls(client, parameters) {
       const results = [];
       for (const call2 of calls) {
         try {
-          const value = await getAction(client, sendTransaction, "sendTransaction")({
+          const value = await getAction(client2, sendTransaction, "sendTransaction")({
             account,
             chain: chain2,
             data: call2.data,
@@ -12999,15 +15207,34 @@ async function sendCalls(client, parameters) {
     });
   }
 }
+var fallbackMagicIdentifier, fallbackTransactionErrorMagicIdentifier;
+var init_sendCalls = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/wallet/sendCalls.js"() {
+    init_parseAccount();
+    init_base();
+    init_rpc();
+    init_encodeFunctionData();
+    init_concat();
+    init_fromHex();
+    init_toHex();
+    init_getTransactionError();
+    init_getAction();
+    init_sendTransaction();
+    fallbackMagicIdentifier = "0x5792579257925792579257925792579257925792579257925792579257925792";
+    fallbackTransactionErrorMagicIdentifier = numberToHex(0, {
+      size: 32
+    });
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/wallet/getCallsStatus.js
-async function getCallsStatus(client, parameters) {
+async function getCallsStatus(client2, parameters) {
   async function getStatus(id) {
     const isTransactions = id.endsWith(fallbackMagicIdentifier.slice(2));
     if (isTransactions) {
       const chainId3 = trim(sliceHex(id, -64, -32));
       const hashes = sliceHex(id, 0, -64).slice(2).match(/.{1,64}/g);
-      const receipts2 = await Promise.all(hashes.map((hash3) => fallbackTransactionErrorMagicIdentifier.slice(2) !== hash3 ? client.request({
+      const receipts2 = await Promise.all(hashes.map((hash3) => fallbackTransactionErrorMagicIdentifier.slice(2) !== hash3 ? client2.request({
         method: "eth_getTransactionReceipt",
         params: [`0x${hash3}`]
       }, { dedupe: true }) : void 0));
@@ -13028,7 +15255,7 @@ async function getCallsStatus(client, parameters) {
         version: "2.0.0"
       };
     }
-    return client.request({
+    return client2.request({
       method: "wallet_getCallsStatus",
       params: [id]
     });
@@ -13064,10 +15291,17 @@ async function getCallsStatus(client, parameters) {
     version: version4
   };
 }
+var init_getCallsStatus = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/wallet/getCallsStatus.js"() {
+    init_slice();
+    init_trim();
+    init_fromHex();
+    init_transactionReceipt();
+    init_sendCalls();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/wallet/waitForCallsStatus.js
-var functionIds = /* @__PURE__ */ new WeakMap();
-var functionCount = 0;
 function getFunctionId(fn) {
   let fnId = functionIds.get(fn);
   if (fnId === void 0) {
@@ -13076,10 +15310,10 @@ function getFunctionId(fn) {
   }
   return fnId;
 }
-async function waitForCallsStatus(client, parameters) {
+async function waitForCallsStatus(client2, parameters) {
   const {
     id,
-    pollingInterval = client.pollingInterval,
+    pollingInterval = client2.pollingInterval,
     status = ({ statusCode }) => statusCode === 200 || statusCode >= 300,
     retryCount = 4,
     retryDelay = ({ count }) => ~~(1 << count) * 200,
@@ -13089,7 +15323,7 @@ async function waitForCallsStatus(client, parameters) {
   } = parameters;
   const observerId = stringify([
     "waitForCallsStatus",
-    client.uid,
+    client2.uid,
     id,
     // Concurrent calls with different behavior-defining options must not
     // share an observer: the first call's polling closure decides the
@@ -13121,7 +15355,7 @@ async function waitForCallsStatus(client, parameters) {
       };
       try {
         const result = await withRetry(async () => {
-          const result2 = await getAction(client, getCallsStatus, "getCallsStatus")({ id });
+          const result2 = await getAction(client2, getCallsStatus, "getCallsStatus")({ id });
           if (throwOnFailure && result2.status === "failure")
             throw new BundleFailedError(result2);
           return result2;
@@ -13148,19 +15382,29 @@ async function waitForCallsStatus(client, parameters) {
   }, timeout) : void 0;
   return await promise.finally(() => unobserve());
 }
-var WaitForCallsStatusTimeoutError = class extends BaseError2 {
-  constructor({ id }) {
-    super(`Timed out while waiting for call bundle with id "${id}" to be confirmed.`, { name: "WaitForCallsStatusTimeoutError" });
+var functionIds, functionCount, WaitForCallsStatusTimeoutError;
+var init_waitForCallsStatus = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/wallet/waitForCallsStatus.js"() {
+    init_base();
+    init_calls();
+    init_getAction();
+    init_observe();
+    init_poll();
+    init_withResolvers();
+    init_withRetry();
+    init_stringify();
+    init_getCallsStatus();
+    functionIds = /* @__PURE__ */ new WeakMap();
+    functionCount = 0;
+    WaitForCallsStatusTimeoutError = class extends BaseError2 {
+      constructor({ id }) {
+        super(`Timed out while waiting for call bundle with id "${id}" to be confirmed.`, { name: "WaitForCallsStatusTimeoutError" });
+      }
+    };
   }
-};
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/clients/createClient.js
-init_parseAccount();
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/uid.js
-var size4 = 256;
-var index = size4;
-var buffer;
 function uid(length = 11) {
   if (!buffer || index + length > size4 * 2) {
     buffer = "";
@@ -13171,6 +15415,13 @@ function uid(length = 11) {
   }
   return buffer.substring(index, index++ + length);
 }
+var size4, index, buffer;
+var init_uid = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/uid.js"() {
+    size4 = 256;
+    index = size4;
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/clients/createClient.js
 function createClient(parameters) {
@@ -13187,7 +15438,7 @@ function createClient(parameters) {
     pollingInterval
   });
   const transport = { ...config, ...value };
-  const client = {
+  const client2 = {
     account,
     batch,
     cacheTime,
@@ -13204,15 +15455,13 @@ function createClient(parameters) {
     uid: uid(),
     ...experimental_blockTag ? { experimental_blockTag } : {}
   };
-  return decorate(client);
+  return decorate(client2);
 }
-var scopes_builtin = /* @__PURE__ */ new WeakSet();
-var scopeId = 0;
-function decorate(client) {
+function decorate(client2) {
   function extend(base, extensions) {
     return (extendFn) => {
       const extended = extendFn(base);
-      for (const key in client)
+      for (const key in client2)
         if (key !== "scope")
           delete extended[key];
       const combined = { ...base, ...extended };
@@ -13245,13 +15494,13 @@ function decorate(client) {
         signal?.addEventListener("abort", () => controller.abort(signal.reason), {
           once: true
         });
-      const request = (args, options_request) => client.request(args, {
+      const request = (args, options_request) => client2.request(args, {
         ...options_request,
         signal: options_request?.signal ?? controller.signal,
         // The request `uid` keys in-flight request deduplication.
         uid: options_request?.uid ?? id
       });
-      const scoped = extensions.reduce((base, extendFn) => base.extend(extendFn), decorate({ ...client, request, uid: id }));
+      const scoped = extensions.reduce((base, extendFn) => base.extend(extendFn), decorate({ ...client2, request, uid: id }));
       if (signal)
         scopes.set(signal, scoped);
       return scoped;
@@ -13259,8 +15508,8 @@ function decorate(client) {
     scopes_builtin.add(fn);
     return fn;
   }
-  return Object.assign(client, {
-    extend: extend(client, []),
+  return Object.assign(client2, {
+    extend: extend(client2, []),
     scope: scope([])
   });
 }
@@ -13270,8 +15519,8 @@ function isPlainObject(value) {
   const prototype = Object.getPrototypeOf(value);
   return prototype === Object.prototype || prototype === null;
 }
-function bindActionDecorators(client, action) {
-  const wrapped = (parameters = {}) => action(client, parameters);
+function bindActionDecorators(client2, action) {
+  const wrapped = (parameters = {}) => action(client2, parameters);
   for (const key of [
     "call",
     "calls",
@@ -13287,7 +15536,7 @@ function bindActionDecorators(client, action) {
       wrapped[key] = (args = {}) => {
         if (helper.length === 1)
           return helper(args);
-        return helper(client, args);
+        return helper(client2, args);
       };
     }
   for (const key of ["extractEvent", "extractEvents"])
@@ -13295,21 +15544,63 @@ function bindActionDecorators(client, action) {
       wrapped[key] = action[key];
   return wrapped;
 }
+function rpcSchema() {
+  return null;
+}
+var scopes_builtin, scopeId;
+var init_createClient = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/clients/createClient.js"() {
+    init_parseAccount();
+    init_uid();
+    scopes_builtin = /* @__PURE__ */ new WeakSet();
+    scopeId = 0;
+  }
+});
 
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/ens/getEnsAddress.js
-init_abis();
-init_decodeFunctionResult();
-init_encodeFunctionData();
-init_getAddress();
-init_getChainContractAddress();
-init_pad();
-init_size();
-init_trim();
-init_toHex();
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/clients/createClientResolver.js
+function createClientResolver(options) {
+  const { chains, transport, ...rest } = options;
+  const clients = /* @__PURE__ */ new Map();
+  return {
+    getClient({ chainId: chainId2 }) {
+      const cached = clients.get(chainId2);
+      if (cached)
+        return cached;
+      const chain2 = chains.find((chain3) => chain3.id === chainId2);
+      if (!chain2)
+        throw new ChainNotConfiguredError({ chainId: chainId2 });
+      const transport_ = typeof transport === "function" ? transport({ chainId: chainId2 }) : transport[chainId2];
+      if (!transport_)
+        throw new TransportNotConfiguredError({ chainId: chainId2 });
+      const client2 = createClient({ ...rest, chain: chain2, transport: transport_ });
+      clients.set(chainId2, client2);
+      return client2;
+    }
+  };
+}
+var ChainNotConfiguredError, TransportNotConfiguredError;
+var init_createClientResolver = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/clients/createClientResolver.js"() {
+    init_base();
+    init_createClient();
+    ChainNotConfiguredError = class extends BaseError2 {
+      constructor({ chainId: chainId2 }) {
+        super(`Chain with id ${chainId2} is not configured.`, {
+          name: "createClientResolver.ChainNotConfiguredError"
+        });
+      }
+    };
+    TransportNotConfiguredError = class extends BaseError2 {
+      constructor({ chainId: chainId2 }) {
+        super(`Transport for chain with id ${chainId2} is not configured.`, {
+          name: "createClientResolver.TransportNotConfiguredError"
+        });
+      }
+    };
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/ens/errors.js
-init_base();
-init_contract();
 function isNullUniversalResolverError(err) {
   if (!(err instanceof BaseError2))
     return false;
@@ -13330,18 +15621,14 @@ function isNullUniversalResolverError(err) {
     return true;
   return false;
 }
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/ens/getEnsAddress.js
-init_localBatchGatewayRequest();
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/ens/namehash.js
-init_concat();
-init_toBytes();
-init_toHex();
-init_keccak256();
+var init_errors3 = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/ens/errors.js"() {
+    init_base();
+    init_contract();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/ens/encodedLabelToLabelhash.js
-init_isHex();
 function encodedLabelToLabelhash(label) {
   if (label.length !== 66)
     return null;
@@ -13354,6 +15641,11 @@ function encodedLabelToLabelhash(label) {
     return null;
   return hash3;
 }
+var init_encodedLabelToLabelhash = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/ens/encodedLabelToLabelhash.js"() {
+    init_isHex();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/ens/namehash.js
 function namehash(name) {
@@ -13368,25 +15660,40 @@ function namehash(name) {
   }
   return bytesToHex(result);
 }
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/ens/packetToBytes.js
-init_toBytes();
+var init_namehash = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/ens/namehash.js"() {
+    init_concat();
+    init_toBytes();
+    init_toHex();
+    init_keccak256();
+    init_encodedLabelToLabelhash();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/ens/encodeLabelhash.js
 function encodeLabelhash(hash3) {
   return `[${hash3.slice(2)}]`;
 }
+var init_encodeLabelhash = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/ens/encodeLabelhash.js"() {
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/ens/labelhash.js
-init_toBytes();
-init_toHex();
-init_keccak256();
 function labelhash(label) {
   const result = new Uint8Array(32).fill(0);
   if (!label)
     return bytesToHex(result);
   return encodedLabelToLabelhash(label) || keccak256(stringToBytes(label));
 }
+var init_labelhash = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/ens/labelhash.js"() {
+    init_toBytes();
+    init_toHex();
+    init_keccak256();
+    init_encodedLabelToLabelhash();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/ens/packetToBytes.js
 function packetToBytes(packet) {
@@ -13408,11 +15715,18 @@ function packetToBytes(packet) {
     return bytes.slice(0, offset + 1);
   return bytes;
 }
+var init_packetToBytes = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/ens/packetToBytes.js"() {
+    init_toBytes();
+    init_encodeLabelhash();
+    init_labelhash();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/ens/getEnsAddress.js
-async function getEnsAddress(client, parameters) {
+async function getEnsAddress(client2, parameters) {
   const { blockNumber, blockTag, coinType, name, gatewayUrls, strict } = parameters;
-  const { chain: chain2 } = client;
+  const { chain: chain2 } = client2;
   const universalResolverAddress = (() => {
     if (parameters.universalResolverAddress)
       return parameters.universalResolverAddress;
@@ -13450,7 +15764,7 @@ async function getEnsAddress(client, parameters) {
       blockNumber,
       blockTag
     };
-    const readContractAction = getAction(client, readContract, "readContract");
+    const readContractAction = getAction(client2, readContract, "readContract");
     const res = await readContractAction(readContractParameters);
     if (res[0] === "0x")
       return null;
@@ -13491,19 +15805,28 @@ function decodeAddress2({ coinType, data, args }) {
     throw err;
   }
 }
+var init_getEnsAddress = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/ens/getEnsAddress.js"() {
+    init_abis();
+    init_decodeFunctionResult();
+    init_encodeFunctionData();
+    init_getAddress();
+    init_getChainContractAddress();
+    init_pad();
+    init_size();
+    init_trim();
+    init_toHex();
+    init_errors3();
+    init_localBatchGatewayRequest();
+    init_namehash();
+    init_packetToBytes();
+    init_getAction();
+    init_readContract();
+  }
+});
 
 // node_modules/.pnpm/ox@0.14.67_typescript@5.9.3_zod@3.25.76/node_modules/ox/_esm/core/Base64.js
-init_Bytes();
-var encoder5 = /* @__PURE__ */ new TextEncoder();
-var decoder2 = /* @__PURE__ */ new TextDecoder();
-var integerToCharacter = /* @__PURE__ */ Object.fromEntries(Array.from("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/").map((a, i) => [i, a.charCodeAt(0)]));
-var characterToInteger = {
-  ...Object.fromEntries(Array.from("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/").map((a, i) => [a.charCodeAt(0), i])),
-  ["=".charCodeAt(0)]: 0,
-  ["-".charCodeAt(0)]: 62,
-  ["_".charCodeAt(0)]: 63
-};
-function fromBytes2(value, options = {}) {
+function fromBytes3(value, options = {}) {
   const { pad: pad4 = true, url = false } = options;
   const encoded = new Uint8Array(Math.ceil(value.length / 3) * 4);
   for (let i = 0, j = 0; j < value.length; i += 4, j += 3) {
@@ -13525,7 +15848,7 @@ function fromBytes2(value, options = {}) {
   return base64;
 }
 function fromString3(value, options = {}) {
-  return fromBytes2(fromString(value), options);
+  return fromBytes3(fromString(value), options);
 }
 function toBytes3(value) {
   const base64 = value.replace(/=+$/, "");
@@ -13544,50 +15867,67 @@ function toBytes3(value) {
 function toString2(value) {
   return toString(toBytes3(value));
 }
+var encoder5, decoder2, integerToCharacter, characterToInteger;
+var init_Base64 = __esm({
+  "node_modules/.pnpm/ox@0.14.67_typescript@5.9.3_zod@3.25.76/node_modules/ox/_esm/core/Base64.js"() {
+    init_Bytes();
+    encoder5 = /* @__PURE__ */ new TextEncoder();
+    decoder2 = /* @__PURE__ */ new TextDecoder();
+    integerToCharacter = /* @__PURE__ */ Object.fromEntries(Array.from("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/").map((a, i) => [i, a.charCodeAt(0)]));
+    characterToInteger = {
+      ...Object.fromEntries(Array.from("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/").map((a, i) => [a.charCodeAt(0), i])),
+      ["=".charCodeAt(0)]: 0,
+      ["-".charCodeAt(0)]: 62,
+      ["_".charCodeAt(0)]: 63
+    };
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/errors/ens.js
-init_base();
-var EnsAvatarInvalidMetadataError = class extends BaseError2 {
-  constructor({ data }) {
-    super("Unable to extract image from metadata. The metadata may be malformed or invalid.", {
-      metaMessages: [
-        "- Metadata must be a JSON object with at least an `image`, `image_url` or `image_data` property.",
-        "",
-        `Provided data: ${JSON.stringify(data)}`
-      ],
-      name: "EnsAvatarInvalidMetadataError"
-    });
+var EnsAvatarInvalidMetadataError, EnsAvatarInvalidNftUriError, EnsAvatarUriResolutionError, EnsAvatarUnsupportedNamespaceError, EnsInvalidChainIdError;
+var init_ens = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/errors/ens.js"() {
+    init_base();
+    EnsAvatarInvalidMetadataError = class extends BaseError2 {
+      constructor({ data }) {
+        super("Unable to extract image from metadata. The metadata may be malformed or invalid.", {
+          metaMessages: [
+            "- Metadata must be a JSON object with at least an `image`, `image_url` or `image_data` property.",
+            "",
+            `Provided data: ${JSON.stringify(data)}`
+          ],
+          name: "EnsAvatarInvalidMetadataError"
+        });
+      }
+    };
+    EnsAvatarInvalidNftUriError = class extends BaseError2 {
+      constructor({ reason }) {
+        super(`ENS NFT avatar URI is invalid. ${reason}`, {
+          name: "EnsAvatarInvalidNftUriError"
+        });
+      }
+    };
+    EnsAvatarUriResolutionError = class extends BaseError2 {
+      constructor({ uri }) {
+        super(`Unable to resolve ENS avatar URI "${uri}". The URI may be malformed, invalid, or does not respond with a valid image.`, { name: "EnsAvatarUriResolutionError" });
+      }
+    };
+    EnsAvatarUnsupportedNamespaceError = class extends BaseError2 {
+      constructor({ namespace }) {
+        super(`ENS NFT avatar namespace "${namespace}" is not supported. Must be "erc721" or "erc1155".`, { name: "EnsAvatarUnsupportedNamespaceError" });
+      }
+    };
+    EnsInvalidChainIdError = class extends BaseError2 {
+      constructor({ chainId: chainId2 }) {
+        super(`Invalid ENSIP-11 chainId: ${chainId2}. Must be between 0 and 0x7fffffff, or 1.`, {
+          name: "EnsInvalidChainIdError"
+        });
+      }
+    };
   }
-};
-var EnsAvatarInvalidNftUriError = class extends BaseError2 {
-  constructor({ reason }) {
-    super(`ENS NFT avatar URI is invalid. ${reason}`, {
-      name: "EnsAvatarInvalidNftUriError"
-    });
-  }
-};
-var EnsAvatarUriResolutionError = class extends BaseError2 {
-  constructor({ uri }) {
-    super(`Unable to resolve ENS avatar URI "${uri}". The URI may be malformed, invalid, or does not respond with a valid image.`, { name: "EnsAvatarUriResolutionError" });
-  }
-};
-var EnsAvatarUnsupportedNamespaceError = class extends BaseError2 {
-  constructor({ namespace }) {
-    super(`ENS NFT avatar namespace "${namespace}" is not supported. Must be "erc721" or "erc1155".`, { name: "EnsAvatarUnsupportedNamespaceError" });
-  }
-};
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/ens/avatar/utils.js
-init_request();
-init_toHex();
-init_http();
-init_withTimeout();
-var networkRegex = /(?<protocol>https?:\/\/[^/]*|ipfs:\/|ipns:\/|ar:\/)?(?<root>\/)?(?<subpath>ipfs\/|ipns\/)?(?<target>[\w\-.]+)(?<subtarget>\/.*)?/;
-var ipfsHashRegex = /^(Qm[1-9A-HJ-NP-Za-km-z]{44,}|b[A-Za-z2-7]{58,}|B[A-Z2-7]{58,}|z[1-9A-HJ-NP-Za-km-z]{48,}|F[0-9A-F]{50,})(\/(?<target>[\w\-.]+))?(?<subtarget>\/.*)?$/;
-var base64Regex = /^data:([a-zA-Z\-/+]*);base64,([^"].*)/;
-var dataURIRegex = /^data:([a-zA-Z\-/+]*)?(;[a-zA-Z0-9].*?)?(,)/;
-var fetchTimeout = 1e4;
-var maxMetadataBytes = 10485760;
 async function isImageUri(uri, { timeout = fetchTimeout } = {}) {
   try {
     const res = await withTimeout(({ signal }) => fetch(uri, { method: "HEAD", ...signal ? { signal } : {} }), {
@@ -13620,12 +15960,12 @@ async function isImageUri(uri, { timeout = fetchTimeout } = {}) {
     });
   }
 }
-function getGateway(custom, defaultGateway) {
-  if (!custom)
+function getGateway(custom2, defaultGateway) {
+  if (!custom2)
     return defaultGateway;
-  if (custom.endsWith("/"))
-    return custom.slice(0, -1);
-  return custom;
+  if (custom2.endsWith("/"))
+    return custom2.slice(0, -1);
+  return custom2;
 }
 function resolveAvatarUri({ uri, gatewayUrls }) {
   const isEncoded = base64Regex.test(uri);
@@ -13733,9 +16073,9 @@ function parseNftUri(uri_) {
     tokenID
   };
 }
-async function getNftTokenUri(client, { nft }) {
+async function getNftTokenUri(client2, { nft }) {
   if (nft.namespace === "erc721") {
-    return readContract(client, {
+    return readContract(client2, {
       address: nft.contractAddress,
       abi: [
         {
@@ -13751,7 +16091,7 @@ async function getNftTokenUri(client, { nft }) {
     });
   }
   if (nft.namespace === "erc1155") {
-    return readContract(client, {
+    return readContract(client2, {
       address: nft.contractAddress,
       abi: [
         {
@@ -13772,16 +16112,34 @@ function getNftMetadataUri({ nft, uri }) {
   const tokenId = nft.namespace === "erc1155" ? numberToHex(BigInt(nft.tokenID), { size: 32 }).slice(2) : nft.tokenID;
   return uri.replace(/(?:0x)?{id}/, tokenId);
 }
+var networkRegex, ipfsHashRegex, base64Regex, dataURIRegex, fetchTimeout, maxMetadataBytes;
+var init_utils5 = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/ens/avatar/utils.js"() {
+    init_Base64();
+    init_readContract();
+    init_ens();
+    init_request();
+    init_toHex();
+    init_http();
+    init_withTimeout();
+    networkRegex = /(?<protocol>https?:\/\/[^/]*|ipfs:\/|ipns:\/|ar:\/)?(?<root>\/)?(?<subpath>ipfs\/|ipns\/)?(?<target>[\w\-.]+)(?<subtarget>\/.*)?/;
+    ipfsHashRegex = /^(Qm[1-9A-HJ-NP-Za-km-z]{44,}|b[A-Za-z2-7]{58,}|B[A-Z2-7]{58,}|z[1-9A-HJ-NP-Za-km-z]{48,}|F[0-9A-F]{50,})(\/(?<target>[\w\-.]+))?(?<subtarget>\/.*)?$/;
+    base64Regex = /^data:([a-zA-Z\-/+]*);base64,([^"].*)/;
+    dataURIRegex = /^data:([a-zA-Z\-/+]*)?(;[a-zA-Z0-9].*?)?(,)/;
+    fetchTimeout = 1e4;
+    maxMetadataBytes = 10485760;
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/ens/avatar/parseAvatarRecord.js
-async function parseAvatarRecord(client, { gatewayUrls, record }) {
+async function parseAvatarRecord(client2, { gatewayUrls, record }) {
   if (/eip155:/i.test(record))
-    return parseNftAvatarUri(client, { gatewayUrls, record });
+    return parseNftAvatarUri(client2, { gatewayUrls, record });
   return parseAvatarUri({ uri: record, gatewayUrls });
 }
-async function parseNftAvatarUri(client, { gatewayUrls, record }) {
+async function parseNftAvatarUri(client2, { gatewayUrls, record }) {
   const nft = parseNftUri(record);
-  const nftUri = await getNftTokenUri(client, { nft });
+  const nftUri = await getNftTokenUri(client2, { nft });
   const { uri: resolvedNftUri, isOnChain, isEncoded } = resolveAvatarUri({ uri: nftUri, gatewayUrls });
   if (isOnChain && (resolvedNftUri.includes("data:application/json;base64,") || resolvedNftUri.startsWith("{"))) {
     const encodedJson = isEncoded ? (
@@ -13799,17 +16157,17 @@ async function parseNftAvatarUri(client, { gatewayUrls, record }) {
     uri: getNftMetadataUri({ nft, uri: resolvedNftUri })
   });
 }
+var init_parseAvatarRecord = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/ens/avatar/parseAvatarRecord.js"() {
+    init_Base64();
+    init_utils5();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/ens/getEnsText.js
-init_abis();
-init_decodeFunctionResult();
-init_encodeFunctionData();
-init_getChainContractAddress();
-init_toHex();
-init_localBatchGatewayRequest();
-async function getEnsText(client, parameters) {
+async function getEnsText(client2, parameters) {
   const { blockNumber, blockTag, key, name, gatewayUrls, strict } = parameters;
-  const { chain: chain2 } = client;
+  const { chain: chain2 } = client2;
   const universalResolverAddress = (() => {
     if (parameters.universalResolverAddress)
       return parameters.universalResolverAddress;
@@ -13841,7 +16199,7 @@ async function getEnsText(client, parameters) {
       blockNumber,
       blockTag
     };
-    const readContractAction = getAction(client, readContract, "readContract");
+    const readContractAction = getAction(client2, readContract, "readContract");
     const res = await readContractAction(readContractParameters);
     if (res[0] === "0x")
       return null;
@@ -13859,10 +16217,25 @@ async function getEnsText(client, parameters) {
     throw err;
   }
 }
+var init_getEnsText = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/ens/getEnsText.js"() {
+    init_abis();
+    init_decodeFunctionResult();
+    init_encodeFunctionData();
+    init_getChainContractAddress();
+    init_toHex();
+    init_errors3();
+    init_localBatchGatewayRequest();
+    init_namehash();
+    init_packetToBytes();
+    init_getAction();
+    init_readContract();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/ens/getEnsAvatar.js
-async function getEnsAvatar(client, { blockNumber, blockTag, assetGatewayUrls, name, gatewayUrls, strict, universalResolverAddress }) {
-  const record = await getAction(client, getEnsText, "getEnsText")({
+async function getEnsAvatar(client2, { blockNumber, blockTag, assetGatewayUrls, name, gatewayUrls, strict, universalResolverAddress }) {
+  const record = await getAction(client2, getEnsText, "getEnsText")({
     blockNumber,
     blockTag,
     key: "avatar",
@@ -13874,7 +16247,7 @@ async function getEnsAvatar(client, { blockNumber, blockTag, assetGatewayUrls, n
   if (!record)
     return null;
   try {
-    return await parseAvatarRecord(client, {
+    return await parseAvatarRecord(client2, {
       record,
       gatewayUrls: assetGatewayUrls
     });
@@ -13882,14 +16255,18 @@ async function getEnsAvatar(client, { blockNumber, blockTag, assetGatewayUrls, n
     return null;
   }
 }
+var init_getEnsAvatar = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/ens/getEnsAvatar.js"() {
+    init_parseAvatarRecord();
+    init_getAction();
+    init_getEnsText();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/ens/getEnsName.js
-init_abis();
-init_getChainContractAddress();
-init_localBatchGatewayRequest();
-async function getEnsName(client, parameters) {
+async function getEnsName(client2, parameters) {
   const { address, blockNumber, blockTag, coinType = 60n, gatewayUrls, strict } = parameters;
-  const { chain: chain2 } = client;
+  const { chain: chain2 } = client2;
   const universalResolverAddress = (() => {
     if (parameters.universalResolverAddress)
       return parameters.universalResolverAddress;
@@ -13910,7 +16287,7 @@ async function getEnsName(client, parameters) {
       blockNumber,
       blockTag
     };
-    const readContractAction = getAction(client, readContract, "readContract");
+    const readContractAction = getAction(client2, readContract, "readContract");
     const [name] = await readContractAction(readContractParameters);
     return name || null;
   } catch (err) {
@@ -13921,13 +16298,21 @@ async function getEnsName(client, parameters) {
     throw err;
   }
 }
+var init_getEnsName = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/ens/getEnsName.js"() {
+    init_abis();
+    init_getChainContractAddress();
+    init_errors3();
+    init_localBatchGatewayRequest();
+    init_getAction();
+    init_readContract();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/ens/getEnsResolver.js
-init_getChainContractAddress();
-init_toHex();
-async function getEnsResolver(client, parameters) {
+async function getEnsResolver(client2, parameters) {
   const { blockNumber, blockTag, name } = parameters;
-  const { chain: chain2 } = client;
+  const { chain: chain2 } = client2;
   const universalResolverAddress = (() => {
     if (parameters.universalResolverAddress)
       return parameters.universalResolverAddress;
@@ -13942,7 +16327,7 @@ async function getEnsResolver(client, parameters) {
   const tlds = chain2?.ensTlds;
   if (tlds && !tlds.some((tld) => name.endsWith(tld)))
     throw new Error(`${name} is not a valid ENS TLD (${tlds?.join(", ")}) for chain "${chain2.name}" (id: ${chain2.id}).`);
-  const [resolverAddress] = await getAction(client, readContract, "readContract")({
+  const [resolverAddress] = await getAction(client2, readContract, "readContract")({
     address: universalResolverAddress,
     abi: [
       {
@@ -13964,26 +16349,25 @@ async function getEnsResolver(client, parameters) {
   });
   return resolverAddress;
 }
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/clients/decorators/public.js
-init_call();
+var init_getEnsResolver = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/ens/getEnsResolver.js"() {
+    init_getChainContractAddress();
+    init_toHex();
+    init_packetToBytes();
+    init_getAction();
+    init_readContract();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/createAccessList.js
-init_parseAccount();
-init_base();
-init_toHex();
-init_getCallError();
-init_extract();
-init_transactionRequest();
-init_assertRequest();
-async function createAccessList(client, args) {
-  const { account: account_ = client.account, blockNumber, blockTag = "latest", blobs, data, gas, gasPrice, maxFeePerBlobGas, maxFeePerGas, maxPriorityFeePerGas, to, value, ...rest } = args;
+async function createAccessList(client2, args) {
+  const { account: account_ = client2.account, blockNumber, blockTag = "latest", blobs, data, gas, gasPrice, maxFeePerBlobGas, maxFeePerGas, maxPriorityFeePerGas, to, value, ...rest } = args;
   const account = account_ ? parseAccount(account_) : void 0;
   try {
     assertRequest(args);
     const blockNumberHex = typeof blockNumber === "bigint" ? numberToHex(blockNumber) : void 0;
     const block = blockNumberHex || blockTag;
-    const chainFormat = client.chain?.formatters?.transactionRequest?.format;
+    const chainFormat = client2.chain?.formatters?.transactionRequest?.format;
     const format2 = chainFormat || formatTransactionRequest;
     const request = format2({
       // Pick out extra data that might exist on the chain's transaction request type.
@@ -13999,7 +16383,7 @@ async function createAccessList(client, args) {
       to,
       value
     }, "createAccessList");
-    const response = await client.request({
+    const response = await client2.request({
       method: "eth_createAccessList",
       params: [request, block]
     });
@@ -14013,27 +16397,42 @@ async function createAccessList(client, args) {
     throw getCallError(err, {
       ...args,
       account,
-      chain: client.chain
+      chain: client2.chain
     });
   }
 }
+var init_createAccessList = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/createAccessList.js"() {
+    init_parseAccount();
+    init_base();
+    init_toHex();
+    init_getCallError();
+    init_extract();
+    init_transactionRequest();
+    init_assertRequest();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/createBlockFilter.js
-async function createBlockFilter(client) {
-  const getRequest = createFilterRequestScope(client, {
+async function createBlockFilter(client2) {
+  const getRequest = createFilterRequestScope(client2, {
     method: "eth_newBlockFilter"
   });
-  const id = await client.request({
+  const id = await client2.request({
     method: "eth_newBlockFilter"
   });
   return { id, request: getRequest(id), type: "block" };
 }
+var init_createBlockFilter = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/createBlockFilter.js"() {
+    init_createFilterRequestScope();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/createEventFilter.js
-init_toHex();
-async function createEventFilter(client, { address, args, event, events: events_, fromBlock, strict, toBlock } = {}) {
+async function createEventFilter(client2, { address, args, event, events: events_, fromBlock, strict, toBlock } = {}) {
   const events = events_ ?? (event ? [event] : void 0);
-  const getRequest = createFilterRequestScope(client, {
+  const getRequest = createFilterRequestScope(client2, {
     method: "eth_newFilter"
   });
   let topics = [];
@@ -14047,7 +16446,7 @@ async function createEventFilter(client, { address, args, event, events: events_
     if (event)
       topics = topics[0];
   }
-  const id = await client.request({
+  const id = await client2.request({
     method: "eth_newFilter",
     params: [
       {
@@ -14070,39 +16469,46 @@ async function createEventFilter(client, { address, args, event, events: events_
     type: "event"
   };
 }
+var init_createEventFilter = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/createEventFilter.js"() {
+    init_encodeEventTopics();
+    init_toHex();
+    init_createFilterRequestScope();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/createPendingTransactionFilter.js
-async function createPendingTransactionFilter(client) {
-  const getRequest = createFilterRequestScope(client, {
+async function createPendingTransactionFilter(client2) {
+  const getRequest = createFilterRequestScope(client2, {
     method: "eth_newPendingTransactionFilter"
   });
-  const id = await client.request({
+  const id = await client2.request({
     method: "eth_newPendingTransactionFilter"
   });
   return { id, request: getRequest(id), type: "transaction" };
 }
+var init_createPendingTransactionFilter = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/createPendingTransactionFilter.js"() {
+    init_createFilterRequestScope();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/getBalance.js
-init_abis();
-init_decodeFunctionResult();
-init_encodeFunctionData();
-init_formatBlockParameter();
-init_call();
-async function getBalance(client, { address, blockHash, blockNumber, blockTag = client.experimental_blockTag ?? "latest", requireCanonical }) {
+async function getBalance(client2, { address, blockHash, blockNumber, blockTag = client2.experimental_blockTag ?? "latest", requireCanonical }) {
   const block = formatBlockParameter({
     blockHash,
     blockNumber,
     blockTag,
     requireCanonical
   });
-  if (client.batch?.multicall && client.chain?.contracts?.multicall3) {
-    const multicall3Address = client.chain.contracts.multicall3.address;
+  if (client2.batch?.multicall && client2.chain?.contracts?.multicall3) {
+    const multicall3Address = client2.chain.contracts.multicall3.address;
     const calldata = encodeFunctionData({
       abi: multicall3Abi,
       functionName: "getEthBalance",
       args: [address]
     });
-    const { data } = await getAction(client, call, "call")({
+    const { data } = await getAction(client2, call, "call")({
       to: multicall3Address,
       data: calldata,
       blockHash,
@@ -14117,65 +16523,88 @@ async function getBalance(client, { address, blockHash, blockNumber, blockTag = 
       data: data || "0x"
     });
   }
-  const balance = await client.request({
+  const balance = await client2.request({
     method: "eth_getBalance",
     params: [address, block]
   });
   return BigInt(balance);
 }
+var init_getBalance = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/getBalance.js"() {
+    init_abis();
+    init_decodeFunctionResult();
+    init_encodeFunctionData();
+    init_formatBlockParameter();
+    init_getAction();
+    init_call();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/getBlobBaseFee.js
-async function getBlobBaseFee(client) {
-  const baseFee = await client.request({
+async function getBlobBaseFee(client2) {
+  const baseFee = await client2.request({
     method: "eth_blobBaseFee"
   });
   return BigInt(baseFee);
 }
+var init_getBlobBaseFee = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/getBlobBaseFee.js"() {
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/getBlockReceipts.js
-init_toHex();
-async function getBlockReceipts(client, { blockHash, blockNumber, blockTag = client.experimental_blockTag ?? "latest" } = {}) {
+async function getBlockReceipts(client2, { blockHash, blockNumber, blockTag = client2.experimental_blockTag ?? "latest" } = {}) {
   const blockNumberHex = blockNumber !== void 0 ? numberToHex(blockNumber) : void 0;
-  const receipts = await client.request({
+  const receipts = await client2.request({
     method: "eth_getBlockReceipts",
     params: [blockHash || blockNumberHex || blockTag]
   }, { dedupe: Boolean(blockHash || blockNumberHex) });
   if (!receipts)
     throw new BlockNotFoundError({ blockHash, blockNumber });
-  const format2 = client.chain?.formatters?.transactionReceipt?.format || formatTransactionReceipt;
+  const format2 = client2.chain?.formatters?.transactionReceipt?.format || formatTransactionReceipt;
   return receipts.map((receipt) => format2(receipt, "getBlockReceipts"));
 }
+var init_getBlockReceipts = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/getBlockReceipts.js"() {
+    init_block();
+    init_toHex();
+    init_transactionReceipt();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/getBlockTransactionCount.js
-init_fromHex();
-init_toHex();
-async function getBlockTransactionCount(client, { blockHash, blockNumber, blockTag = "latest" } = {}) {
+async function getBlockTransactionCount(client2, { blockHash, blockNumber, blockTag = "latest" } = {}) {
   const blockNumberHex = blockNumber !== void 0 ? numberToHex(blockNumber) : void 0;
   let count;
   if (blockHash) {
-    count = await client.request({
+    count = await client2.request({
       method: "eth_getBlockTransactionCountByHash",
       params: [blockHash]
     }, { dedupe: true });
   } else {
-    count = await client.request({
+    count = await client2.request({
       method: "eth_getBlockTransactionCountByNumber",
       params: [blockNumberHex || blockTag]
     }, { dedupe: Boolean(blockNumberHex) });
   }
   return hexToNumber(count);
 }
+var init_getBlockTransactionCount = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/getBlockTransactionCount.js"() {
+    init_fromHex();
+    init_toHex();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/getCode.js
-init_formatBlockParameter();
-async function getCode(client, { address, blockHash, blockNumber, blockTag = "latest", requireCanonical }) {
+async function getCode(client2, { address, blockHash, blockNumber, blockTag = "latest", requireCanonical }) {
   const block = formatBlockParameter({
     blockHash,
     blockNumber,
     blockTag,
     requireCanonical
   });
-  const hex = await client.request({
+  const hex = await client2.request({
     method: "eth_getCode",
     params: [address, block]
   }, {
@@ -14185,13 +16614,15 @@ async function getCode(client, { address, blockHash, blockNumber, blockTag = "la
     return void 0;
   return hex;
 }
+var init_getCode = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/getCode.js"() {
+    init_formatBlockParameter();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/getDelegation.js
-init_getAddress();
-init_size();
-init_slice();
-async function getDelegation(client, { address, blockNumber, blockTag = "latest" }) {
-  const code = await getAction(client, getCode, "getCode")({
+async function getDelegation(client2, { address, blockNumber, blockTag = "latest" }) {
+  const code = await getAction(client2, getCode, "getCode")({
     address,
     ...blockNumber !== void 0 ? { blockNumber } : { blockTag }
   });
@@ -14203,28 +16634,42 @@ async function getDelegation(client, { address, blockNumber, blockTag = "latest"
     return void 0;
   return getAddress(slice(code, 3, 23));
 }
+var init_getDelegation = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/getDelegation.js"() {
+    init_getAddress();
+    init_size();
+    init_slice();
+    init_getAction();
+    init_getCode();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/errors/eip712.js
-init_base();
-var Eip712DomainNotFoundError = class extends BaseError2 {
-  constructor({ address }) {
-    super(`No EIP-712 domain found on contract "${address}".`, {
-      metaMessages: [
-        "Ensure that:",
-        `- The contract is deployed at the address "${address}".`,
-        "- `eip712Domain()` function exists on the contract.",
-        "- `eip712Domain()` function matches signature to ERC-5267 specification."
-      ],
-      name: "Eip712DomainNotFoundError"
-    });
+var Eip712DomainNotFoundError;
+var init_eip712 = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/errors/eip712.js"() {
+    init_base();
+    Eip712DomainNotFoundError = class extends BaseError2 {
+      constructor({ address }) {
+        super(`No EIP-712 domain found on contract "${address}".`, {
+          metaMessages: [
+            "Ensure that:",
+            `- The contract is deployed at the address "${address}".`,
+            "- `eip712Domain()` function exists on the contract.",
+            "- `eip712Domain()` function matches signature to ERC-5267 specification."
+          ],
+          name: "Eip712DomainNotFoundError"
+        });
+      }
+    };
   }
-};
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/getEip712Domain.js
-async function getEip712Domain(client, parameters) {
+async function getEip712Domain(client2, parameters) {
   const { address, factory, factoryData } = parameters;
   try {
-    const [fields, name, version4, chainId2, verifyingContract, salt, extensions] = await getAction(client, readContract, "readContract")({
+    const [fields, name, version4, chainId2, verifyingContract, salt, extensions] = await getAction(client2, readContract, "readContract")({
       abi,
       address,
       functionName: "eip712Domain",
@@ -14250,26 +16695,31 @@ async function getEip712Domain(client, parameters) {
     throw error;
   }
 }
-var abi = [
-  {
-    inputs: [],
-    name: "eip712Domain",
-    outputs: [
-      { name: "fields", type: "bytes1" },
-      { name: "name", type: "string" },
-      { name: "version", type: "string" },
-      { name: "chainId", type: "uint256" },
-      { name: "verifyingContract", type: "address" },
-      { name: "salt", type: "bytes32" },
-      { name: "extensions", type: "uint256[]" }
-    ],
-    stateMutability: "view",
-    type: "function"
+var abi;
+var init_getEip712Domain = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/getEip712Domain.js"() {
+    init_eip712();
+    init_getAction();
+    init_readContract();
+    abi = [
+      {
+        inputs: [],
+        name: "eip712Domain",
+        outputs: [
+          { name: "fields", type: "bytes1" },
+          { name: "name", type: "string" },
+          { name: "version", type: "string" },
+          { name: "chainId", type: "uint256" },
+          { name: "verifyingContract", type: "address" },
+          { name: "salt", type: "bytes32" },
+          { name: "extensions", type: "uint256[]" }
+        ],
+        stateMutability: "view",
+        type: "function"
+      }
+    ];
   }
-];
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/getFeeHistory.js
-init_toHex();
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/formatters/feeHistory.js
 function formatFeeHistory(feeHistory) {
@@ -14280,11 +16730,15 @@ function formatFeeHistory(feeHistory) {
     reward: feeHistory.reward?.map((reward) => reward.map((value) => BigInt(value)))
   };
 }
+var init_feeHistory = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/formatters/feeHistory.js"() {
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/getFeeHistory.js
-async function getFeeHistory(client, { blockCount, blockNumber, blockTag = "latest", rewardPercentiles }) {
+async function getFeeHistory(client2, { blockCount, blockNumber, blockTag = "latest", rewardPercentiles }) {
   const blockNumberHex = typeof blockNumber === "bigint" ? numberToHex(blockNumber) : void 0;
-  const feeHistory = await client.request({
+  const feeHistory = await client2.request({
     method: "eth_feeHistory",
     params: [
       numberToHex(blockCount),
@@ -14294,6 +16748,12 @@ async function getFeeHistory(client, { blockCount, blockNumber, blockTag = "late
   }, { dedupe: Boolean(blockNumberHex) });
   return formatFeeHistory(feeHistory);
 }
+var init_getFeeHistory = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/getFeeHistory.js"() {
+    init_toHex();
+    init_feeHistory();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/getFilterLogs.js
 async function getFilterLogs(_client, { filter }) {
@@ -14312,32 +16772,146 @@ async function getFilterLogs(_client, { filter }) {
     strict
   });
 }
+var init_getFilterLogs = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/getFilterLogs.js"() {
+    init_parseEventLogs();
+    init_log2();
+  }
+});
 
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/getProof.js
-init_formatBlockParameter();
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/abi/encodePacked.js
+function encodePacked(types, values) {
+  if (types.length !== values.length)
+    throw new AbiEncodingLengthMismatchError({
+      expectedLength: types.length,
+      givenLength: values.length
+    });
+  const data = [];
+  for (let i = 0; i < types.length; i++) {
+    const type = types[i];
+    const value = values[i];
+    data.push(encode(type, value));
+  }
+  return concatHex(data);
+}
+function encode(type, value, isArray = false) {
+  if (type === "address") {
+    const address = value;
+    if (!isAddress(address))
+      throw new InvalidAddressError({ address });
+    return pad(address.toLowerCase(), {
+      size: isArray ? 32 : null
+    });
+  }
+  if (type === "string")
+    return stringToHex(value);
+  if (type === "bytes") {
+    const hex = value;
+    return hex.length % 2 ? `0x0${hex.slice(2)}` : hex;
+  }
+  if (type === "bool")
+    return pad(boolToHex(value), { size: isArray ? 32 : 1 });
+  const intMatch = type.match(integerRegex2);
+  if (intMatch) {
+    const [_type, baseType, bits = "256"] = intMatch;
+    const size5 = Number.parseInt(bits, 10) / 8;
+    return numberToHex(value, {
+      size: isArray ? 32 : size5,
+      signed: baseType === "int"
+    });
+  }
+  const bytesMatch = type.match(bytesRegex2);
+  if (bytesMatch) {
+    const [_type, size5] = bytesMatch;
+    if (Number.parseInt(size5, 10) !== (value.length - 2) / 2)
+      throw new BytesSizeMismatchError({
+        expectedSize: Number.parseInt(size5, 10),
+        givenSize: (value.length - 2) / 2
+      });
+    return pad(value, { dir: "right", size: isArray ? 32 : null });
+  }
+  const arrayMatch = type.match(arrayRegex);
+  if (arrayMatch && Array.isArray(value)) {
+    const [_type, childType] = arrayMatch;
+    const data = [];
+    for (let i = 0; i < value.length; i++) {
+      data.push(encode(childType, value[i], true));
+    }
+    if (data.length === 0)
+      return "0x";
+    return concatHex(data);
+  }
+  throw new UnsupportedPackedAbiType(type);
+}
+var init_encodePacked = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/abi/encodePacked.js"() {
+    init_abi();
+    init_address();
+    init_isAddress();
+    init_concat();
+    init_pad();
+    init_toHex();
+    init_regex2();
+  }
+});
 
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/index.js
-init_encodeFunctionData();
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/data/isBytes.js
+function isBytes3(value) {
+  if (!value)
+    return false;
+  if (typeof value !== "object")
+    return false;
+  if (!("BYTES_PER_ELEMENT" in value))
+    return false;
+  return value.BYTES_PER_ELEMENT === 1 && value.constructor.name === "Uint8Array";
+}
+var init_isBytes = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/data/isBytes.js"() {
+  }
+});
 
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/authorization/serializeAuthorizationList.js
-init_toHex();
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/transaction/serializeTransaction.js
-init_transaction();
-init_concat();
-init_trim();
-init_toHex();
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/address/getContractAddress.js
+function getContractAddress2(opts) {
+  if (opts.opcode === "CREATE2")
+    return getCreate2Address(opts);
+  return getCreateAddress(opts);
+}
+function getCreateAddress(opts) {
+  const from16 = toBytes(getAddress(opts.from));
+  let nonce = toBytes(opts.nonce);
+  if (nonce[0] === 0)
+    nonce = new Uint8Array([]);
+  return getAddress(`0x${keccak256(toRlp([from16, nonce], "bytes")).slice(26)}`);
+}
+function getCreate2Address(opts) {
+  const from16 = toBytes(getAddress(opts.from));
+  const salt = pad(isBytes3(opts.salt) ? opts.salt : toBytes(opts.salt), {
+    size: 32
+  });
+  const bytecodeHash = (() => {
+    if ("bytecodeHash" in opts) {
+      if (isBytes3(opts.bytecodeHash))
+        return opts.bytecodeHash;
+      return toBytes(opts.bytecodeHash);
+    }
+    return keccak256(opts.bytecode, "bytes");
+  })();
+  return getAddress(slice(keccak256(concat([toBytes("0xff"), from16, salt, bytecodeHash])), 12));
+}
+var init_getContractAddress = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/address/getContractAddress.js"() {
+    init_concat();
+    init_isBytes();
+    init_pad();
+    init_slice();
+    init_toBytes();
+    init_toRlp();
+    init_keccak256();
+    init_getAddress();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/transaction/assertTransaction.js
-init_number();
-init_address();
-init_base();
-init_chain();
-init_node();
-init_isAddress();
-init_size();
-init_slice();
-init_fromHex();
 function assertTransactionEIP7702(transaction) {
   const { authorizationList } = transaction;
   if (authorizationList) {
@@ -14404,11 +16978,23 @@ function assertTransactionLegacy(transaction) {
   if (gasPrice && gasPrice > maxUint256)
     throw new FeeCapTooHighError({ maxFeePerGas: gasPrice });
 }
+var init_assertTransaction = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/transaction/assertTransaction.js"() {
+    init_kzg();
+    init_number();
+    init_address();
+    init_base();
+    init_blob2();
+    init_chain();
+    init_node();
+    init_isAddress();
+    init_size();
+    init_slice();
+    init_fromHex();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/transaction/serializeAccessList.js
-init_address();
-init_transaction();
-init_isAddress();
 function serializeAccessList(accessList) {
   if (!accessList || accessList.length === 0)
     return [];
@@ -14427,6 +17013,13 @@ function serializeAccessList(accessList) {
   }
   return serializedAccessList;
 }
+var init_serializeAccessList = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/transaction/serializeAccessList.js"() {
+    init_address();
+    init_transaction();
+    init_isAddress();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/transaction/serializeTransaction.js
 function serializeTransaction(transaction, signature) {
@@ -14627,6 +17220,23 @@ function toYParitySignatureArray(transaction, signature_) {
   })();
   return [yParity_, r === "0x00" ? "0x" : r, s === "0x00" ? "0x" : s];
 }
+var init_serializeTransaction = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/transaction/serializeTransaction.js"() {
+    init_transaction();
+    init_serializeAuthorizationList();
+    init_blobsToCommitments();
+    init_blobsToProofs();
+    init_commitmentsToVersionedHashes();
+    init_toBlobSidecars();
+    init_concat();
+    init_trim();
+    init_toHex();
+    init_toRlp();
+    init_assertTransaction();
+    init_getTransactionType();
+    init_serializeAccessList();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/authorization/serializeAuthorizationList.js
 function serializeAuthorizationList(authorizationList) {
@@ -14648,11 +17258,14 @@ function serializeAuthorizationList(authorizationList) {
   }
   return serializedAuthorizationList;
 }
+var init_serializeAuthorizationList = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/authorization/serializeAuthorizationList.js"() {
+    init_toHex();
+    init_serializeTransaction();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/authorization/verifyAuthorization.js
-init_transaction();
-init_getAddress();
-init_isAddressEqual();
 async function verifyAuthorization({ address, authorization, signature }) {
   const recovered = await (async () => {
     try {
@@ -14667,16 +17280,16 @@ async function verifyAuthorization({ address, authorization, signature }) {
     return false;
   return isAddressEqual(getAddress(address), recovered);
 }
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/buildRequest.js
-init_base();
-init_request();
-init_rpc();
-init_utils3();
+var init_verifyAuthorization = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/authorization/verifyAuthorization.js"() {
+    init_transaction();
+    init_getAddress();
+    init_isAddressEqual();
+    init_recoverAuthorizationAddress();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/promise/withDedupe.js
-init_lru();
-var promiseCache2 = /* @__PURE__ */ new LruMap(8192);
 function withDedupe(fn, { enabled = true, id }) {
   if (!enabled || !id)
     return fn();
@@ -14686,9 +17299,15 @@ function withDedupe(fn, { enabled = true, id }) {
   promiseCache2.set(id, promise);
   return promise;
 }
+var promiseCache2;
+var init_withDedupe = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/promise/withDedupe.js"() {
+    init_lru();
+    promiseCache2 = /* @__PURE__ */ new LruMap(8192);
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/buildRequest.js
-init_stringify();
 function buildRequest(request, options = {}) {
   return async (args, overrideOptions = {}) => {
     const { dedupe = false, methods, retryDelay = 150, retryCount = 3, signal, uid: uid2 } = {
@@ -14889,6 +17508,86 @@ function hashString(str, seed = 0) {
   h2 ^= Math.imul(h1 ^ h1 >>> 16, 3266489909);
   return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
 }
+var init_buildRequest = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/buildRequest.js"() {
+    init_base();
+    init_request();
+    init_rpc();
+    init_utils3();
+    init_withDedupe();
+    init_withRetry();
+    init_stringify();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/ccipTunnel.js
+function ccipReadTunnel({ batchGateways, ccipRequest: ccipRequest2 = ccipRequest }) {
+  return {
+    async request({ data, requestOptions, sender, timeout, urls }) {
+      if (urls.includes(localBatchGatewayUrl)) {
+        return ccipRequest2({
+          data,
+          requestOptions,
+          sender,
+          timeout,
+          urls: batchGateways
+        });
+      } else {
+        const [failures, responses] = decodeFunctionResult({
+          abi: batchGatewayAbi,
+          functionName: "query",
+          data: await ccipRequest2({
+            data: encodeFunctionData({
+              abi: batchGatewayAbi,
+              functionName: "query",
+              args: [[{ sender, data, urls }]]
+            }),
+            requestOptions,
+            sender,
+            timeout,
+            urls: batchGateways
+          })
+        });
+        if (failures[0]) {
+          let error;
+          try {
+            const res = decodeErrorResult({
+              abi: [...batchGatewayAbi, solidityError],
+              data: responses[0]
+            });
+            if (res.errorName === "HttpError") {
+              error = new HttpRequestError({
+                body: { message: res.args[1] },
+                status: res.args[0],
+                url: urls.join(" | ")
+              });
+            } else {
+              const message = res.args[0];
+              if (message) {
+                error = new Error(message);
+              }
+            }
+          } catch {
+          }
+          throw error ?? new Error("An unknown error occurred.");
+        }
+        return responses[0];
+      }
+    }
+  };
+}
+var init_ccipTunnel = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/ccipTunnel.js"() {
+    init_abis();
+    init_solidity();
+    init_request();
+    init_decodeErrorResult();
+    init_decodeFunctionResult();
+    init_encodeFunctionData();
+    init_ccip2();
+    init_localBatchGatewayRequest();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/chain/defineChain.js
 function defineChain(chain2) {
@@ -14909,17 +17608,24 @@ function defineChain(chain2) {
     extend: extend(chainInstance)
   });
 }
+function extendSchema() {
+  return {};
+}
+var init_defineChain = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/chain/defineChain.js"() {
+  }
+});
 
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/index.js
-init_fromHex();
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/chain/extractChain.js
+function extractChain({ chains, id }) {
+  return chains.find((chain2) => chain2.id === id);
+}
+var init_extractChain = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/chain/extractChain.js"() {
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/encoding/fromRlp.js
-init_base();
-init_encoding();
-init_cursor2();
-init_toBytes();
-init_toHex();
-var rlpDepthLimit = 1024;
 function fromRlp(value, to = "hex") {
   const bytes = (() => {
     if (typeof value === "string") {
@@ -15007,19 +17713,284 @@ function readList(cursor, length, to, recursiveDepth) {
     });
   return value;
 }
+var rlpDepthLimit;
+var init_fromRlp = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/encoding/fromRlp.js"() {
+    init_base();
+    init_encoding();
+    init_cursor2();
+    init_toBytes();
+    init_toHex();
+    rlpDepthLimit = 1024;
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/hash/isHash.js
-init_isHex();
 function isHash(hash3) {
   return isHex(hash3) && hash3.length === 66;
 }
+var init_isHash = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/hash/isHash.js"() {
+    init_isHex();
+  }
+});
 
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/rpc/http.js
-init_request();
-init_utils3();
-init_http();
-init_withTimeout();
-init_stringify();
+// node_modules/.pnpm/@noble+hashes@1.8.0/node_modules/@noble/hashes/esm/legacy.js
+function ripemd_f(group, x, y, z) {
+  if (group === 0)
+    return x ^ y ^ z;
+  if (group === 1)
+    return x & y | ~x & z;
+  if (group === 2)
+    return (x | ~y) ^ z;
+  if (group === 3)
+    return x & z | y & ~z;
+  return x ^ (y | ~z);
+}
+var Rho160, Id160, Pi160, idxLR, idxL, idxR, shifts160, shiftsL160, shiftsR160, Kl160, Kr160, BUF_160, RIPEMD160, ripemd160;
+var init_legacy = __esm({
+  "node_modules/.pnpm/@noble+hashes@1.8.0/node_modules/@noble/hashes/esm/legacy.js"() {
+    init_md();
+    init_utils2();
+    Rho160 = /* @__PURE__ */ Uint8Array.from([
+      7,
+      4,
+      13,
+      1,
+      10,
+      6,
+      15,
+      3,
+      12,
+      0,
+      9,
+      5,
+      2,
+      14,
+      11,
+      8
+    ]);
+    Id160 = /* @__PURE__ */ (() => Uint8Array.from(new Array(16).fill(0).map((_, i) => i)))();
+    Pi160 = /* @__PURE__ */ (() => Id160.map((i) => (9 * i + 5) % 16))();
+    idxLR = /* @__PURE__ */ (() => {
+      const L = [Id160];
+      const R = [Pi160];
+      const res = [L, R];
+      for (let i = 0; i < 4; i++)
+        for (let j of res)
+          j.push(j[i].map((k) => Rho160[k]));
+      return res;
+    })();
+    idxL = /* @__PURE__ */ (() => idxLR[0])();
+    idxR = /* @__PURE__ */ (() => idxLR[1])();
+    shifts160 = /* @__PURE__ */ [
+      [11, 14, 15, 12, 5, 8, 7, 9, 11, 13, 14, 15, 6, 7, 9, 8],
+      [12, 13, 11, 15, 6, 9, 9, 7, 12, 15, 11, 13, 7, 8, 7, 7],
+      [13, 15, 14, 11, 7, 7, 6, 8, 13, 14, 13, 12, 5, 5, 6, 9],
+      [14, 11, 12, 14, 8, 6, 5, 5, 15, 12, 15, 14, 9, 9, 8, 6],
+      [15, 12, 13, 13, 9, 5, 8, 6, 14, 11, 12, 11, 8, 6, 5, 5]
+    ].map((i) => Uint8Array.from(i));
+    shiftsL160 = /* @__PURE__ */ idxL.map((idx, i) => idx.map((j) => shifts160[i][j]));
+    shiftsR160 = /* @__PURE__ */ idxR.map((idx, i) => idx.map((j) => shifts160[i][j]));
+    Kl160 = /* @__PURE__ */ Uint32Array.from([
+      0,
+      1518500249,
+      1859775393,
+      2400959708,
+      2840853838
+    ]);
+    Kr160 = /* @__PURE__ */ Uint32Array.from([
+      1352829926,
+      1548603684,
+      1836072691,
+      2053994217,
+      0
+    ]);
+    BUF_160 = /* @__PURE__ */ new Uint32Array(16);
+    RIPEMD160 = class extends HashMD {
+      constructor() {
+        super(64, 20, 8, true);
+        this.h0 = 1732584193 | 0;
+        this.h1 = 4023233417 | 0;
+        this.h2 = 2562383102 | 0;
+        this.h3 = 271733878 | 0;
+        this.h4 = 3285377520 | 0;
+      }
+      get() {
+        const { h0, h1, h2, h3, h4 } = this;
+        return [h0, h1, h2, h3, h4];
+      }
+      set(h0, h1, h2, h3, h4) {
+        this.h0 = h0 | 0;
+        this.h1 = h1 | 0;
+        this.h2 = h2 | 0;
+        this.h3 = h3 | 0;
+        this.h4 = h4 | 0;
+      }
+      process(view, offset) {
+        for (let i = 0; i < 16; i++, offset += 4)
+          BUF_160[i] = view.getUint32(offset, true);
+        let al = this.h0 | 0, ar = al, bl = this.h1 | 0, br = bl, cl = this.h2 | 0, cr = cl, dl = this.h3 | 0, dr = dl, el = this.h4 | 0, er = el;
+        for (let group = 0; group < 5; group++) {
+          const rGroup = 4 - group;
+          const hbl = Kl160[group], hbr = Kr160[group];
+          const rl = idxL[group], rr = idxR[group];
+          const sl = shiftsL160[group], sr = shiftsR160[group];
+          for (let i = 0; i < 16; i++) {
+            const tl = rotl(al + ripemd_f(group, bl, cl, dl) + BUF_160[rl[i]] + hbl, sl[i]) + el | 0;
+            al = el, el = dl, dl = rotl(cl, 10) | 0, cl = bl, bl = tl;
+          }
+          for (let i = 0; i < 16; i++) {
+            const tr = rotl(ar + ripemd_f(rGroup, br, cr, dr) + BUF_160[rr[i]] + hbr, sr[i]) + er | 0;
+            ar = er, er = dr, dr = rotl(cr, 10) | 0, cr = br, br = tr;
+          }
+        }
+        this.set(this.h1 + cl + dr | 0, this.h2 + dl + er | 0, this.h3 + el + ar | 0, this.h4 + al + br | 0, this.h0 + bl + cr | 0);
+      }
+      roundClean() {
+        clean(BUF_160);
+      }
+      destroy() {
+        this.destroyed = true;
+        clean(this.buffer);
+        this.set(0, 0, 0, 0, 0);
+      }
+    };
+    ripemd160 = /* @__PURE__ */ createHasher(() => new RIPEMD160());
+  }
+});
+
+// node_modules/.pnpm/@noble+hashes@1.8.0/node_modules/@noble/hashes/esm/ripemd160.js
+var ripemd1602;
+var init_ripemd160 = __esm({
+  "node_modules/.pnpm/@noble+hashes@1.8.0/node_modules/@noble/hashes/esm/ripemd160.js"() {
+    init_legacy();
+    ripemd1602 = ripemd160;
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/hash/ripemd160.js
+function ripemd1603(value, to_) {
+  const to = to_ || "hex";
+  const bytes = ripemd1602(isHex(value, { strict: false }) ? toBytes(value) : value);
+  if (to === "bytes")
+    return bytes;
+  return toHex(bytes);
+}
+var init_ripemd1602 = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/hash/ripemd160.js"() {
+    init_ripemd160();
+    init_isHex();
+    init_toBytes();
+    init_toHex();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/hash/toEventHash.js
+var init_toEventHash = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/hash/toEventHash.js"() {
+    init_toSignatureHash();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/hash/toEventSignature.js
+var init_toEventSignature = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/hash/toEventSignature.js"() {
+    init_toSignature();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/hash/toFunctionHash.js
+var init_toFunctionHash = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/hash/toFunctionHash.js"() {
+    init_toSignatureHash();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/hash/toFunctionSignature.js
+var init_toFunctionSignature = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/hash/toFunctionSignature.js"() {
+    init_toSignature();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/nonceManager.js
+function createNonceManager(parameters) {
+  const { source } = parameters;
+  const deltaMap = /* @__PURE__ */ new Map();
+  const nonceMap = new LruMap(8192);
+  const promiseMap = /* @__PURE__ */ new Map();
+  const getKey = ({ address, chainId: chainId2 }) => `${address}.${chainId2}`;
+  const resetCache = (key) => {
+    deltaMap.delete(key);
+    promiseMap.delete(key);
+  };
+  return {
+    async consume({ address, chainId: chainId2, client: client2 }) {
+      const key = getKey({ address, chainId: chainId2 });
+      const promise = this.get({ address, chainId: chainId2, client: client2 });
+      this.increment({ address, chainId: chainId2 });
+      const nonce = await promise;
+      await source.set({ address, chainId: chainId2 }, nonce);
+      nonceMap.set(key, nonce);
+      return nonce;
+    },
+    async increment({ address, chainId: chainId2 }) {
+      const key = getKey({ address, chainId: chainId2 });
+      const delta = deltaMap.get(key) ?? 0;
+      deltaMap.set(key, delta + 1);
+    },
+    async get({ address, chainId: chainId2, client: client2 }) {
+      const key = getKey({ address, chainId: chainId2 });
+      let promise = promiseMap.get(key);
+      if (!promise) {
+        promise = (async () => {
+          try {
+            const nonce = await source.get({ address, chainId: chainId2, client: client2 });
+            const previousNonce = nonceMap.get(key);
+            if (previousNonce !== void 0 && nonce <= previousNonce)
+              return previousNonce + 1;
+            nonceMap.delete(key);
+            return nonce;
+          } finally {
+            resetCache(key);
+          }
+        })();
+        promiseMap.set(key, promise);
+      }
+      const delta = deltaMap.get(key) ?? 0;
+      return delta + await promise;
+    },
+    reset({ address, chainId: chainId2 }) {
+      const key = getKey({ address, chainId: chainId2 });
+      nonceMap.delete(key);
+      resetCache(key);
+    }
+  };
+}
+function jsonRpc() {
+  return {
+    async get(parameters) {
+      const { address, client: client2 } = parameters;
+      return getTransactionCount(client2, {
+        address,
+        blockTag: "pending"
+      });
+    },
+    set() {
+    }
+  };
+}
+var nonceManager;
+var init_nonceManager = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/nonceManager.js"() {
+    init_getTransactionCount();
+    init_lru();
+    nonceManager = /* @__PURE__ */ createNonceManager({
+      source: jsonRpc()
+    });
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/rpc/id.js
 function createIdStore() {
@@ -15033,11 +18004,14 @@ function createIdStore() {
     }
   };
 }
-var idCache = /* @__PURE__ */ createIdStore();
+var idCache;
+var init_id = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/rpc/id.js"() {
+    idCache = /* @__PURE__ */ createIdStore();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/rpc/http.js
-var defaultMaxResponseBodySize = 10485760;
-var timedOut = /* @__PURE__ */ new Error("timed out");
 function getHttpRpcClient(url_, options = {}) {
   const { url, headers: headers_url } = parseUrl(url_);
   return {
@@ -15183,17 +18157,4056 @@ function parseUrl(url_) {
     return { url: url_ };
   }
 }
+var defaultMaxResponseBodySize, timedOut;
+var init_http2 = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/rpc/http.js"() {
+    init_request();
+    init_utils3();
+    init_http();
+    init_withTimeout();
+    init_stringify();
+    init_id();
+    defaultMaxResponseBodySize = 10485760;
+    timedOut = /* @__PURE__ */ new Error("timed out");
+  }
+});
 
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/signature/hashMessage.js
-init_keccak256();
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/rpc/socket.js
+async function getSocketRpcClient(parameters) {
+  const { getSocket: getSocket2, keepAlive = true, key = "socket", reconnect = true, url } = parameters;
+  const { interval: keepAliveInterval = 3e4 } = typeof keepAlive === "object" ? keepAlive : {};
+  const { attempts = 5, delay = 2e3 } = typeof reconnect === "object" ? reconnect : {};
+  const id = JSON.stringify({ keepAlive, key, url, reconnect });
+  let socketClient = socketClientCache.get(id);
+  if (socketClient)
+    return socketClient;
+  let reconnectCount = 0;
+  const { schedule } = createBatchScheduler({
+    id,
+    fn: async () => {
+      const requests = /* @__PURE__ */ new Map();
+      const subscriptions = /* @__PURE__ */ new Map();
+      let error;
+      let socket;
+      let keepAliveTimer;
+      let reconnectTimer;
+      let reconnectInProgress = false;
+      let intentionallyClosed = false;
+      function attemptReconnect() {
+        if (reconnect && !intentionallyClosed && reconnectCount < attempts) {
+          if (reconnectInProgress)
+            return;
+          reconnectInProgress = true;
+          reconnectCount++;
+          socket?.close();
+          reconnectTimer = setTimeout(async () => {
+            reconnectTimer = void 0;
+            if (intentionallyClosed) {
+              reconnectInProgress = false;
+              return;
+            }
+            await setup().catch(console.error);
+            reconnectInProgress = false;
+          }, delay);
+        } else {
+          requests.clear();
+          subscriptions.clear();
+        }
+      }
+      async function setup() {
+        const result = await getSocket2({
+          onClose() {
+            for (const request of requests.values())
+              request.onError?.(new SocketClosedError({ url }));
+            for (const subscription of subscriptions.values())
+              subscription.onError?.(new SocketClosedError({ url }));
+            attemptReconnect();
+          },
+          onError(error_) {
+            error = error_;
+            for (const request of requests.values())
+              request.onError?.(error);
+            for (const subscription of subscriptions.values())
+              subscription.onError?.(error);
+            attemptReconnect();
+          },
+          onOpen() {
+            error = void 0;
+            reconnectCount = 0;
+          },
+          onResponse(data) {
+            const isSubscription = data.method === "eth_subscription";
+            const id2 = isSubscription ? data.params.subscription : data.id;
+            const cache = isSubscription ? subscriptions : requests;
+            const callback = cache.get(id2);
+            if (callback)
+              callback.onResponse(data);
+            if (!isSubscription)
+              cache.delete(id2);
+          }
+        });
+        if (intentionallyClosed) {
+          result.close();
+          return result;
+        }
+        socket = result;
+        if (keepAlive) {
+          if (keepAliveTimer)
+            clearInterval(keepAliveTimer);
+          keepAliveTimer = setInterval(() => socket.ping?.(), keepAliveInterval);
+        }
+        if (reconnect && subscriptions.size > 0) {
+          const subscriptionEntries = subscriptions.entries();
+          for (const [key2, { onResponse, body, onError }] of subscriptionEntries) {
+            if (!body)
+              continue;
+            subscriptions.delete(key2);
+            socketClient?.request({ body, onResponse, onError });
+          }
+        }
+        return result;
+      }
+      await setup();
+      error = void 0;
+      socketClient = {
+        close() {
+          intentionallyClosed = true;
+          keepAliveTimer && clearInterval(keepAliveTimer);
+          if (reconnectTimer) {
+            clearTimeout(reconnectTimer);
+            reconnectTimer = void 0;
+            reconnectInProgress = false;
+          }
+          socket.close();
+          socketClientCache.delete(id);
+        },
+        get socket() {
+          return socket;
+        },
+        request({ body, onError, onResponse }) {
+          if (error && onError)
+            onError(error);
+          const id2 = body.id ?? idCache.take();
+          const callback = (response) => {
+            if (typeof response.id === "number" && id2 !== response.id)
+              return;
+            if (body.method === "eth_subscribe" && typeof response.result === "string")
+              subscriptions.set(response.result, {
+                onResponse,
+                onError,
+                body
+              });
+            onResponse(response);
+          };
+          if (body.method === "eth_unsubscribe")
+            subscriptions.delete(body.params?.[0]);
+          requests.set(id2, { onResponse: callback, onError });
+          try {
+            socket.request({
+              body: {
+                jsonrpc: "2.0",
+                id: id2,
+                ...body
+              }
+            });
+          } catch (error2) {
+            onError?.(error2);
+          }
+        },
+        async requestAsync({ body, timeout = 1e4 }) {
+          const id2 = body.id ?? idCache.take();
+          try {
+            return await withTimeout(() => new Promise((onResponse, onError) => this.request({
+              body: { ...body, id: id2 },
+              onError,
+              onResponse
+            })), {
+              errorInstance: timedOut2,
+              timeout
+            });
+          } catch (error2) {
+            if (error2 === timedOut2)
+              throw new TimeoutError({ body, url });
+            throw error2;
+          } finally {
+            requests.delete(id2);
+          }
+        },
+        requests,
+        subscriptions,
+        url
+      };
+      socketClientCache.set(id, socketClient);
+      return [socketClient];
+    }
+  });
+  const [_, [socketClient_]] = await schedule();
+  return socketClient_;
+}
+var socketClientCache, timedOut2;
+var init_socket = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/rpc/socket.js"() {
+    init_request();
+    init_createBatchScheduler();
+    init_withTimeout();
+    init_id();
+    socketClientCache = /* @__PURE__ */ new Map();
+    timedOut2 = /* @__PURE__ */ new Error("timed out");
+  }
+});
+
+// node_modules/.pnpm/ws@8.21.0/node_modules/ws/lib/constants.js
+var require_constants = __commonJS({
+  "node_modules/.pnpm/ws@8.21.0/node_modules/ws/lib/constants.js"(exports, module) {
+    "use strict";
+    var BINARY_TYPES = ["nodebuffer", "arraybuffer", "fragments"];
+    var hasBlob = typeof Blob !== "undefined";
+    if (hasBlob) BINARY_TYPES.push("blob");
+    module.exports = {
+      BINARY_TYPES,
+      CLOSE_TIMEOUT: 3e4,
+      EMPTY_BUFFER: Buffer.alloc(0),
+      GUID: "258EAFA5-E914-47DA-95CA-C5AB0DC85B11",
+      hasBlob,
+      kForOnEventAttribute: /* @__PURE__ */ Symbol("kIsForOnEventAttribute"),
+      kListener: /* @__PURE__ */ Symbol("kListener"),
+      kStatusCode: /* @__PURE__ */ Symbol("status-code"),
+      kWebSocket: /* @__PURE__ */ Symbol("websocket"),
+      NOOP: () => {
+      }
+    };
+  }
+});
+
+// node_modules/.pnpm/ws@8.21.0/node_modules/ws/lib/buffer-util.js
+var require_buffer_util = __commonJS({
+  "node_modules/.pnpm/ws@8.21.0/node_modules/ws/lib/buffer-util.js"(exports, module) {
+    "use strict";
+    var { EMPTY_BUFFER } = require_constants();
+    var FastBuffer = Buffer[Symbol.species];
+    function concat3(list, totalLength) {
+      if (list.length === 0) return EMPTY_BUFFER;
+      if (list.length === 1) return list[0];
+      const target = Buffer.allocUnsafe(totalLength);
+      let offset = 0;
+      for (let i = 0; i < list.length; i++) {
+        const buf = list[i];
+        target.set(buf, offset);
+        offset += buf.length;
+      }
+      if (offset < totalLength) {
+        return new FastBuffer(target.buffer, target.byteOffset, offset);
+      }
+      return target;
+    }
+    function _mask(source, mask, output, offset, length) {
+      for (let i = 0; i < length; i++) {
+        output[offset + i] = source[i] ^ mask[i & 3];
+      }
+    }
+    function _unmask(buffer2, mask) {
+      for (let i = 0; i < buffer2.length; i++) {
+        buffer2[i] ^= mask[i & 3];
+      }
+    }
+    function toArrayBuffer(buf) {
+      if (buf.length === buf.buffer.byteLength) {
+        return buf.buffer;
+      }
+      return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length);
+    }
+    function toBuffer(data) {
+      toBuffer.readOnly = true;
+      if (Buffer.isBuffer(data)) return data;
+      let buf;
+      if (data instanceof ArrayBuffer) {
+        buf = new FastBuffer(data);
+      } else if (ArrayBuffer.isView(data)) {
+        buf = new FastBuffer(data.buffer, data.byteOffset, data.byteLength);
+      } else {
+        buf = Buffer.from(data);
+        toBuffer.readOnly = false;
+      }
+      return buf;
+    }
+    module.exports = {
+      concat: concat3,
+      mask: _mask,
+      toArrayBuffer,
+      toBuffer,
+      unmask: _unmask
+    };
+    if (!process.env.WS_NO_BUFFER_UTIL) {
+      try {
+        const bufferUtil = __require("bufferutil");
+        module.exports.mask = function(source, mask, output, offset, length) {
+          if (length < 48) _mask(source, mask, output, offset, length);
+          else bufferUtil.mask(source, mask, output, offset, length);
+        };
+        module.exports.unmask = function(buffer2, mask) {
+          if (buffer2.length < 32) _unmask(buffer2, mask);
+          else bufferUtil.unmask(buffer2, mask);
+        };
+      } catch (e) {
+      }
+    }
+  }
+});
+
+// node_modules/.pnpm/ws@8.21.0/node_modules/ws/lib/limiter.js
+var require_limiter = __commonJS({
+  "node_modules/.pnpm/ws@8.21.0/node_modules/ws/lib/limiter.js"(exports, module) {
+    "use strict";
+    var kDone = /* @__PURE__ */ Symbol("kDone");
+    var kRun = /* @__PURE__ */ Symbol("kRun");
+    var Limiter = class {
+      /**
+       * Creates a new `Limiter`.
+       *
+       * @param {Number} [concurrency=Infinity] The maximum number of jobs allowed
+       *     to run concurrently
+       */
+      constructor(concurrency) {
+        this[kDone] = () => {
+          this.pending--;
+          this[kRun]();
+        };
+        this.concurrency = concurrency || Infinity;
+        this.jobs = [];
+        this.pending = 0;
+      }
+      /**
+       * Adds a job to the queue.
+       *
+       * @param {Function} job The job to run
+       * @public
+       */
+      add(job) {
+        this.jobs.push(job);
+        this[kRun]();
+      }
+      /**
+       * Removes a job from the queue and runs it if possible.
+       *
+       * @private
+       */
+      [kRun]() {
+        if (this.pending === this.concurrency) return;
+        if (this.jobs.length) {
+          const job = this.jobs.shift();
+          this.pending++;
+          job(this[kDone]);
+        }
+      }
+    };
+    module.exports = Limiter;
+  }
+});
+
+// node_modules/.pnpm/ws@8.21.0/node_modules/ws/lib/permessage-deflate.js
+var require_permessage_deflate = __commonJS({
+  "node_modules/.pnpm/ws@8.21.0/node_modules/ws/lib/permessage-deflate.js"(exports, module) {
+    "use strict";
+    var zlib = __require("zlib");
+    var bufferUtil = require_buffer_util();
+    var Limiter = require_limiter();
+    var { kStatusCode } = require_constants();
+    var FastBuffer = Buffer[Symbol.species];
+    var TRAILER = Buffer.from([0, 0, 255, 255]);
+    var kPerMessageDeflate = /* @__PURE__ */ Symbol("permessage-deflate");
+    var kTotalLength = /* @__PURE__ */ Symbol("total-length");
+    var kCallback = /* @__PURE__ */ Symbol("callback");
+    var kBuffers = /* @__PURE__ */ Symbol("buffers");
+    var kError = /* @__PURE__ */ Symbol("error");
+    var zlibLimiter;
+    var PerMessageDeflate2 = class {
+      /**
+       * Creates a PerMessageDeflate instance.
+       *
+       * @param {Object} [options] Configuration options
+       * @param {(Boolean|Number)} [options.clientMaxWindowBits] Advertise support
+       *     for, or request, a custom client window size
+       * @param {Boolean} [options.clientNoContextTakeover=false] Advertise/
+       *     acknowledge disabling of client context takeover
+       * @param {Number} [options.concurrencyLimit=10] The number of concurrent
+       *     calls to zlib
+       * @param {Boolean} [options.isServer=false] Create the instance in either
+       *     server or client mode
+       * @param {Number} [options.maxPayload=0] The maximum allowed message length
+       * @param {(Boolean|Number)} [options.serverMaxWindowBits] Request/confirm the
+       *     use of a custom server window size
+       * @param {Boolean} [options.serverNoContextTakeover=false] Request/accept
+       *     disabling of server context takeover
+       * @param {Number} [options.threshold=1024] Size (in bytes) below which
+       *     messages should not be compressed if context takeover is disabled
+       * @param {Object} [options.zlibDeflateOptions] Options to pass to zlib on
+       *     deflate
+       * @param {Object} [options.zlibInflateOptions] Options to pass to zlib on
+       *     inflate
+       */
+      constructor(options) {
+        this._options = options || {};
+        this._threshold = this._options.threshold !== void 0 ? this._options.threshold : 1024;
+        this._maxPayload = this._options.maxPayload | 0;
+        this._isServer = !!this._options.isServer;
+        this._deflate = null;
+        this._inflate = null;
+        this.params = null;
+        if (!zlibLimiter) {
+          const concurrency = this._options.concurrencyLimit !== void 0 ? this._options.concurrencyLimit : 10;
+          zlibLimiter = new Limiter(concurrency);
+        }
+      }
+      /**
+       * @type {String}
+       */
+      static get extensionName() {
+        return "permessage-deflate";
+      }
+      /**
+       * Create an extension negotiation offer.
+       *
+       * @return {Object} Extension parameters
+       * @public
+       */
+      offer() {
+        const params = {};
+        if (this._options.serverNoContextTakeover) {
+          params.server_no_context_takeover = true;
+        }
+        if (this._options.clientNoContextTakeover) {
+          params.client_no_context_takeover = true;
+        }
+        if (this._options.serverMaxWindowBits) {
+          params.server_max_window_bits = this._options.serverMaxWindowBits;
+        }
+        if (this._options.clientMaxWindowBits) {
+          params.client_max_window_bits = this._options.clientMaxWindowBits;
+        } else if (this._options.clientMaxWindowBits == null) {
+          params.client_max_window_bits = true;
+        }
+        return params;
+      }
+      /**
+       * Accept an extension negotiation offer/response.
+       *
+       * @param {Array} configurations The extension negotiation offers/reponse
+       * @return {Object} Accepted configuration
+       * @public
+       */
+      accept(configurations) {
+        configurations = this.normalizeParams(configurations);
+        this.params = this._isServer ? this.acceptAsServer(configurations) : this.acceptAsClient(configurations);
+        return this.params;
+      }
+      /**
+       * Releases all resources used by the extension.
+       *
+       * @public
+       */
+      cleanup() {
+        if (this._inflate) {
+          this._inflate.close();
+          this._inflate = null;
+        }
+        if (this._deflate) {
+          const callback = this._deflate[kCallback];
+          this._deflate.close();
+          this._deflate = null;
+          if (callback) {
+            callback(
+              new Error(
+                "The deflate stream was closed while data was being processed"
+              )
+            );
+          }
+        }
+      }
+      /**
+       *  Accept an extension negotiation offer.
+       *
+       * @param {Array} offers The extension negotiation offers
+       * @return {Object} Accepted configuration
+       * @private
+       */
+      acceptAsServer(offers) {
+        const opts = this._options;
+        const accepted = offers.find((params) => {
+          if (opts.serverNoContextTakeover === false && params.server_no_context_takeover || params.server_max_window_bits && (opts.serverMaxWindowBits === false || typeof opts.serverMaxWindowBits === "number" && opts.serverMaxWindowBits > params.server_max_window_bits) || typeof opts.clientMaxWindowBits === "number" && !params.client_max_window_bits) {
+            return false;
+          }
+          return true;
+        });
+        if (!accepted) {
+          throw new Error("None of the extension offers can be accepted");
+        }
+        if (opts.serverNoContextTakeover) {
+          accepted.server_no_context_takeover = true;
+        }
+        if (opts.clientNoContextTakeover) {
+          accepted.client_no_context_takeover = true;
+        }
+        if (typeof opts.serverMaxWindowBits === "number") {
+          accepted.server_max_window_bits = opts.serverMaxWindowBits;
+        }
+        if (typeof opts.clientMaxWindowBits === "number") {
+          accepted.client_max_window_bits = opts.clientMaxWindowBits;
+        } else if (accepted.client_max_window_bits === true || opts.clientMaxWindowBits === false) {
+          delete accepted.client_max_window_bits;
+        }
+        return accepted;
+      }
+      /**
+       * Accept the extension negotiation response.
+       *
+       * @param {Array} response The extension negotiation response
+       * @return {Object} Accepted configuration
+       * @private
+       */
+      acceptAsClient(response) {
+        const params = response[0];
+        if (this._options.clientNoContextTakeover === false && params.client_no_context_takeover) {
+          throw new Error('Unexpected parameter "client_no_context_takeover"');
+        }
+        if (!params.client_max_window_bits) {
+          if (typeof this._options.clientMaxWindowBits === "number") {
+            params.client_max_window_bits = this._options.clientMaxWindowBits;
+          }
+        } else if (this._options.clientMaxWindowBits === false || typeof this._options.clientMaxWindowBits === "number" && params.client_max_window_bits > this._options.clientMaxWindowBits) {
+          throw new Error(
+            'Unexpected or invalid parameter "client_max_window_bits"'
+          );
+        }
+        return params;
+      }
+      /**
+       * Normalize parameters.
+       *
+       * @param {Array} configurations The extension negotiation offers/reponse
+       * @return {Array} The offers/response with normalized parameters
+       * @private
+       */
+      normalizeParams(configurations) {
+        configurations.forEach((params) => {
+          Object.keys(params).forEach((key) => {
+            let value = params[key];
+            if (value.length > 1) {
+              throw new Error(`Parameter "${key}" must have only a single value`);
+            }
+            value = value[0];
+            if (key === "client_max_window_bits") {
+              if (value !== true) {
+                const num2 = +value;
+                if (!Number.isInteger(num2) || num2 < 8 || num2 > 15) {
+                  throw new TypeError(
+                    `Invalid value for parameter "${key}": ${value}`
+                  );
+                }
+                value = num2;
+              } else if (!this._isServer) {
+                throw new TypeError(
+                  `Invalid value for parameter "${key}": ${value}`
+                );
+              }
+            } else if (key === "server_max_window_bits") {
+              const num2 = +value;
+              if (!Number.isInteger(num2) || num2 < 8 || num2 > 15) {
+                throw new TypeError(
+                  `Invalid value for parameter "${key}": ${value}`
+                );
+              }
+              value = num2;
+            } else if (key === "client_no_context_takeover" || key === "server_no_context_takeover") {
+              if (value !== true) {
+                throw new TypeError(
+                  `Invalid value for parameter "${key}": ${value}`
+                );
+              }
+            } else {
+              throw new Error(`Unknown parameter "${key}"`);
+            }
+            params[key] = value;
+          });
+        });
+        return configurations;
+      }
+      /**
+       * Decompress data. Concurrency limited.
+       *
+       * @param {Buffer} data Compressed data
+       * @param {Boolean} fin Specifies whether or not this is the last fragment
+       * @param {Function} callback Callback
+       * @public
+       */
+      decompress(data, fin, callback) {
+        zlibLimiter.add((done) => {
+          this._decompress(data, fin, (err, result) => {
+            done();
+            callback(err, result);
+          });
+        });
+      }
+      /**
+       * Compress data. Concurrency limited.
+       *
+       * @param {(Buffer|String)} data Data to compress
+       * @param {Boolean} fin Specifies whether or not this is the last fragment
+       * @param {Function} callback Callback
+       * @public
+       */
+      compress(data, fin, callback) {
+        zlibLimiter.add((done) => {
+          this._compress(data, fin, (err, result) => {
+            done();
+            callback(err, result);
+          });
+        });
+      }
+      /**
+       * Decompress data.
+       *
+       * @param {Buffer} data Compressed data
+       * @param {Boolean} fin Specifies whether or not this is the last fragment
+       * @param {Function} callback Callback
+       * @private
+       */
+      _decompress(data, fin, callback) {
+        const endpoint = this._isServer ? "client" : "server";
+        if (!this._inflate) {
+          const key = `${endpoint}_max_window_bits`;
+          const windowBits = typeof this.params[key] !== "number" ? zlib.Z_DEFAULT_WINDOWBITS : this.params[key];
+          this._inflate = zlib.createInflateRaw({
+            ...this._options.zlibInflateOptions,
+            windowBits
+          });
+          this._inflate[kPerMessageDeflate] = this;
+          this._inflate[kTotalLength] = 0;
+          this._inflate[kBuffers] = [];
+          this._inflate.on("error", inflateOnError);
+          this._inflate.on("data", inflateOnData);
+        }
+        this._inflate[kCallback] = callback;
+        this._inflate.write(data);
+        if (fin) this._inflate.write(TRAILER);
+        this._inflate.flush(() => {
+          const err = this._inflate[kError];
+          if (err) {
+            this._inflate.close();
+            this._inflate = null;
+            callback(err);
+            return;
+          }
+          const data2 = bufferUtil.concat(
+            this._inflate[kBuffers],
+            this._inflate[kTotalLength]
+          );
+          if (this._inflate._readableState.endEmitted) {
+            this._inflate.close();
+            this._inflate = null;
+          } else {
+            this._inflate[kTotalLength] = 0;
+            this._inflate[kBuffers] = [];
+            if (fin && this.params[`${endpoint}_no_context_takeover`]) {
+              this._inflate.reset();
+            }
+          }
+          callback(null, data2);
+        });
+      }
+      /**
+       * Compress data.
+       *
+       * @param {(Buffer|String)} data Data to compress
+       * @param {Boolean} fin Specifies whether or not this is the last fragment
+       * @param {Function} callback Callback
+       * @private
+       */
+      _compress(data, fin, callback) {
+        const endpoint = this._isServer ? "server" : "client";
+        if (!this._deflate) {
+          const key = `${endpoint}_max_window_bits`;
+          const windowBits = typeof this.params[key] !== "number" ? zlib.Z_DEFAULT_WINDOWBITS : this.params[key];
+          this._deflate = zlib.createDeflateRaw({
+            ...this._options.zlibDeflateOptions,
+            windowBits
+          });
+          this._deflate[kTotalLength] = 0;
+          this._deflate[kBuffers] = [];
+          this._deflate.on("data", deflateOnData);
+        }
+        this._deflate[kCallback] = callback;
+        this._deflate.write(data);
+        this._deflate.flush(zlib.Z_SYNC_FLUSH, () => {
+          if (!this._deflate) {
+            return;
+          }
+          let data2 = bufferUtil.concat(
+            this._deflate[kBuffers],
+            this._deflate[kTotalLength]
+          );
+          if (fin) {
+            data2 = new FastBuffer(data2.buffer, data2.byteOffset, data2.length - 4);
+          }
+          this._deflate[kCallback] = null;
+          this._deflate[kTotalLength] = 0;
+          this._deflate[kBuffers] = [];
+          if (fin && this.params[`${endpoint}_no_context_takeover`]) {
+            this._deflate.reset();
+          }
+          callback(null, data2);
+        });
+      }
+    };
+    module.exports = PerMessageDeflate2;
+    function deflateOnData(chunk) {
+      this[kBuffers].push(chunk);
+      this[kTotalLength] += chunk.length;
+    }
+    function inflateOnData(chunk) {
+      this[kTotalLength] += chunk.length;
+      if (this[kPerMessageDeflate]._maxPayload < 1 || this[kTotalLength] <= this[kPerMessageDeflate]._maxPayload) {
+        this[kBuffers].push(chunk);
+        return;
+      }
+      this[kError] = new RangeError("Max payload size exceeded");
+      this[kError].code = "WS_ERR_UNSUPPORTED_MESSAGE_LENGTH";
+      this[kError][kStatusCode] = 1009;
+      this.removeListener("data", inflateOnData);
+      this.reset();
+    }
+    function inflateOnError(err) {
+      this[kPerMessageDeflate]._inflate = null;
+      if (this[kError]) {
+        this[kCallback](this[kError]);
+        return;
+      }
+      err[kStatusCode] = 1007;
+      this[kCallback](err);
+    }
+  }
+});
+
+// node_modules/.pnpm/ws@8.21.0/node_modules/ws/lib/validation.js
+var require_validation = __commonJS({
+  "node_modules/.pnpm/ws@8.21.0/node_modules/ws/lib/validation.js"(exports, module) {
+    "use strict";
+    var { isUtf8 } = __require("buffer");
+    var { hasBlob } = require_constants();
+    var tokenChars = [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      // 0 - 15
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      // 16 - 31
+      0,
+      1,
+      0,
+      1,
+      1,
+      1,
+      1,
+      1,
+      0,
+      0,
+      1,
+      1,
+      0,
+      1,
+      1,
+      0,
+      // 32 - 47
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      // 48 - 63
+      0,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      // 64 - 79
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      0,
+      0,
+      0,
+      1,
+      1,
+      // 80 - 95
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      // 96 - 111
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      0,
+      1,
+      0,
+      1,
+      0
+      // 112 - 127
+    ];
+    function isValidStatusCode(code) {
+      return code >= 1e3 && code <= 1014 && code !== 1004 && code !== 1005 && code !== 1006 || code >= 3e3 && code <= 4999;
+    }
+    function _isValidUTF8(buf) {
+      const len = buf.length;
+      let i = 0;
+      while (i < len) {
+        if ((buf[i] & 128) === 0) {
+          i++;
+        } else if ((buf[i] & 224) === 192) {
+          if (i + 1 === len || (buf[i + 1] & 192) !== 128 || (buf[i] & 254) === 192) {
+            return false;
+          }
+          i += 2;
+        } else if ((buf[i] & 240) === 224) {
+          if (i + 2 >= len || (buf[i + 1] & 192) !== 128 || (buf[i + 2] & 192) !== 128 || buf[i] === 224 && (buf[i + 1] & 224) === 128 || // Overlong
+          buf[i] === 237 && (buf[i + 1] & 224) === 160) {
+            return false;
+          }
+          i += 3;
+        } else if ((buf[i] & 248) === 240) {
+          if (i + 3 >= len || (buf[i + 1] & 192) !== 128 || (buf[i + 2] & 192) !== 128 || (buf[i + 3] & 192) !== 128 || buf[i] === 240 && (buf[i + 1] & 240) === 128 || // Overlong
+          buf[i] === 244 && buf[i + 1] > 143 || buf[i] > 244) {
+            return false;
+          }
+          i += 4;
+        } else {
+          return false;
+        }
+      }
+      return true;
+    }
+    function isBlob(value) {
+      return hasBlob && typeof value === "object" && typeof value.arrayBuffer === "function" && typeof value.type === "string" && typeof value.stream === "function" && (value[Symbol.toStringTag] === "Blob" || value[Symbol.toStringTag] === "File");
+    }
+    module.exports = {
+      isBlob,
+      isValidStatusCode,
+      isValidUTF8: _isValidUTF8,
+      tokenChars
+    };
+    if (isUtf8) {
+      module.exports.isValidUTF8 = function(buf) {
+        return buf.length < 24 ? _isValidUTF8(buf) : isUtf8(buf);
+      };
+    } else if (!process.env.WS_NO_UTF_8_VALIDATE) {
+      try {
+        const isValidUTF8 = __require("utf-8-validate");
+        module.exports.isValidUTF8 = function(buf) {
+          return buf.length < 32 ? _isValidUTF8(buf) : isValidUTF8(buf);
+        };
+      } catch (e) {
+      }
+    }
+  }
+});
+
+// node_modules/.pnpm/ws@8.21.0/node_modules/ws/lib/receiver.js
+var require_receiver = __commonJS({
+  "node_modules/.pnpm/ws@8.21.0/node_modules/ws/lib/receiver.js"(exports, module) {
+    "use strict";
+    var { Writable } = __require("stream");
+    var PerMessageDeflate2 = require_permessage_deflate();
+    var {
+      BINARY_TYPES,
+      EMPTY_BUFFER,
+      kStatusCode,
+      kWebSocket
+    } = require_constants();
+    var { concat: concat3, toArrayBuffer, unmask } = require_buffer_util();
+    var { isValidStatusCode, isValidUTF8 } = require_validation();
+    var FastBuffer = Buffer[Symbol.species];
+    var GET_INFO = 0;
+    var GET_PAYLOAD_LENGTH_16 = 1;
+    var GET_PAYLOAD_LENGTH_64 = 2;
+    var GET_MASK = 3;
+    var GET_DATA = 4;
+    var INFLATING = 5;
+    var DEFER_EVENT = 6;
+    var Receiver2 = class extends Writable {
+      /**
+       * Creates a Receiver instance.
+       *
+       * @param {Object} [options] Options object
+       * @param {Boolean} [options.allowSynchronousEvents=true] Specifies whether
+       *     any of the `'message'`, `'ping'`, and `'pong'` events can be emitted
+       *     multiple times in the same tick
+       * @param {String} [options.binaryType=nodebuffer] The type for binary data
+       * @param {Object} [options.extensions] An object containing the negotiated
+       *     extensions
+       * @param {Boolean} [options.isServer=false] Specifies whether to operate in
+       *     client or server mode
+       * @param {Number} [options.maxBufferedChunks=0] The maximum number of
+       *     buffered data chunks
+       * @param {Number} [options.maxFragments=0] The maximum number of message
+       *     fragments
+       * @param {Number} [options.maxPayload=0] The maximum allowed message length
+       * @param {Boolean} [options.skipUTF8Validation=false] Specifies whether or
+       *     not to skip UTF-8 validation for text and close messages
+       */
+      constructor(options = {}) {
+        super();
+        this._allowSynchronousEvents = options.allowSynchronousEvents !== void 0 ? options.allowSynchronousEvents : true;
+        this._binaryType = options.binaryType || BINARY_TYPES[0];
+        this._extensions = options.extensions || {};
+        this._isServer = !!options.isServer;
+        this._maxBufferedChunks = options.maxBufferedChunks | 0;
+        this._maxFragments = options.maxFragments | 0;
+        this._maxPayload = options.maxPayload | 0;
+        this._skipUTF8Validation = !!options.skipUTF8Validation;
+        this[kWebSocket] = void 0;
+        this._bufferedBytes = 0;
+        this._buffers = [];
+        this._compressed = false;
+        this._payloadLength = 0;
+        this._mask = void 0;
+        this._fragmented = 0;
+        this._masked = false;
+        this._fin = false;
+        this._opcode = 0;
+        this._totalPayloadLength = 0;
+        this._messageLength = 0;
+        this._fragments = [];
+        this._errored = false;
+        this._loop = false;
+        this._state = GET_INFO;
+      }
+      /**
+       * Implements `Writable.prototype._write()`.
+       *
+       * @param {Buffer} chunk The chunk of data to write
+       * @param {String} encoding The character encoding of `chunk`
+       * @param {Function} cb Callback
+       * @private
+       */
+      _write(chunk, encoding, cb) {
+        if (this._opcode === 8 && this._state == GET_INFO) return cb();
+        if (this._maxBufferedChunks > 0 && this._buffers.length >= this._maxBufferedChunks) {
+          cb(
+            this.createError(
+              RangeError,
+              "Too many buffered chunks",
+              false,
+              1008,
+              "WS_ERR_TOO_MANY_BUFFERED_PARTS"
+            )
+          );
+          return;
+        }
+        this._bufferedBytes += chunk.length;
+        this._buffers.push(chunk);
+        this.startLoop(cb);
+      }
+      /**
+       * Consumes `n` bytes from the buffered data.
+       *
+       * @param {Number} n The number of bytes to consume
+       * @return {Buffer} The consumed bytes
+       * @private
+       */
+      consume(n) {
+        this._bufferedBytes -= n;
+        if (n === this._buffers[0].length) return this._buffers.shift();
+        if (n < this._buffers[0].length) {
+          const buf = this._buffers[0];
+          this._buffers[0] = new FastBuffer(
+            buf.buffer,
+            buf.byteOffset + n,
+            buf.length - n
+          );
+          return new FastBuffer(buf.buffer, buf.byteOffset, n);
+        }
+        const dst = Buffer.allocUnsafe(n);
+        do {
+          const buf = this._buffers[0];
+          const offset = dst.length - n;
+          if (n >= buf.length) {
+            dst.set(this._buffers.shift(), offset);
+          } else {
+            dst.set(new Uint8Array(buf.buffer, buf.byteOffset, n), offset);
+            this._buffers[0] = new FastBuffer(
+              buf.buffer,
+              buf.byteOffset + n,
+              buf.length - n
+            );
+          }
+          n -= buf.length;
+        } while (n > 0);
+        return dst;
+      }
+      /**
+       * Starts the parsing loop.
+       *
+       * @param {Function} cb Callback
+       * @private
+       */
+      startLoop(cb) {
+        this._loop = true;
+        do {
+          switch (this._state) {
+            case GET_INFO:
+              this.getInfo(cb);
+              break;
+            case GET_PAYLOAD_LENGTH_16:
+              this.getPayloadLength16(cb);
+              break;
+            case GET_PAYLOAD_LENGTH_64:
+              this.getPayloadLength64(cb);
+              break;
+            case GET_MASK:
+              this.getMask();
+              break;
+            case GET_DATA:
+              this.getData(cb);
+              break;
+            case INFLATING:
+            case DEFER_EVENT:
+              this._loop = false;
+              return;
+          }
+        } while (this._loop);
+        if (!this._errored) cb();
+      }
+      /**
+       * Reads the first two bytes of a frame.
+       *
+       * @param {Function} cb Callback
+       * @private
+       */
+      getInfo(cb) {
+        if (this._bufferedBytes < 2) {
+          this._loop = false;
+          return;
+        }
+        const buf = this.consume(2);
+        if ((buf[0] & 48) !== 0) {
+          const error = this.createError(
+            RangeError,
+            "RSV2 and RSV3 must be clear",
+            true,
+            1002,
+            "WS_ERR_UNEXPECTED_RSV_2_3"
+          );
+          cb(error);
+          return;
+        }
+        const compressed = (buf[0] & 64) === 64;
+        if (compressed && !this._extensions[PerMessageDeflate2.extensionName]) {
+          const error = this.createError(
+            RangeError,
+            "RSV1 must be clear",
+            true,
+            1002,
+            "WS_ERR_UNEXPECTED_RSV_1"
+          );
+          cb(error);
+          return;
+        }
+        this._fin = (buf[0] & 128) === 128;
+        this._opcode = buf[0] & 15;
+        this._payloadLength = buf[1] & 127;
+        if (this._opcode === 0) {
+          if (compressed) {
+            const error = this.createError(
+              RangeError,
+              "RSV1 must be clear",
+              true,
+              1002,
+              "WS_ERR_UNEXPECTED_RSV_1"
+            );
+            cb(error);
+            return;
+          }
+          if (!this._fragmented) {
+            const error = this.createError(
+              RangeError,
+              "invalid opcode 0",
+              true,
+              1002,
+              "WS_ERR_INVALID_OPCODE"
+            );
+            cb(error);
+            return;
+          }
+          this._opcode = this._fragmented;
+        } else if (this._opcode === 1 || this._opcode === 2) {
+          if (this._fragmented) {
+            const error = this.createError(
+              RangeError,
+              `invalid opcode ${this._opcode}`,
+              true,
+              1002,
+              "WS_ERR_INVALID_OPCODE"
+            );
+            cb(error);
+            return;
+          }
+          this._compressed = compressed;
+        } else if (this._opcode > 7 && this._opcode < 11) {
+          if (!this._fin) {
+            const error = this.createError(
+              RangeError,
+              "FIN must be set",
+              true,
+              1002,
+              "WS_ERR_EXPECTED_FIN"
+            );
+            cb(error);
+            return;
+          }
+          if (compressed) {
+            const error = this.createError(
+              RangeError,
+              "RSV1 must be clear",
+              true,
+              1002,
+              "WS_ERR_UNEXPECTED_RSV_1"
+            );
+            cb(error);
+            return;
+          }
+          if (this._payloadLength > 125 || this._opcode === 8 && this._payloadLength === 1) {
+            const error = this.createError(
+              RangeError,
+              `invalid payload length ${this._payloadLength}`,
+              true,
+              1002,
+              "WS_ERR_INVALID_CONTROL_PAYLOAD_LENGTH"
+            );
+            cb(error);
+            return;
+          }
+        } else {
+          const error = this.createError(
+            RangeError,
+            `invalid opcode ${this._opcode}`,
+            true,
+            1002,
+            "WS_ERR_INVALID_OPCODE"
+          );
+          cb(error);
+          return;
+        }
+        if (!this._fin && !this._fragmented) this._fragmented = this._opcode;
+        this._masked = (buf[1] & 128) === 128;
+        if (this._isServer) {
+          if (!this._masked) {
+            const error = this.createError(
+              RangeError,
+              "MASK must be set",
+              true,
+              1002,
+              "WS_ERR_EXPECTED_MASK"
+            );
+            cb(error);
+            return;
+          }
+        } else if (this._masked) {
+          const error = this.createError(
+            RangeError,
+            "MASK must be clear",
+            true,
+            1002,
+            "WS_ERR_UNEXPECTED_MASK"
+          );
+          cb(error);
+          return;
+        }
+        if (this._payloadLength === 126) this._state = GET_PAYLOAD_LENGTH_16;
+        else if (this._payloadLength === 127) this._state = GET_PAYLOAD_LENGTH_64;
+        else this.haveLength(cb);
+      }
+      /**
+       * Gets extended payload length (7+16).
+       *
+       * @param {Function} cb Callback
+       * @private
+       */
+      getPayloadLength16(cb) {
+        if (this._bufferedBytes < 2) {
+          this._loop = false;
+          return;
+        }
+        this._payloadLength = this.consume(2).readUInt16BE(0);
+        this.haveLength(cb);
+      }
+      /**
+       * Gets extended payload length (7+64).
+       *
+       * @param {Function} cb Callback
+       * @private
+       */
+      getPayloadLength64(cb) {
+        if (this._bufferedBytes < 8) {
+          this._loop = false;
+          return;
+        }
+        const buf = this.consume(8);
+        const num2 = buf.readUInt32BE(0);
+        if (num2 > Math.pow(2, 53 - 32) - 1) {
+          const error = this.createError(
+            RangeError,
+            "Unsupported WebSocket frame: payload length > 2^53 - 1",
+            false,
+            1009,
+            "WS_ERR_UNSUPPORTED_DATA_PAYLOAD_LENGTH"
+          );
+          cb(error);
+          return;
+        }
+        this._payloadLength = num2 * Math.pow(2, 32) + buf.readUInt32BE(4);
+        this.haveLength(cb);
+      }
+      /**
+       * Payload length has been read.
+       *
+       * @param {Function} cb Callback
+       * @private
+       */
+      haveLength(cb) {
+        if (this._payloadLength && this._opcode < 8) {
+          this._totalPayloadLength += this._payloadLength;
+          if (this._totalPayloadLength > this._maxPayload && this._maxPayload > 0) {
+            const error = this.createError(
+              RangeError,
+              "Max payload size exceeded",
+              false,
+              1009,
+              "WS_ERR_UNSUPPORTED_MESSAGE_LENGTH"
+            );
+            cb(error);
+            return;
+          }
+        }
+        if (this._masked) this._state = GET_MASK;
+        else this._state = GET_DATA;
+      }
+      /**
+       * Reads mask bytes.
+       *
+       * @private
+       */
+      getMask() {
+        if (this._bufferedBytes < 4) {
+          this._loop = false;
+          return;
+        }
+        this._mask = this.consume(4);
+        this._state = GET_DATA;
+      }
+      /**
+       * Reads data bytes.
+       *
+       * @param {Function} cb Callback
+       * @private
+       */
+      getData(cb) {
+        let data = EMPTY_BUFFER;
+        if (this._payloadLength) {
+          if (this._bufferedBytes < this._payloadLength) {
+            this._loop = false;
+            return;
+          }
+          data = this.consume(this._payloadLength);
+          if (this._masked && (this._mask[0] | this._mask[1] | this._mask[2] | this._mask[3]) !== 0) {
+            unmask(data, this._mask);
+          }
+        }
+        if (this._opcode > 7) {
+          this.controlMessage(data, cb);
+          return;
+        }
+        if (this._compressed) {
+          this._state = INFLATING;
+          this.decompress(data, cb);
+          return;
+        }
+        if (data.length) {
+          if (this._maxFragments > 0 && this._fragments.length >= this._maxFragments) {
+            const error = this.createError(
+              RangeError,
+              "Too many message fragments",
+              false,
+              1008,
+              "WS_ERR_TOO_MANY_BUFFERED_PARTS"
+            );
+            cb(error);
+            return;
+          }
+          this._messageLength = this._totalPayloadLength;
+          this._fragments.push(data);
+        }
+        this.dataMessage(cb);
+      }
+      /**
+       * Decompresses data.
+       *
+       * @param {Buffer} data Compressed data
+       * @param {Function} cb Callback
+       * @private
+       */
+      decompress(data, cb) {
+        const perMessageDeflate = this._extensions[PerMessageDeflate2.extensionName];
+        perMessageDeflate.decompress(data, this._fin, (err, buf) => {
+          if (err) return cb(err);
+          if (buf.length) {
+            this._messageLength += buf.length;
+            if (this._messageLength > this._maxPayload && this._maxPayload > 0) {
+              const error = this.createError(
+                RangeError,
+                "Max payload size exceeded",
+                false,
+                1009,
+                "WS_ERR_UNSUPPORTED_MESSAGE_LENGTH"
+              );
+              cb(error);
+              return;
+            }
+            if (this._maxFragments > 0 && this._fragments.length >= this._maxFragments) {
+              const error = this.createError(
+                RangeError,
+                "Too many message fragments",
+                false,
+                1008,
+                "WS_ERR_TOO_MANY_BUFFERED_PARTS"
+              );
+              cb(error);
+              return;
+            }
+            this._fragments.push(buf);
+          }
+          this.dataMessage(cb);
+          if (this._state === GET_INFO) this.startLoop(cb);
+        });
+      }
+      /**
+       * Handles a data message.
+       *
+       * @param {Function} cb Callback
+       * @private
+       */
+      dataMessage(cb) {
+        if (!this._fin) {
+          this._state = GET_INFO;
+          return;
+        }
+        const messageLength = this._messageLength;
+        const fragments = this._fragments;
+        this._totalPayloadLength = 0;
+        this._messageLength = 0;
+        this._fragmented = 0;
+        this._fragments = [];
+        if (this._opcode === 2) {
+          let data;
+          if (this._binaryType === "nodebuffer") {
+            data = concat3(fragments, messageLength);
+          } else if (this._binaryType === "arraybuffer") {
+            data = toArrayBuffer(concat3(fragments, messageLength));
+          } else if (this._binaryType === "blob") {
+            data = new Blob(fragments);
+          } else {
+            data = fragments;
+          }
+          if (this._allowSynchronousEvents) {
+            this.emit("message", data, true);
+            this._state = GET_INFO;
+          } else {
+            this._state = DEFER_EVENT;
+            setImmediate(() => {
+              this.emit("message", data, true);
+              this._state = GET_INFO;
+              this.startLoop(cb);
+            });
+          }
+        } else {
+          const buf = concat3(fragments, messageLength);
+          if (!this._skipUTF8Validation && !isValidUTF8(buf)) {
+            const error = this.createError(
+              Error,
+              "invalid UTF-8 sequence",
+              true,
+              1007,
+              "WS_ERR_INVALID_UTF8"
+            );
+            cb(error);
+            return;
+          }
+          if (this._state === INFLATING || this._allowSynchronousEvents) {
+            this.emit("message", buf, false);
+            this._state = GET_INFO;
+          } else {
+            this._state = DEFER_EVENT;
+            setImmediate(() => {
+              this.emit("message", buf, false);
+              this._state = GET_INFO;
+              this.startLoop(cb);
+            });
+          }
+        }
+      }
+      /**
+       * Handles a control message.
+       *
+       * @param {Buffer} data Data to handle
+       * @return {(Error|RangeError|undefined)} A possible error
+       * @private
+       */
+      controlMessage(data, cb) {
+        if (this._opcode === 8) {
+          if (data.length === 0) {
+            this._loop = false;
+            this.emit("conclude", 1005, EMPTY_BUFFER);
+            this.end();
+          } else {
+            const code = data.readUInt16BE(0);
+            if (!isValidStatusCode(code)) {
+              const error = this.createError(
+                RangeError,
+                `invalid status code ${code}`,
+                true,
+                1002,
+                "WS_ERR_INVALID_CLOSE_CODE"
+              );
+              cb(error);
+              return;
+            }
+            const buf = new FastBuffer(
+              data.buffer,
+              data.byteOffset + 2,
+              data.length - 2
+            );
+            if (!this._skipUTF8Validation && !isValidUTF8(buf)) {
+              const error = this.createError(
+                Error,
+                "invalid UTF-8 sequence",
+                true,
+                1007,
+                "WS_ERR_INVALID_UTF8"
+              );
+              cb(error);
+              return;
+            }
+            this._loop = false;
+            this.emit("conclude", code, buf);
+            this.end();
+          }
+          this._state = GET_INFO;
+          return;
+        }
+        if (this._allowSynchronousEvents) {
+          this.emit(this._opcode === 9 ? "ping" : "pong", data);
+          this._state = GET_INFO;
+        } else {
+          this._state = DEFER_EVENT;
+          setImmediate(() => {
+            this.emit(this._opcode === 9 ? "ping" : "pong", data);
+            this._state = GET_INFO;
+            this.startLoop(cb);
+          });
+        }
+      }
+      /**
+       * Builds an error object.
+       *
+       * @param {function(new:Error|RangeError)} ErrorCtor The error constructor
+       * @param {String} message The error message
+       * @param {Boolean} prefix Specifies whether or not to add a default prefix to
+       *     `message`
+       * @param {Number} statusCode The status code
+       * @param {String} errorCode The exposed error code
+       * @return {(Error|RangeError)} The error
+       * @private
+       */
+      createError(ErrorCtor, message, prefix, statusCode, errorCode) {
+        this._loop = false;
+        this._errored = true;
+        const err = new ErrorCtor(
+          prefix ? `Invalid WebSocket frame: ${message}` : message
+        );
+        Error.captureStackTrace(err, this.createError);
+        err.code = errorCode;
+        err[kStatusCode] = statusCode;
+        return err;
+      }
+    };
+    module.exports = Receiver2;
+  }
+});
+
+// node_modules/.pnpm/ws@8.21.0/node_modules/ws/lib/sender.js
+var require_sender = __commonJS({
+  "node_modules/.pnpm/ws@8.21.0/node_modules/ws/lib/sender.js"(exports, module) {
+    "use strict";
+    var { Duplex } = __require("stream");
+    var { randomFillSync } = __require("crypto");
+    var {
+      types: { isUint8Array }
+    } = __require("util");
+    var PerMessageDeflate2 = require_permessage_deflate();
+    var { EMPTY_BUFFER, kWebSocket, NOOP } = require_constants();
+    var { isBlob, isValidStatusCode } = require_validation();
+    var { mask: applyMask, toBuffer } = require_buffer_util();
+    var kByteLength = /* @__PURE__ */ Symbol("kByteLength");
+    var maskBuffer = Buffer.alloc(4);
+    var RANDOM_POOL_SIZE = 8 * 1024;
+    var randomPool;
+    var randomPoolPointer = RANDOM_POOL_SIZE;
+    var DEFAULT = 0;
+    var DEFLATING = 1;
+    var GET_BLOB_DATA = 2;
+    var Sender2 = class _Sender {
+      /**
+       * Creates a Sender instance.
+       *
+       * @param {Duplex} socket The connection socket
+       * @param {Object} [extensions] An object containing the negotiated extensions
+       * @param {Function} [generateMask] The function used to generate the masking
+       *     key
+       */
+      constructor(socket, extensions, generateMask) {
+        this._extensions = extensions || {};
+        if (generateMask) {
+          this._generateMask = generateMask;
+          this._maskBuffer = Buffer.alloc(4);
+        }
+        this._socket = socket;
+        this._firstFragment = true;
+        this._compress = false;
+        this._bufferedBytes = 0;
+        this._queue = [];
+        this._state = DEFAULT;
+        this.onerror = NOOP;
+        this[kWebSocket] = void 0;
+      }
+      /**
+       * Frames a piece of data according to the HyBi WebSocket protocol.
+       *
+       * @param {(Buffer|String)} data The data to frame
+       * @param {Object} options Options object
+       * @param {Boolean} [options.fin=false] Specifies whether or not to set the
+       *     FIN bit
+       * @param {Function} [options.generateMask] The function used to generate the
+       *     masking key
+       * @param {Boolean} [options.mask=false] Specifies whether or not to mask
+       *     `data`
+       * @param {Buffer} [options.maskBuffer] The buffer used to store the masking
+       *     key
+       * @param {Number} options.opcode The opcode
+       * @param {Boolean} [options.readOnly=false] Specifies whether `data` can be
+       *     modified
+       * @param {Boolean} [options.rsv1=false] Specifies whether or not to set the
+       *     RSV1 bit
+       * @return {(Buffer|String)[]} The framed data
+       * @public
+       */
+      static frame(data, options) {
+        let mask;
+        let merge = false;
+        let offset = 2;
+        let skipMasking = false;
+        if (options.mask) {
+          mask = options.maskBuffer || maskBuffer;
+          if (options.generateMask) {
+            options.generateMask(mask);
+          } else {
+            if (randomPoolPointer === RANDOM_POOL_SIZE) {
+              if (randomPool === void 0) {
+                randomPool = Buffer.alloc(RANDOM_POOL_SIZE);
+              }
+              randomFillSync(randomPool, 0, RANDOM_POOL_SIZE);
+              randomPoolPointer = 0;
+            }
+            mask[0] = randomPool[randomPoolPointer++];
+            mask[1] = randomPool[randomPoolPointer++];
+            mask[2] = randomPool[randomPoolPointer++];
+            mask[3] = randomPool[randomPoolPointer++];
+          }
+          skipMasking = (mask[0] | mask[1] | mask[2] | mask[3]) === 0;
+          offset = 6;
+        }
+        let dataLength;
+        if (typeof data === "string") {
+          if ((!options.mask || skipMasking) && options[kByteLength] !== void 0) {
+            dataLength = options[kByteLength];
+          } else {
+            data = Buffer.from(data);
+            dataLength = data.length;
+          }
+        } else {
+          dataLength = data.length;
+          merge = options.mask && options.readOnly && !skipMasking;
+        }
+        let payloadLength = dataLength;
+        if (dataLength >= 65536) {
+          offset += 8;
+          payloadLength = 127;
+        } else if (dataLength > 125) {
+          offset += 2;
+          payloadLength = 126;
+        }
+        const target = Buffer.allocUnsafe(merge ? dataLength + offset : offset);
+        target[0] = options.fin ? options.opcode | 128 : options.opcode;
+        if (options.rsv1) target[0] |= 64;
+        target[1] = payloadLength;
+        if (payloadLength === 126) {
+          target.writeUInt16BE(dataLength, 2);
+        } else if (payloadLength === 127) {
+          target[2] = target[3] = 0;
+          target.writeUIntBE(dataLength, 4, 6);
+        }
+        if (!options.mask) return [target, data];
+        target[1] |= 128;
+        target[offset - 4] = mask[0];
+        target[offset - 3] = mask[1];
+        target[offset - 2] = mask[2];
+        target[offset - 1] = mask[3];
+        if (skipMasking) return [target, data];
+        if (merge) {
+          applyMask(data, mask, target, offset, dataLength);
+          return [target];
+        }
+        applyMask(data, mask, data, 0, dataLength);
+        return [target, data];
+      }
+      /**
+       * Sends a close message to the other peer.
+       *
+       * @param {Number} [code] The status code component of the body
+       * @param {(String|Buffer)} [data] The message component of the body
+       * @param {Boolean} [mask=false] Specifies whether or not to mask the message
+       * @param {Function} [cb] Callback
+       * @public
+       */
+      close(code, data, mask, cb) {
+        let buf;
+        if (code === void 0) {
+          buf = EMPTY_BUFFER;
+        } else if (typeof code !== "number" || !isValidStatusCode(code)) {
+          throw new TypeError("First argument must be a valid error code number");
+        } else if (data === void 0 || !data.length) {
+          buf = Buffer.allocUnsafe(2);
+          buf.writeUInt16BE(code, 0);
+        } else {
+          const length = Buffer.byteLength(data);
+          if (length > 123) {
+            throw new RangeError("The message must not be greater than 123 bytes");
+          }
+          buf = Buffer.allocUnsafe(2 + length);
+          buf.writeUInt16BE(code, 0);
+          if (typeof data === "string") {
+            buf.write(data, 2);
+          } else if (isUint8Array(data)) {
+            buf.set(data, 2);
+          } else {
+            throw new TypeError("Second argument must be a string or a Uint8Array");
+          }
+        }
+        const options = {
+          [kByteLength]: buf.length,
+          fin: true,
+          generateMask: this._generateMask,
+          mask,
+          maskBuffer: this._maskBuffer,
+          opcode: 8,
+          readOnly: false,
+          rsv1: false
+        };
+        if (this._state !== DEFAULT) {
+          this.enqueue([this.dispatch, buf, false, options, cb]);
+        } else {
+          this.sendFrame(_Sender.frame(buf, options), cb);
+        }
+      }
+      /**
+       * Sends a ping message to the other peer.
+       *
+       * @param {*} data The message to send
+       * @param {Boolean} [mask=false] Specifies whether or not to mask `data`
+       * @param {Function} [cb] Callback
+       * @public
+       */
+      ping(data, mask, cb) {
+        let byteLength;
+        let readOnly;
+        if (typeof data === "string") {
+          byteLength = Buffer.byteLength(data);
+          readOnly = false;
+        } else if (isBlob(data)) {
+          byteLength = data.size;
+          readOnly = false;
+        } else {
+          data = toBuffer(data);
+          byteLength = data.length;
+          readOnly = toBuffer.readOnly;
+        }
+        if (byteLength > 125) {
+          throw new RangeError("The data size must not be greater than 125 bytes");
+        }
+        const options = {
+          [kByteLength]: byteLength,
+          fin: true,
+          generateMask: this._generateMask,
+          mask,
+          maskBuffer: this._maskBuffer,
+          opcode: 9,
+          readOnly,
+          rsv1: false
+        };
+        if (isBlob(data)) {
+          if (this._state !== DEFAULT) {
+            this.enqueue([this.getBlobData, data, false, options, cb]);
+          } else {
+            this.getBlobData(data, false, options, cb);
+          }
+        } else if (this._state !== DEFAULT) {
+          this.enqueue([this.dispatch, data, false, options, cb]);
+        } else {
+          this.sendFrame(_Sender.frame(data, options), cb);
+        }
+      }
+      /**
+       * Sends a pong message to the other peer.
+       *
+       * @param {*} data The message to send
+       * @param {Boolean} [mask=false] Specifies whether or not to mask `data`
+       * @param {Function} [cb] Callback
+       * @public
+       */
+      pong(data, mask, cb) {
+        let byteLength;
+        let readOnly;
+        if (typeof data === "string") {
+          byteLength = Buffer.byteLength(data);
+          readOnly = false;
+        } else if (isBlob(data)) {
+          byteLength = data.size;
+          readOnly = false;
+        } else {
+          data = toBuffer(data);
+          byteLength = data.length;
+          readOnly = toBuffer.readOnly;
+        }
+        if (byteLength > 125) {
+          throw new RangeError("The data size must not be greater than 125 bytes");
+        }
+        const options = {
+          [kByteLength]: byteLength,
+          fin: true,
+          generateMask: this._generateMask,
+          mask,
+          maskBuffer: this._maskBuffer,
+          opcode: 10,
+          readOnly,
+          rsv1: false
+        };
+        if (isBlob(data)) {
+          if (this._state !== DEFAULT) {
+            this.enqueue([this.getBlobData, data, false, options, cb]);
+          } else {
+            this.getBlobData(data, false, options, cb);
+          }
+        } else if (this._state !== DEFAULT) {
+          this.enqueue([this.dispatch, data, false, options, cb]);
+        } else {
+          this.sendFrame(_Sender.frame(data, options), cb);
+        }
+      }
+      /**
+       * Sends a data message to the other peer.
+       *
+       * @param {*} data The message to send
+       * @param {Object} options Options object
+       * @param {Boolean} [options.binary=false] Specifies whether `data` is binary
+       *     or text
+       * @param {Boolean} [options.compress=false] Specifies whether or not to
+       *     compress `data`
+       * @param {Boolean} [options.fin=false] Specifies whether the fragment is the
+       *     last one
+       * @param {Boolean} [options.mask=false] Specifies whether or not to mask
+       *     `data`
+       * @param {Function} [cb] Callback
+       * @public
+       */
+      send(data, options, cb) {
+        const perMessageDeflate = this._extensions[PerMessageDeflate2.extensionName];
+        let opcode = options.binary ? 2 : 1;
+        let rsv1 = options.compress;
+        let byteLength;
+        let readOnly;
+        if (typeof data === "string") {
+          byteLength = Buffer.byteLength(data);
+          readOnly = false;
+        } else if (isBlob(data)) {
+          byteLength = data.size;
+          readOnly = false;
+        } else {
+          data = toBuffer(data);
+          byteLength = data.length;
+          readOnly = toBuffer.readOnly;
+        }
+        if (this._firstFragment) {
+          this._firstFragment = false;
+          if (rsv1 && perMessageDeflate && perMessageDeflate.params[perMessageDeflate._isServer ? "server_no_context_takeover" : "client_no_context_takeover"]) {
+            rsv1 = byteLength >= perMessageDeflate._threshold;
+          }
+          this._compress = rsv1;
+        } else {
+          rsv1 = false;
+          opcode = 0;
+        }
+        if (options.fin) this._firstFragment = true;
+        const opts = {
+          [kByteLength]: byteLength,
+          fin: options.fin,
+          generateMask: this._generateMask,
+          mask: options.mask,
+          maskBuffer: this._maskBuffer,
+          opcode,
+          readOnly,
+          rsv1
+        };
+        if (isBlob(data)) {
+          if (this._state !== DEFAULT) {
+            this.enqueue([this.getBlobData, data, this._compress, opts, cb]);
+          } else {
+            this.getBlobData(data, this._compress, opts, cb);
+          }
+        } else if (this._state !== DEFAULT) {
+          this.enqueue([this.dispatch, data, this._compress, opts, cb]);
+        } else {
+          this.dispatch(data, this._compress, opts, cb);
+        }
+      }
+      /**
+       * Gets the contents of a blob as binary data.
+       *
+       * @param {Blob} blob The blob
+       * @param {Boolean} [compress=false] Specifies whether or not to compress
+       *     the data
+       * @param {Object} options Options object
+       * @param {Boolean} [options.fin=false] Specifies whether or not to set the
+       *     FIN bit
+       * @param {Function} [options.generateMask] The function used to generate the
+       *     masking key
+       * @param {Boolean} [options.mask=false] Specifies whether or not to mask
+       *     `data`
+       * @param {Buffer} [options.maskBuffer] The buffer used to store the masking
+       *     key
+       * @param {Number} options.opcode The opcode
+       * @param {Boolean} [options.readOnly=false] Specifies whether `data` can be
+       *     modified
+       * @param {Boolean} [options.rsv1=false] Specifies whether or not to set the
+       *     RSV1 bit
+       * @param {Function} [cb] Callback
+       * @private
+       */
+      getBlobData(blob, compress, options, cb) {
+        this._bufferedBytes += options[kByteLength];
+        this._state = GET_BLOB_DATA;
+        blob.arrayBuffer().then((arrayBuffer) => {
+          if (this._socket.destroyed) {
+            const err = new Error(
+              "The socket was closed while the blob was being read"
+            );
+            process.nextTick(callCallbacks, this, err, cb);
+            return;
+          }
+          this._bufferedBytes -= options[kByteLength];
+          const data = toBuffer(arrayBuffer);
+          if (!compress) {
+            this._state = DEFAULT;
+            this.sendFrame(_Sender.frame(data, options), cb);
+            this.dequeue();
+          } else {
+            this.dispatch(data, compress, options, cb);
+          }
+        }).catch((err) => {
+          process.nextTick(onError, this, err, cb);
+        });
+      }
+      /**
+       * Dispatches a message.
+       *
+       * @param {(Buffer|String)} data The message to send
+       * @param {Boolean} [compress=false] Specifies whether or not to compress
+       *     `data`
+       * @param {Object} options Options object
+       * @param {Boolean} [options.fin=false] Specifies whether or not to set the
+       *     FIN bit
+       * @param {Function} [options.generateMask] The function used to generate the
+       *     masking key
+       * @param {Boolean} [options.mask=false] Specifies whether or not to mask
+       *     `data`
+       * @param {Buffer} [options.maskBuffer] The buffer used to store the masking
+       *     key
+       * @param {Number} options.opcode The opcode
+       * @param {Boolean} [options.readOnly=false] Specifies whether `data` can be
+       *     modified
+       * @param {Boolean} [options.rsv1=false] Specifies whether or not to set the
+       *     RSV1 bit
+       * @param {Function} [cb] Callback
+       * @private
+       */
+      dispatch(data, compress, options, cb) {
+        if (!compress) {
+          this.sendFrame(_Sender.frame(data, options), cb);
+          return;
+        }
+        const perMessageDeflate = this._extensions[PerMessageDeflate2.extensionName];
+        this._bufferedBytes += options[kByteLength];
+        this._state = DEFLATING;
+        perMessageDeflate.compress(data, options.fin, (_, buf) => {
+          if (this._socket.destroyed) {
+            const err = new Error(
+              "The socket was closed while data was being compressed"
+            );
+            callCallbacks(this, err, cb);
+            return;
+          }
+          this._bufferedBytes -= options[kByteLength];
+          this._state = DEFAULT;
+          options.readOnly = false;
+          this.sendFrame(_Sender.frame(buf, options), cb);
+          this.dequeue();
+        });
+      }
+      /**
+       * Executes queued send operations.
+       *
+       * @private
+       */
+      dequeue() {
+        while (this._state === DEFAULT && this._queue.length) {
+          const params = this._queue.shift();
+          this._bufferedBytes -= params[3][kByteLength];
+          Reflect.apply(params[0], this, params.slice(1));
+        }
+      }
+      /**
+       * Enqueues a send operation.
+       *
+       * @param {Array} params Send operation parameters.
+       * @private
+       */
+      enqueue(params) {
+        this._bufferedBytes += params[3][kByteLength];
+        this._queue.push(params);
+      }
+      /**
+       * Sends a frame.
+       *
+       * @param {(Buffer | String)[]} list The frame to send
+       * @param {Function} [cb] Callback
+       * @private
+       */
+      sendFrame(list, cb) {
+        if (list.length === 2) {
+          this._socket.cork();
+          this._socket.write(list[0]);
+          this._socket.write(list[1], cb);
+          this._socket.uncork();
+        } else {
+          this._socket.write(list[0], cb);
+        }
+      }
+    };
+    module.exports = Sender2;
+    function callCallbacks(sender, err, cb) {
+      if (typeof cb === "function") cb(err);
+      for (let i = 0; i < sender._queue.length; i++) {
+        const params = sender._queue[i];
+        const callback = params[params.length - 1];
+        if (typeof callback === "function") callback(err);
+      }
+    }
+    function onError(sender, err, cb) {
+      callCallbacks(sender, err, cb);
+      sender.onerror(err);
+    }
+  }
+});
+
+// node_modules/.pnpm/ws@8.21.0/node_modules/ws/lib/event-target.js
+var require_event_target = __commonJS({
+  "node_modules/.pnpm/ws@8.21.0/node_modules/ws/lib/event-target.js"(exports, module) {
+    "use strict";
+    var { kForOnEventAttribute, kListener } = require_constants();
+    var kCode = /* @__PURE__ */ Symbol("kCode");
+    var kData = /* @__PURE__ */ Symbol("kData");
+    var kError = /* @__PURE__ */ Symbol("kError");
+    var kMessage = /* @__PURE__ */ Symbol("kMessage");
+    var kReason = /* @__PURE__ */ Symbol("kReason");
+    var kTarget = /* @__PURE__ */ Symbol("kTarget");
+    var kType = /* @__PURE__ */ Symbol("kType");
+    var kWasClean = /* @__PURE__ */ Symbol("kWasClean");
+    var Event = class {
+      /**
+       * Create a new `Event`.
+       *
+       * @param {String} type The name of the event
+       * @throws {TypeError} If the `type` argument is not specified
+       */
+      constructor(type) {
+        this[kTarget] = null;
+        this[kType] = type;
+      }
+      /**
+       * @type {*}
+       */
+      get target() {
+        return this[kTarget];
+      }
+      /**
+       * @type {String}
+       */
+      get type() {
+        return this[kType];
+      }
+    };
+    Object.defineProperty(Event.prototype, "target", { enumerable: true });
+    Object.defineProperty(Event.prototype, "type", { enumerable: true });
+    var CloseEvent = class extends Event {
+      /**
+       * Create a new `CloseEvent`.
+       *
+       * @param {String} type The name of the event
+       * @param {Object} [options] A dictionary object that allows for setting
+       *     attributes via object members of the same name
+       * @param {Number} [options.code=0] The status code explaining why the
+       *     connection was closed
+       * @param {String} [options.reason=''] A human-readable string explaining why
+       *     the connection was closed
+       * @param {Boolean} [options.wasClean=false] Indicates whether or not the
+       *     connection was cleanly closed
+       */
+      constructor(type, options = {}) {
+        super(type);
+        this[kCode] = options.code === void 0 ? 0 : options.code;
+        this[kReason] = options.reason === void 0 ? "" : options.reason;
+        this[kWasClean] = options.wasClean === void 0 ? false : options.wasClean;
+      }
+      /**
+       * @type {Number}
+       */
+      get code() {
+        return this[kCode];
+      }
+      /**
+       * @type {String}
+       */
+      get reason() {
+        return this[kReason];
+      }
+      /**
+       * @type {Boolean}
+       */
+      get wasClean() {
+        return this[kWasClean];
+      }
+    };
+    Object.defineProperty(CloseEvent.prototype, "code", { enumerable: true });
+    Object.defineProperty(CloseEvent.prototype, "reason", { enumerable: true });
+    Object.defineProperty(CloseEvent.prototype, "wasClean", { enumerable: true });
+    var ErrorEvent = class extends Event {
+      /**
+       * Create a new `ErrorEvent`.
+       *
+       * @param {String} type The name of the event
+       * @param {Object} [options] A dictionary object that allows for setting
+       *     attributes via object members of the same name
+       * @param {*} [options.error=null] The error that generated this event
+       * @param {String} [options.message=''] The error message
+       */
+      constructor(type, options = {}) {
+        super(type);
+        this[kError] = options.error === void 0 ? null : options.error;
+        this[kMessage] = options.message === void 0 ? "" : options.message;
+      }
+      /**
+       * @type {*}
+       */
+      get error() {
+        return this[kError];
+      }
+      /**
+       * @type {String}
+       */
+      get message() {
+        return this[kMessage];
+      }
+    };
+    Object.defineProperty(ErrorEvent.prototype, "error", { enumerable: true });
+    Object.defineProperty(ErrorEvent.prototype, "message", { enumerable: true });
+    var MessageEvent = class extends Event {
+      /**
+       * Create a new `MessageEvent`.
+       *
+       * @param {String} type The name of the event
+       * @param {Object} [options] A dictionary object that allows for setting
+       *     attributes via object members of the same name
+       * @param {*} [options.data=null] The message content
+       */
+      constructor(type, options = {}) {
+        super(type);
+        this[kData] = options.data === void 0 ? null : options.data;
+      }
+      /**
+       * @type {*}
+       */
+      get data() {
+        return this[kData];
+      }
+    };
+    Object.defineProperty(MessageEvent.prototype, "data", { enumerable: true });
+    var EventTarget = {
+      /**
+       * Register an event listener.
+       *
+       * @param {String} type A string representing the event type to listen for
+       * @param {(Function|Object)} handler The listener to add
+       * @param {Object} [options] An options object specifies characteristics about
+       *     the event listener
+       * @param {Boolean} [options.once=false] A `Boolean` indicating that the
+       *     listener should be invoked at most once after being added. If `true`,
+       *     the listener would be automatically removed when invoked.
+       * @public
+       */
+      addEventListener(type, handler2, options = {}) {
+        for (const listener of this.listeners(type)) {
+          if (!options[kForOnEventAttribute] && listener[kListener] === handler2 && !listener[kForOnEventAttribute]) {
+            return;
+          }
+        }
+        let wrapper;
+        if (type === "message") {
+          wrapper = function onMessage(data, isBinary) {
+            const event = new MessageEvent("message", {
+              data: isBinary ? data : data.toString()
+            });
+            event[kTarget] = this;
+            callListener(handler2, this, event);
+          };
+        } else if (type === "close") {
+          wrapper = function onClose(code, message) {
+            const event = new CloseEvent("close", {
+              code,
+              reason: message.toString(),
+              wasClean: this._closeFrameReceived && this._closeFrameSent
+            });
+            event[kTarget] = this;
+            callListener(handler2, this, event);
+          };
+        } else if (type === "error") {
+          wrapper = function onError(error) {
+            const event = new ErrorEvent("error", {
+              error,
+              message: error.message
+            });
+            event[kTarget] = this;
+            callListener(handler2, this, event);
+          };
+        } else if (type === "open") {
+          wrapper = function onOpen() {
+            const event = new Event("open");
+            event[kTarget] = this;
+            callListener(handler2, this, event);
+          };
+        } else {
+          return;
+        }
+        wrapper[kForOnEventAttribute] = !!options[kForOnEventAttribute];
+        wrapper[kListener] = handler2;
+        if (options.once) {
+          this.once(type, wrapper);
+        } else {
+          this.on(type, wrapper);
+        }
+      },
+      /**
+       * Remove an event listener.
+       *
+       * @param {String} type A string representing the event type to remove
+       * @param {(Function|Object)} handler The listener to remove
+       * @public
+       */
+      removeEventListener(type, handler2) {
+        for (const listener of this.listeners(type)) {
+          if (listener[kListener] === handler2 && !listener[kForOnEventAttribute]) {
+            this.removeListener(type, listener);
+            break;
+          }
+        }
+      }
+    };
+    module.exports = {
+      CloseEvent,
+      ErrorEvent,
+      Event,
+      EventTarget,
+      MessageEvent
+    };
+    function callListener(listener, thisArg, event) {
+      if (typeof listener === "object" && listener.handleEvent) {
+        listener.handleEvent.call(listener, event);
+      } else {
+        listener.call(thisArg, event);
+      }
+    }
+  }
+});
+
+// node_modules/.pnpm/ws@8.21.0/node_modules/ws/lib/extension.js
+var require_extension = __commonJS({
+  "node_modules/.pnpm/ws@8.21.0/node_modules/ws/lib/extension.js"(exports, module) {
+    "use strict";
+    var { tokenChars } = require_validation();
+    function push(dest, name, elem) {
+      if (dest[name] === void 0) dest[name] = [elem];
+      else dest[name].push(elem);
+    }
+    function parse(header) {
+      const offers = /* @__PURE__ */ Object.create(null);
+      let params = /* @__PURE__ */ Object.create(null);
+      let mustUnescape = false;
+      let isEscaping = false;
+      let inQuotes = false;
+      let extensionName;
+      let paramName;
+      let start = -1;
+      let code = -1;
+      let end = -1;
+      let i = 0;
+      for (; i < header.length; i++) {
+        code = header.charCodeAt(i);
+        if (extensionName === void 0) {
+          if (end === -1 && tokenChars[code] === 1) {
+            if (start === -1) start = i;
+          } else if (i !== 0 && (code === 32 || code === 9)) {
+            if (end === -1 && start !== -1) end = i;
+          } else if (code === 59 || code === 44) {
+            if (start === -1) {
+              throw new SyntaxError(`Unexpected character at index ${i}`);
+            }
+            if (end === -1) end = i;
+            const name = header.slice(start, end);
+            if (code === 44) {
+              push(offers, name, params);
+              params = /* @__PURE__ */ Object.create(null);
+            } else {
+              extensionName = name;
+            }
+            start = end = -1;
+          } else {
+            throw new SyntaxError(`Unexpected character at index ${i}`);
+          }
+        } else if (paramName === void 0) {
+          if (end === -1 && tokenChars[code] === 1) {
+            if (start === -1) start = i;
+          } else if (code === 32 || code === 9) {
+            if (end === -1 && start !== -1) end = i;
+          } else if (code === 59 || code === 44) {
+            if (start === -1) {
+              throw new SyntaxError(`Unexpected character at index ${i}`);
+            }
+            if (end === -1) end = i;
+            push(params, header.slice(start, end), true);
+            if (code === 44) {
+              push(offers, extensionName, params);
+              params = /* @__PURE__ */ Object.create(null);
+              extensionName = void 0;
+            }
+            start = end = -1;
+          } else if (code === 61 && start !== -1 && end === -1) {
+            paramName = header.slice(start, i);
+            start = end = -1;
+          } else {
+            throw new SyntaxError(`Unexpected character at index ${i}`);
+          }
+        } else {
+          if (isEscaping) {
+            if (tokenChars[code] !== 1) {
+              throw new SyntaxError(`Unexpected character at index ${i}`);
+            }
+            if (start === -1) start = i;
+            else if (!mustUnescape) mustUnescape = true;
+            isEscaping = false;
+          } else if (inQuotes) {
+            if (tokenChars[code] === 1) {
+              if (start === -1) start = i;
+            } else if (code === 34 && start !== -1) {
+              inQuotes = false;
+              end = i;
+            } else if (code === 92) {
+              isEscaping = true;
+            } else {
+              throw new SyntaxError(`Unexpected character at index ${i}`);
+            }
+          } else if (code === 34 && header.charCodeAt(i - 1) === 61) {
+            inQuotes = true;
+          } else if (end === -1 && tokenChars[code] === 1) {
+            if (start === -1) start = i;
+          } else if (start !== -1 && (code === 32 || code === 9)) {
+            if (end === -1) end = i;
+          } else if (code === 59 || code === 44) {
+            if (start === -1) {
+              throw new SyntaxError(`Unexpected character at index ${i}`);
+            }
+            if (end === -1) end = i;
+            let value = header.slice(start, end);
+            if (mustUnescape) {
+              value = value.replace(/\\/g, "");
+              mustUnescape = false;
+            }
+            push(params, paramName, value);
+            if (code === 44) {
+              push(offers, extensionName, params);
+              params = /* @__PURE__ */ Object.create(null);
+              extensionName = void 0;
+            }
+            paramName = void 0;
+            start = end = -1;
+          } else {
+            throw new SyntaxError(`Unexpected character at index ${i}`);
+          }
+        }
+      }
+      if (start === -1 || inQuotes || code === 32 || code === 9) {
+        throw new SyntaxError("Unexpected end of input");
+      }
+      if (end === -1) end = i;
+      const token = header.slice(start, end);
+      if (extensionName === void 0) {
+        push(offers, token, params);
+      } else {
+        if (paramName === void 0) {
+          push(params, token, true);
+        } else if (mustUnescape) {
+          push(params, paramName, token.replace(/\\/g, ""));
+        } else {
+          push(params, paramName, token);
+        }
+        push(offers, extensionName, params);
+      }
+      return offers;
+    }
+    function format2(extensions) {
+      return Object.keys(extensions).map((extension2) => {
+        let configurations = extensions[extension2];
+        if (!Array.isArray(configurations)) configurations = [configurations];
+        return configurations.map((params) => {
+          return [extension2].concat(
+            Object.keys(params).map((k) => {
+              let values = params[k];
+              if (!Array.isArray(values)) values = [values];
+              return values.map((v) => v === true ? k : `${k}=${v}`).join("; ");
+            })
+          ).join("; ");
+        }).join(", ");
+      }).join(", ");
+    }
+    module.exports = { format: format2, parse };
+  }
+});
+
+// node_modules/.pnpm/ws@8.21.0/node_modules/ws/lib/websocket.js
+var require_websocket = __commonJS({
+  "node_modules/.pnpm/ws@8.21.0/node_modules/ws/lib/websocket.js"(exports, module) {
+    "use strict";
+    var EventEmitter = __require("events");
+    var https = __require("https");
+    var http2 = __require("http");
+    var net = __require("net");
+    var tls = __require("tls");
+    var { randomBytes: randomBytes2, createHash } = __require("crypto");
+    var { Duplex, Readable } = __require("stream");
+    var { URL: URL2 } = __require("url");
+    var PerMessageDeflate2 = require_permessage_deflate();
+    var Receiver2 = require_receiver();
+    var Sender2 = require_sender();
+    var { isBlob } = require_validation();
+    var {
+      BINARY_TYPES,
+      CLOSE_TIMEOUT,
+      EMPTY_BUFFER,
+      GUID,
+      kForOnEventAttribute,
+      kListener,
+      kStatusCode,
+      kWebSocket,
+      NOOP
+    } = require_constants();
+    var {
+      EventTarget: { addEventListener, removeEventListener }
+    } = require_event_target();
+    var { format: format2, parse } = require_extension();
+    var { toBuffer } = require_buffer_util();
+    var kAborted = /* @__PURE__ */ Symbol("kAborted");
+    var protocolVersions = [8, 13];
+    var readyStates = ["CONNECTING", "OPEN", "CLOSING", "CLOSED"];
+    var subprotocolRegex = /^[!#$%&'*+\-.0-9A-Z^_`|a-z~]+$/;
+    var WebSocket4 = class _WebSocket extends EventEmitter {
+      /**
+       * Create a new `WebSocket`.
+       *
+       * @param {(String|URL)} address The URL to which to connect
+       * @param {(String|String[])} [protocols] The subprotocols
+       * @param {Object} [options] Connection options
+       */
+      constructor(address, protocols, options) {
+        super();
+        this._binaryType = BINARY_TYPES[0];
+        this._closeCode = 1006;
+        this._closeFrameReceived = false;
+        this._closeFrameSent = false;
+        this._closeMessage = EMPTY_BUFFER;
+        this._closeTimer = null;
+        this._errorEmitted = false;
+        this._extensions = {};
+        this._paused = false;
+        this._protocol = "";
+        this._readyState = _WebSocket.CONNECTING;
+        this._receiver = null;
+        this._sender = null;
+        this._socket = null;
+        if (address !== null) {
+          this._bufferedAmount = 0;
+          this._isServer = false;
+          this._redirects = 0;
+          if (protocols === void 0) {
+            protocols = [];
+          } else if (!Array.isArray(protocols)) {
+            if (typeof protocols === "object" && protocols !== null) {
+              options = protocols;
+              protocols = [];
+            } else {
+              protocols = [protocols];
+            }
+          }
+          initAsClient(this, address, protocols, options);
+        } else {
+          this._autoPong = options.autoPong;
+          this._closeTimeout = options.closeTimeout;
+          this._isServer = true;
+        }
+      }
+      /**
+       * For historical reasons, the custom "nodebuffer" type is used by the default
+       * instead of "blob".
+       *
+       * @type {String}
+       */
+      get binaryType() {
+        return this._binaryType;
+      }
+      set binaryType(type) {
+        if (!BINARY_TYPES.includes(type)) return;
+        this._binaryType = type;
+        if (this._receiver) this._receiver._binaryType = type;
+      }
+      /**
+       * @type {Number}
+       */
+      get bufferedAmount() {
+        if (!this._socket) return this._bufferedAmount;
+        return this._socket._writableState.length + this._sender._bufferedBytes;
+      }
+      /**
+       * @type {String}
+       */
+      get extensions() {
+        return Object.keys(this._extensions).join();
+      }
+      /**
+       * @type {Boolean}
+       */
+      get isPaused() {
+        return this._paused;
+      }
+      /**
+       * @type {Function}
+       */
+      /* istanbul ignore next */
+      get onclose() {
+        return null;
+      }
+      /**
+       * @type {Function}
+       */
+      /* istanbul ignore next */
+      get onerror() {
+        return null;
+      }
+      /**
+       * @type {Function}
+       */
+      /* istanbul ignore next */
+      get onopen() {
+        return null;
+      }
+      /**
+       * @type {Function}
+       */
+      /* istanbul ignore next */
+      get onmessage() {
+        return null;
+      }
+      /**
+       * @type {String}
+       */
+      get protocol() {
+        return this._protocol;
+      }
+      /**
+       * @type {Number}
+       */
+      get readyState() {
+        return this._readyState;
+      }
+      /**
+       * @type {String}
+       */
+      get url() {
+        return this._url;
+      }
+      /**
+       * Set up the socket and the internal resources.
+       *
+       * @param {Duplex} socket The network socket between the server and client
+       * @param {Buffer} head The first packet of the upgraded stream
+       * @param {Object} options Options object
+       * @param {Boolean} [options.allowSynchronousEvents=false] Specifies whether
+       *     any of the `'message'`, `'ping'`, and `'pong'` events can be emitted
+       *     multiple times in the same tick
+       * @param {Function} [options.generateMask] The function used to generate the
+       *     masking key
+       * @param {Number} [options.maxBufferedChunks=0] The maximum number of
+       *     buffered data chunks
+       * @param {Number} [options.maxFragments=0] The maximum number of message
+       *     fragments
+       * @param {Number} [options.maxPayload=0] The maximum allowed message size
+       * @param {Boolean} [options.skipUTF8Validation=false] Specifies whether or
+       *     not to skip UTF-8 validation for text and close messages
+       * @private
+       */
+      setSocket(socket, head, options) {
+        const receiver = new Receiver2({
+          allowSynchronousEvents: options.allowSynchronousEvents,
+          binaryType: this.binaryType,
+          extensions: this._extensions,
+          isServer: this._isServer,
+          maxBufferedChunks: options.maxBufferedChunks,
+          maxFragments: options.maxFragments,
+          maxPayload: options.maxPayload,
+          skipUTF8Validation: options.skipUTF8Validation
+        });
+        const sender = new Sender2(socket, this._extensions, options.generateMask);
+        this._receiver = receiver;
+        this._sender = sender;
+        this._socket = socket;
+        receiver[kWebSocket] = this;
+        sender[kWebSocket] = this;
+        socket[kWebSocket] = this;
+        receiver.on("conclude", receiverOnConclude);
+        receiver.on("drain", receiverOnDrain);
+        receiver.on("error", receiverOnError);
+        receiver.on("message", receiverOnMessage);
+        receiver.on("ping", receiverOnPing);
+        receiver.on("pong", receiverOnPong);
+        sender.onerror = senderOnError;
+        if (socket.setTimeout) socket.setTimeout(0);
+        if (socket.setNoDelay) socket.setNoDelay();
+        if (head.length > 0) socket.unshift(head);
+        socket.on("close", socketOnClose);
+        socket.on("data", socketOnData);
+        socket.on("end", socketOnEnd);
+        socket.on("error", socketOnError);
+        this._readyState = _WebSocket.OPEN;
+        this.emit("open");
+      }
+      /**
+       * Emit the `'close'` event.
+       *
+       * @private
+       */
+      emitClose() {
+        if (!this._socket) {
+          this._readyState = _WebSocket.CLOSED;
+          this.emit("close", this._closeCode, this._closeMessage);
+          return;
+        }
+        if (this._extensions[PerMessageDeflate2.extensionName]) {
+          this._extensions[PerMessageDeflate2.extensionName].cleanup();
+        }
+        this._receiver.removeAllListeners();
+        this._readyState = _WebSocket.CLOSED;
+        this.emit("close", this._closeCode, this._closeMessage);
+      }
+      /**
+       * Start a closing handshake.
+       *
+       *          +----------+   +-----------+   +----------+
+       *     - - -|ws.close()|-->|close frame|-->|ws.close()|- - -
+       *    |     +----------+   +-----------+   +----------+     |
+       *          +----------+   +-----------+         |
+       * CLOSING  |ws.close()|<--|close frame|<--+-----+       CLOSING
+       *          +----------+   +-----------+   |
+       *    |           |                        |   +---+        |
+       *                +------------------------+-->|fin| - - - -
+       *    |         +---+                      |   +---+
+       *     - - - - -|fin|<---------------------+
+       *              +---+
+       *
+       * @param {Number} [code] Status code explaining why the connection is closing
+       * @param {(String|Buffer)} [data] The reason why the connection is
+       *     closing
+       * @public
+       */
+      close(code, data) {
+        if (this.readyState === _WebSocket.CLOSED) return;
+        if (this.readyState === _WebSocket.CONNECTING) {
+          const msg = "WebSocket was closed before the connection was established";
+          abortHandshake(this, this._req, msg);
+          return;
+        }
+        if (this.readyState === _WebSocket.CLOSING) {
+          if (this._closeFrameSent && (this._closeFrameReceived || this._receiver._writableState.errorEmitted)) {
+            this._socket.end();
+          }
+          return;
+        }
+        this._readyState = _WebSocket.CLOSING;
+        this._sender.close(code, data, !this._isServer, (err) => {
+          if (err) return;
+          this._closeFrameSent = true;
+          if (this._closeFrameReceived || this._receiver._writableState.errorEmitted) {
+            this._socket.end();
+          }
+        });
+        setCloseTimer(this);
+      }
+      /**
+       * Pause the socket.
+       *
+       * @public
+       */
+      pause() {
+        if (this.readyState === _WebSocket.CONNECTING || this.readyState === _WebSocket.CLOSED) {
+          return;
+        }
+        this._paused = true;
+        this._socket.pause();
+      }
+      /**
+       * Send a ping.
+       *
+       * @param {*} [data] The data to send
+       * @param {Boolean} [mask] Indicates whether or not to mask `data`
+       * @param {Function} [cb] Callback which is executed when the ping is sent
+       * @public
+       */
+      ping(data, mask, cb) {
+        if (this.readyState === _WebSocket.CONNECTING) {
+          throw new Error("WebSocket is not open: readyState 0 (CONNECTING)");
+        }
+        if (typeof data === "function") {
+          cb = data;
+          data = mask = void 0;
+        } else if (typeof mask === "function") {
+          cb = mask;
+          mask = void 0;
+        }
+        if (typeof data === "number") data = data.toString();
+        if (this.readyState !== _WebSocket.OPEN) {
+          sendAfterClose(this, data, cb);
+          return;
+        }
+        if (mask === void 0) mask = !this._isServer;
+        this._sender.ping(data || EMPTY_BUFFER, mask, cb);
+      }
+      /**
+       * Send a pong.
+       *
+       * @param {*} [data] The data to send
+       * @param {Boolean} [mask] Indicates whether or not to mask `data`
+       * @param {Function} [cb] Callback which is executed when the pong is sent
+       * @public
+       */
+      pong(data, mask, cb) {
+        if (this.readyState === _WebSocket.CONNECTING) {
+          throw new Error("WebSocket is not open: readyState 0 (CONNECTING)");
+        }
+        if (typeof data === "function") {
+          cb = data;
+          data = mask = void 0;
+        } else if (typeof mask === "function") {
+          cb = mask;
+          mask = void 0;
+        }
+        if (typeof data === "number") data = data.toString();
+        if (this.readyState !== _WebSocket.OPEN) {
+          sendAfterClose(this, data, cb);
+          return;
+        }
+        if (mask === void 0) mask = !this._isServer;
+        this._sender.pong(data || EMPTY_BUFFER, mask, cb);
+      }
+      /**
+       * Resume the socket.
+       *
+       * @public
+       */
+      resume() {
+        if (this.readyState === _WebSocket.CONNECTING || this.readyState === _WebSocket.CLOSED) {
+          return;
+        }
+        this._paused = false;
+        if (!this._receiver._writableState.needDrain) this._socket.resume();
+      }
+      /**
+       * Send a data message.
+       *
+       * @param {*} data The message to send
+       * @param {Object} [options] Options object
+       * @param {Boolean} [options.binary] Specifies whether `data` is binary or
+       *     text
+       * @param {Boolean} [options.compress] Specifies whether or not to compress
+       *     `data`
+       * @param {Boolean} [options.fin=true] Specifies whether the fragment is the
+       *     last one
+       * @param {Boolean} [options.mask] Specifies whether or not to mask `data`
+       * @param {Function} [cb] Callback which is executed when data is written out
+       * @public
+       */
+      send(data, options, cb) {
+        if (this.readyState === _WebSocket.CONNECTING) {
+          throw new Error("WebSocket is not open: readyState 0 (CONNECTING)");
+        }
+        if (typeof options === "function") {
+          cb = options;
+          options = {};
+        }
+        if (typeof data === "number") data = data.toString();
+        if (this.readyState !== _WebSocket.OPEN) {
+          sendAfterClose(this, data, cb);
+          return;
+        }
+        const opts = {
+          binary: typeof data !== "string",
+          mask: !this._isServer,
+          compress: true,
+          fin: true,
+          ...options
+        };
+        if (!this._extensions[PerMessageDeflate2.extensionName]) {
+          opts.compress = false;
+        }
+        this._sender.send(data || EMPTY_BUFFER, opts, cb);
+      }
+      /**
+       * Forcibly close the connection.
+       *
+       * @public
+       */
+      terminate() {
+        if (this.readyState === _WebSocket.CLOSED) return;
+        if (this.readyState === _WebSocket.CONNECTING) {
+          const msg = "WebSocket was closed before the connection was established";
+          abortHandshake(this, this._req, msg);
+          return;
+        }
+        if (this._socket) {
+          this._readyState = _WebSocket.CLOSING;
+          this._socket.destroy();
+        }
+      }
+    };
+    Object.defineProperty(WebSocket4, "CONNECTING", {
+      enumerable: true,
+      value: readyStates.indexOf("CONNECTING")
+    });
+    Object.defineProperty(WebSocket4.prototype, "CONNECTING", {
+      enumerable: true,
+      value: readyStates.indexOf("CONNECTING")
+    });
+    Object.defineProperty(WebSocket4, "OPEN", {
+      enumerable: true,
+      value: readyStates.indexOf("OPEN")
+    });
+    Object.defineProperty(WebSocket4.prototype, "OPEN", {
+      enumerable: true,
+      value: readyStates.indexOf("OPEN")
+    });
+    Object.defineProperty(WebSocket4, "CLOSING", {
+      enumerable: true,
+      value: readyStates.indexOf("CLOSING")
+    });
+    Object.defineProperty(WebSocket4.prototype, "CLOSING", {
+      enumerable: true,
+      value: readyStates.indexOf("CLOSING")
+    });
+    Object.defineProperty(WebSocket4, "CLOSED", {
+      enumerable: true,
+      value: readyStates.indexOf("CLOSED")
+    });
+    Object.defineProperty(WebSocket4.prototype, "CLOSED", {
+      enumerable: true,
+      value: readyStates.indexOf("CLOSED")
+    });
+    [
+      "binaryType",
+      "bufferedAmount",
+      "extensions",
+      "isPaused",
+      "protocol",
+      "readyState",
+      "url"
+    ].forEach((property) => {
+      Object.defineProperty(WebSocket4.prototype, property, { enumerable: true });
+    });
+    ["open", "error", "close", "message"].forEach((method) => {
+      Object.defineProperty(WebSocket4.prototype, `on${method}`, {
+        enumerable: true,
+        get() {
+          for (const listener of this.listeners(method)) {
+            if (listener[kForOnEventAttribute]) return listener[kListener];
+          }
+          return null;
+        },
+        set(handler2) {
+          for (const listener of this.listeners(method)) {
+            if (listener[kForOnEventAttribute]) {
+              this.removeListener(method, listener);
+              break;
+            }
+          }
+          if (typeof handler2 !== "function") return;
+          this.addEventListener(method, handler2, {
+            [kForOnEventAttribute]: true
+          });
+        }
+      });
+    });
+    WebSocket4.prototype.addEventListener = addEventListener;
+    WebSocket4.prototype.removeEventListener = removeEventListener;
+    module.exports = WebSocket4;
+    function initAsClient(websocket, address, protocols, options) {
+      const opts = {
+        allowSynchronousEvents: true,
+        autoPong: true,
+        closeTimeout: CLOSE_TIMEOUT,
+        protocolVersion: protocolVersions[1],
+        maxBufferedChunks: 1024 * 1024,
+        maxFragments: 128 * 1024,
+        maxPayload: 100 * 1024 * 1024,
+        skipUTF8Validation: false,
+        perMessageDeflate: true,
+        followRedirects: false,
+        maxRedirects: 10,
+        ...options,
+        socketPath: void 0,
+        hostname: void 0,
+        protocol: void 0,
+        timeout: void 0,
+        method: "GET",
+        host: void 0,
+        path: void 0,
+        port: void 0
+      };
+      websocket._autoPong = opts.autoPong;
+      websocket._closeTimeout = opts.closeTimeout;
+      if (!protocolVersions.includes(opts.protocolVersion)) {
+        throw new RangeError(
+          `Unsupported protocol version: ${opts.protocolVersion} (supported versions: ${protocolVersions.join(", ")})`
+        );
+      }
+      let parsedUrl;
+      if (address instanceof URL2) {
+        parsedUrl = address;
+      } else {
+        try {
+          parsedUrl = new URL2(address);
+        } catch {
+          throw new SyntaxError(`Invalid URL: ${address}`);
+        }
+      }
+      if (parsedUrl.protocol === "http:") {
+        parsedUrl.protocol = "ws:";
+      } else if (parsedUrl.protocol === "https:") {
+        parsedUrl.protocol = "wss:";
+      }
+      websocket._url = parsedUrl.href;
+      const isSecure = parsedUrl.protocol === "wss:";
+      const isIpcUrl = parsedUrl.protocol === "ws+unix:";
+      let invalidUrlMessage;
+      if (parsedUrl.protocol !== "ws:" && !isSecure && !isIpcUrl) {
+        invalidUrlMessage = `The URL's protocol must be one of "ws:", "wss:", "http:", "https:", or "ws+unix:"`;
+      } else if (isIpcUrl && !parsedUrl.pathname) {
+        invalidUrlMessage = "The URL's pathname is empty";
+      } else if (parsedUrl.hash) {
+        invalidUrlMessage = "The URL contains a fragment identifier";
+      }
+      if (invalidUrlMessage) {
+        const err = new SyntaxError(invalidUrlMessage);
+        if (websocket._redirects === 0) {
+          throw err;
+        } else {
+          emitErrorAndClose(websocket, err);
+          return;
+        }
+      }
+      const defaultPort = isSecure ? 443 : 80;
+      const key = randomBytes2(16).toString("base64");
+      const request = isSecure ? https.request : http2.request;
+      const protocolSet = /* @__PURE__ */ new Set();
+      let perMessageDeflate;
+      opts.createConnection = opts.createConnection || (isSecure ? tlsConnect : netConnect);
+      opts.defaultPort = opts.defaultPort || defaultPort;
+      opts.port = parsedUrl.port || defaultPort;
+      opts.host = parsedUrl.hostname.startsWith("[") ? parsedUrl.hostname.slice(1, -1) : parsedUrl.hostname;
+      opts.headers = {
+        ...opts.headers,
+        "Sec-WebSocket-Version": opts.protocolVersion,
+        "Sec-WebSocket-Key": key,
+        Connection: "Upgrade",
+        Upgrade: "websocket"
+      };
+      opts.path = parsedUrl.pathname + parsedUrl.search;
+      opts.timeout = opts.handshakeTimeout;
+      if (opts.perMessageDeflate) {
+        perMessageDeflate = new PerMessageDeflate2({
+          ...opts.perMessageDeflate,
+          isServer: false,
+          maxPayload: opts.maxPayload
+        });
+        opts.headers["Sec-WebSocket-Extensions"] = format2({
+          [PerMessageDeflate2.extensionName]: perMessageDeflate.offer()
+        });
+      }
+      if (protocols.length) {
+        for (const protocol of protocols) {
+          if (typeof protocol !== "string" || !subprotocolRegex.test(protocol) || protocolSet.has(protocol)) {
+            throw new SyntaxError(
+              "An invalid or duplicated subprotocol was specified"
+            );
+          }
+          protocolSet.add(protocol);
+        }
+        opts.headers["Sec-WebSocket-Protocol"] = protocols.join(",");
+      }
+      if (opts.origin) {
+        if (opts.protocolVersion < 13) {
+          opts.headers["Sec-WebSocket-Origin"] = opts.origin;
+        } else {
+          opts.headers.Origin = opts.origin;
+        }
+      }
+      if (parsedUrl.username || parsedUrl.password) {
+        opts.auth = `${parsedUrl.username}:${parsedUrl.password}`;
+      }
+      if (isIpcUrl) {
+        const parts = opts.path.split(":");
+        opts.socketPath = parts[0];
+        opts.path = parts[1];
+      }
+      let req;
+      if (opts.followRedirects) {
+        if (websocket._redirects === 0) {
+          websocket._originalIpc = isIpcUrl;
+          websocket._originalSecure = isSecure;
+          websocket._originalHostOrSocketPath = isIpcUrl ? opts.socketPath : parsedUrl.host;
+          const headers = options && options.headers;
+          options = { ...options, headers: {} };
+          if (headers) {
+            for (const [key2, value] of Object.entries(headers)) {
+              options.headers[key2.toLowerCase()] = value;
+            }
+          }
+        } else if (websocket.listenerCount("redirect") === 0) {
+          const isSameHost = isIpcUrl ? websocket._originalIpc ? opts.socketPath === websocket._originalHostOrSocketPath : false : websocket._originalIpc ? false : parsedUrl.host === websocket._originalHostOrSocketPath;
+          if (!isSameHost || websocket._originalSecure && !isSecure) {
+            delete opts.headers.authorization;
+            delete opts.headers.cookie;
+            if (!isSameHost) delete opts.headers.host;
+            opts.auth = void 0;
+          }
+        }
+        if (opts.auth && !options.headers.authorization) {
+          options.headers.authorization = "Basic " + Buffer.from(opts.auth).toString("base64");
+        }
+        req = websocket._req = request(opts);
+        if (websocket._redirects) {
+          websocket.emit("redirect", websocket.url, req);
+        }
+      } else {
+        req = websocket._req = request(opts);
+      }
+      if (opts.timeout) {
+        req.on("timeout", () => {
+          abortHandshake(websocket, req, "Opening handshake has timed out");
+        });
+      }
+      req.on("error", (err) => {
+        if (req === null || req[kAborted]) return;
+        req = websocket._req = null;
+        emitErrorAndClose(websocket, err);
+      });
+      req.on("response", (res) => {
+        const location = res.headers.location;
+        const statusCode = res.statusCode;
+        if (location && opts.followRedirects && statusCode >= 300 && statusCode < 400) {
+          if (++websocket._redirects > opts.maxRedirects) {
+            abortHandshake(websocket, req, "Maximum redirects exceeded");
+            return;
+          }
+          req.abort();
+          let addr;
+          try {
+            addr = new URL2(location, address);
+          } catch (e) {
+            const err = new SyntaxError(`Invalid URL: ${location}`);
+            emitErrorAndClose(websocket, err);
+            return;
+          }
+          initAsClient(websocket, addr, protocols, options);
+        } else if (!websocket.emit("unexpected-response", req, res)) {
+          abortHandshake(
+            websocket,
+            req,
+            `Unexpected server response: ${res.statusCode}`
+          );
+        }
+      });
+      req.on("upgrade", (res, socket, head) => {
+        websocket.emit("upgrade", res);
+        if (websocket.readyState !== WebSocket4.CONNECTING) return;
+        req = websocket._req = null;
+        const upgrade = res.headers.upgrade;
+        if (upgrade === void 0 || upgrade.toLowerCase() !== "websocket") {
+          abortHandshake(websocket, socket, "Invalid Upgrade header");
+          return;
+        }
+        const digest = createHash("sha1").update(key + GUID).digest("base64");
+        if (res.headers["sec-websocket-accept"] !== digest) {
+          abortHandshake(websocket, socket, "Invalid Sec-WebSocket-Accept header");
+          return;
+        }
+        const serverProt = res.headers["sec-websocket-protocol"];
+        let protError;
+        if (serverProt !== void 0) {
+          if (!protocolSet.size) {
+            protError = "Server sent a subprotocol but none was requested";
+          } else if (!protocolSet.has(serverProt)) {
+            protError = "Server sent an invalid subprotocol";
+          }
+        } else if (protocolSet.size) {
+          protError = "Server sent no subprotocol";
+        }
+        if (protError) {
+          abortHandshake(websocket, socket, protError);
+          return;
+        }
+        if (serverProt) websocket._protocol = serverProt;
+        const secWebSocketExtensions = res.headers["sec-websocket-extensions"];
+        if (secWebSocketExtensions !== void 0) {
+          if (!perMessageDeflate) {
+            const message = "Server sent a Sec-WebSocket-Extensions header but no extension was requested";
+            abortHandshake(websocket, socket, message);
+            return;
+          }
+          let extensions;
+          try {
+            extensions = parse(secWebSocketExtensions);
+          } catch (err) {
+            const message = "Invalid Sec-WebSocket-Extensions header";
+            abortHandshake(websocket, socket, message);
+            return;
+          }
+          const extensionNames = Object.keys(extensions);
+          if (extensionNames.length !== 1 || extensionNames[0] !== PerMessageDeflate2.extensionName) {
+            const message = "Server indicated an extension that was not requested";
+            abortHandshake(websocket, socket, message);
+            return;
+          }
+          try {
+            perMessageDeflate.accept(extensions[PerMessageDeflate2.extensionName]);
+          } catch (err) {
+            const message = "Invalid Sec-WebSocket-Extensions header";
+            abortHandshake(websocket, socket, message);
+            return;
+          }
+          websocket._extensions[PerMessageDeflate2.extensionName] = perMessageDeflate;
+        }
+        websocket.setSocket(socket, head, {
+          allowSynchronousEvents: opts.allowSynchronousEvents,
+          generateMask: opts.generateMask,
+          maxBufferedChunks: opts.maxBufferedChunks,
+          maxFragments: opts.maxFragments,
+          maxPayload: opts.maxPayload,
+          skipUTF8Validation: opts.skipUTF8Validation
+        });
+      });
+      if (opts.finishRequest) {
+        opts.finishRequest(req, websocket);
+      } else {
+        req.end();
+      }
+    }
+    function emitErrorAndClose(websocket, err) {
+      websocket._readyState = WebSocket4.CLOSING;
+      websocket._errorEmitted = true;
+      websocket.emit("error", err);
+      websocket.emitClose();
+    }
+    function netConnect(options) {
+      options.path = options.socketPath;
+      return net.connect(options);
+    }
+    function tlsConnect(options) {
+      options.path = void 0;
+      if (!options.servername && options.servername !== "") {
+        options.servername = net.isIP(options.host) ? "" : options.host;
+      }
+      return tls.connect(options);
+    }
+    function abortHandshake(websocket, stream, message) {
+      websocket._readyState = WebSocket4.CLOSING;
+      const err = new Error(message);
+      Error.captureStackTrace(err, abortHandshake);
+      if (stream.setHeader) {
+        stream[kAborted] = true;
+        stream.abort();
+        if (stream.socket && !stream.socket.destroyed) {
+          stream.socket.destroy();
+        }
+        process.nextTick(emitErrorAndClose, websocket, err);
+      } else {
+        stream.destroy(err);
+        stream.once("error", websocket.emit.bind(websocket, "error"));
+        stream.once("close", websocket.emitClose.bind(websocket));
+      }
+    }
+    function sendAfterClose(websocket, data, cb) {
+      if (data) {
+        const length = isBlob(data) ? data.size : toBuffer(data).length;
+        if (websocket._socket) websocket._sender._bufferedBytes += length;
+        else websocket._bufferedAmount += length;
+      }
+      if (cb) {
+        const err = new Error(
+          `WebSocket is not open: readyState ${websocket.readyState} (${readyStates[websocket.readyState]})`
+        );
+        process.nextTick(cb, err);
+      }
+    }
+    function receiverOnConclude(code, reason) {
+      const websocket = this[kWebSocket];
+      websocket._closeFrameReceived = true;
+      websocket._closeMessage = reason;
+      websocket._closeCode = code;
+      if (websocket._socket[kWebSocket] === void 0) return;
+      websocket._socket.removeListener("data", socketOnData);
+      process.nextTick(resume, websocket._socket);
+      if (code === 1005) websocket.close();
+      else websocket.close(code, reason);
+    }
+    function receiverOnDrain() {
+      const websocket = this[kWebSocket];
+      if (!websocket.isPaused) websocket._socket.resume();
+    }
+    function receiverOnError(err) {
+      const websocket = this[kWebSocket];
+      if (websocket._socket[kWebSocket] !== void 0) {
+        websocket._socket.removeListener("data", socketOnData);
+        process.nextTick(resume, websocket._socket);
+        websocket.close(err[kStatusCode]);
+      }
+      if (!websocket._errorEmitted) {
+        websocket._errorEmitted = true;
+        websocket.emit("error", err);
+      }
+    }
+    function receiverOnFinish() {
+      this[kWebSocket].emitClose();
+    }
+    function receiverOnMessage(data, isBinary) {
+      this[kWebSocket].emit("message", data, isBinary);
+    }
+    function receiverOnPing(data) {
+      const websocket = this[kWebSocket];
+      if (websocket._autoPong) websocket.pong(data, !this._isServer, NOOP);
+      websocket.emit("ping", data);
+    }
+    function receiverOnPong(data) {
+      this[kWebSocket].emit("pong", data);
+    }
+    function resume(stream) {
+      stream.resume();
+    }
+    function senderOnError(err) {
+      const websocket = this[kWebSocket];
+      if (websocket.readyState === WebSocket4.CLOSED) return;
+      if (websocket.readyState === WebSocket4.OPEN) {
+        websocket._readyState = WebSocket4.CLOSING;
+        setCloseTimer(websocket);
+      }
+      this._socket.end();
+      if (!websocket._errorEmitted) {
+        websocket._errorEmitted = true;
+        websocket.emit("error", err);
+      }
+    }
+    function setCloseTimer(websocket) {
+      websocket._closeTimer = setTimeout(
+        websocket._socket.destroy.bind(websocket._socket),
+        websocket._closeTimeout
+      );
+    }
+    function socketOnClose() {
+      const websocket = this[kWebSocket];
+      this.removeListener("close", socketOnClose);
+      this.removeListener("data", socketOnData);
+      this.removeListener("end", socketOnEnd);
+      websocket._readyState = WebSocket4.CLOSING;
+      if (!this._readableState.endEmitted && !websocket._closeFrameReceived && !websocket._receiver._writableState.errorEmitted && this._readableState.length !== 0) {
+        const chunk = this.read(this._readableState.length);
+        websocket._receiver.write(chunk);
+      }
+      websocket._receiver.end();
+      this[kWebSocket] = void 0;
+      clearTimeout(websocket._closeTimer);
+      if (websocket._receiver._writableState.finished || websocket._receiver._writableState.errorEmitted) {
+        websocket.emitClose();
+      } else {
+        websocket._receiver.on("error", receiverOnFinish);
+        websocket._receiver.on("finish", receiverOnFinish);
+      }
+    }
+    function socketOnData(chunk) {
+      if (!this[kWebSocket]._receiver.write(chunk)) {
+        this.pause();
+      }
+    }
+    function socketOnEnd() {
+      const websocket = this[kWebSocket];
+      websocket._readyState = WebSocket4.CLOSING;
+      websocket._receiver.end();
+      this.end();
+    }
+    function socketOnError() {
+      const websocket = this[kWebSocket];
+      this.removeListener("error", socketOnError);
+      this.on("error", NOOP);
+      if (websocket) {
+        websocket._readyState = WebSocket4.CLOSING;
+        this.destroy();
+      }
+    }
+  }
+});
+
+// node_modules/.pnpm/ws@8.21.0/node_modules/ws/lib/stream.js
+var require_stream = __commonJS({
+  "node_modules/.pnpm/ws@8.21.0/node_modules/ws/lib/stream.js"(exports, module) {
+    "use strict";
+    var WebSocket4 = require_websocket();
+    var { Duplex } = __require("stream");
+    function emitClose(stream) {
+      stream.emit("close");
+    }
+    function duplexOnEnd() {
+      if (!this.destroyed && this._writableState.finished) {
+        this.destroy();
+      }
+    }
+    function duplexOnError(err) {
+      this.removeListener("error", duplexOnError);
+      this.destroy();
+      if (this.listenerCount("error") === 0) {
+        this.emit("error", err);
+      }
+    }
+    function createWebSocketStream2(ws, options) {
+      let terminateOnDestroy = true;
+      const duplex = new Duplex({
+        ...options,
+        autoDestroy: false,
+        emitClose: false,
+        objectMode: false,
+        writableObjectMode: false
+      });
+      ws.on("message", function message(msg, isBinary) {
+        const data = !isBinary && duplex._readableState.objectMode ? msg.toString() : msg;
+        if (!duplex.push(data)) ws.pause();
+      });
+      ws.once("error", function error(err) {
+        if (duplex.destroyed) return;
+        terminateOnDestroy = false;
+        duplex.destroy(err);
+      });
+      ws.once("close", function close() {
+        if (duplex.destroyed) return;
+        duplex.push(null);
+      });
+      duplex._destroy = function(err, callback) {
+        if (ws.readyState === ws.CLOSED) {
+          callback(err);
+          process.nextTick(emitClose, duplex);
+          return;
+        }
+        let called = false;
+        ws.once("error", function error(err2) {
+          called = true;
+          callback(err2);
+        });
+        ws.once("close", function close() {
+          if (!called) callback(err);
+          process.nextTick(emitClose, duplex);
+        });
+        if (terminateOnDestroy) ws.terminate();
+      };
+      duplex._final = function(callback) {
+        if (ws.readyState === ws.CONNECTING) {
+          ws.once("open", function open() {
+            duplex._final(callback);
+          });
+          return;
+        }
+        if (ws._socket === null) return;
+        if (ws._socket._writableState.finished) {
+          callback();
+          if (duplex._readableState.endEmitted) duplex.destroy();
+        } else {
+          ws._socket.once("finish", function finish() {
+            callback();
+          });
+          ws.close();
+        }
+      };
+      duplex._read = function() {
+        if (ws.isPaused) ws.resume();
+      };
+      duplex._write = function(chunk, encoding, callback) {
+        if (ws.readyState === ws.CONNECTING) {
+          ws.once("open", function open() {
+            duplex._write(chunk, encoding, callback);
+          });
+          return;
+        }
+        ws.send(chunk, callback);
+      };
+      duplex.on("end", duplexOnEnd);
+      duplex.on("error", duplexOnError);
+      return duplex;
+    }
+    module.exports = createWebSocketStream2;
+  }
+});
+
+// node_modules/.pnpm/ws@8.21.0/node_modules/ws/lib/subprotocol.js
+var require_subprotocol = __commonJS({
+  "node_modules/.pnpm/ws@8.21.0/node_modules/ws/lib/subprotocol.js"(exports, module) {
+    "use strict";
+    var { tokenChars } = require_validation();
+    function parse(header) {
+      const protocols = /* @__PURE__ */ new Set();
+      let start = -1;
+      let end = -1;
+      let i = 0;
+      for (i; i < header.length; i++) {
+        const code = header.charCodeAt(i);
+        if (end === -1 && tokenChars[code] === 1) {
+          if (start === -1) start = i;
+        } else if (i !== 0 && (code === 32 || code === 9)) {
+          if (end === -1 && start !== -1) end = i;
+        } else if (code === 44) {
+          if (start === -1) {
+            throw new SyntaxError(`Unexpected character at index ${i}`);
+          }
+          if (end === -1) end = i;
+          const protocol2 = header.slice(start, end);
+          if (protocols.has(protocol2)) {
+            throw new SyntaxError(`The "${protocol2}" subprotocol is duplicated`);
+          }
+          protocols.add(protocol2);
+          start = end = -1;
+        } else {
+          throw new SyntaxError(`Unexpected character at index ${i}`);
+        }
+      }
+      if (start === -1 || end !== -1) {
+        throw new SyntaxError("Unexpected end of input");
+      }
+      const protocol = header.slice(start, i);
+      if (protocols.has(protocol)) {
+        throw new SyntaxError(`The "${protocol}" subprotocol is duplicated`);
+      }
+      protocols.add(protocol);
+      return protocols;
+    }
+    module.exports = { parse };
+  }
+});
+
+// node_modules/.pnpm/ws@8.21.0/node_modules/ws/lib/websocket-server.js
+var require_websocket_server = __commonJS({
+  "node_modules/.pnpm/ws@8.21.0/node_modules/ws/lib/websocket-server.js"(exports, module) {
+    "use strict";
+    var EventEmitter = __require("events");
+    var http2 = __require("http");
+    var { Duplex } = __require("stream");
+    var { createHash } = __require("crypto");
+    var extension2 = require_extension();
+    var PerMessageDeflate2 = require_permessage_deflate();
+    var subprotocol2 = require_subprotocol();
+    var WebSocket4 = require_websocket();
+    var { CLOSE_TIMEOUT, GUID, kWebSocket } = require_constants();
+    var keyRegex = /^[+/0-9A-Za-z]{22}==$/;
+    var RUNNING = 0;
+    var CLOSING = 1;
+    var CLOSED = 2;
+    var WebSocketServer2 = class extends EventEmitter {
+      /**
+       * Create a `WebSocketServer` instance.
+       *
+       * @param {Object} options Configuration options
+       * @param {Boolean} [options.allowSynchronousEvents=true] Specifies whether
+       *     any of the `'message'`, `'ping'`, and `'pong'` events can be emitted
+       *     multiple times in the same tick
+       * @param {Boolean} [options.autoPong=true] Specifies whether or not to
+       *     automatically send a pong in response to a ping
+       * @param {Number} [options.backlog=511] The maximum length of the queue of
+       *     pending connections
+       * @param {Boolean} [options.clientTracking=true] Specifies whether or not to
+       *     track clients
+       * @param {Number} [options.closeTimeout=30000] Duration in milliseconds to
+       *     wait for the closing handshake to finish after `websocket.close()` is
+       *     called
+       * @param {Function} [options.handleProtocols] A hook to handle protocols
+       * @param {String} [options.host] The hostname where to bind the server
+       * @param {Number} [options.maxBufferedChunks=1048576] The maximum number of
+       *     buffered data chunks
+       * @param {Number} [options.maxFragments=131072] The maximum number of message
+       *     fragments
+       * @param {Number} [options.maxPayload=104857600] The maximum allowed message
+       *     size
+       * @param {Boolean} [options.noServer=false] Enable no server mode
+       * @param {String} [options.path] Accept only connections matching this path
+       * @param {(Boolean|Object)} [options.perMessageDeflate=false] Enable/disable
+       *     permessage-deflate
+       * @param {Number} [options.port] The port where to bind the server
+       * @param {(http.Server|https.Server)} [options.server] A pre-created HTTP/S
+       *     server to use
+       * @param {Boolean} [options.skipUTF8Validation=false] Specifies whether or
+       *     not to skip UTF-8 validation for text and close messages
+       * @param {Function} [options.verifyClient] A hook to reject connections
+       * @param {Function} [options.WebSocket=WebSocket] Specifies the `WebSocket`
+       *     class to use. It must be the `WebSocket` class or class that extends it
+       * @param {Function} [callback] A listener for the `listening` event
+       */
+      constructor(options, callback) {
+        super();
+        options = {
+          allowSynchronousEvents: true,
+          autoPong: true,
+          maxBufferedChunks: 1024 * 1024,
+          maxFragments: 128 * 1024,
+          maxPayload: 100 * 1024 * 1024,
+          skipUTF8Validation: false,
+          perMessageDeflate: false,
+          handleProtocols: null,
+          clientTracking: true,
+          closeTimeout: CLOSE_TIMEOUT,
+          verifyClient: null,
+          noServer: false,
+          backlog: null,
+          // use default (511 as implemented in net.js)
+          server: null,
+          host: null,
+          path: null,
+          port: null,
+          WebSocket: WebSocket4,
+          ...options
+        };
+        if (options.port == null && !options.server && !options.noServer || options.port != null && (options.server || options.noServer) || options.server && options.noServer) {
+          throw new TypeError(
+            'One and only one of the "port", "server", or "noServer" options must be specified'
+          );
+        }
+        if (options.port != null) {
+          this._server = http2.createServer((req, res) => {
+            const body = http2.STATUS_CODES[426];
+            res.writeHead(426, {
+              "Content-Length": body.length,
+              "Content-Type": "text/plain"
+            });
+            res.end(body);
+          });
+          this._server.listen(
+            options.port,
+            options.host,
+            options.backlog,
+            callback
+          );
+        } else if (options.server) {
+          this._server = options.server;
+        }
+        if (this._server) {
+          const emitConnection = this.emit.bind(this, "connection");
+          this._removeListeners = addListeners(this._server, {
+            listening: this.emit.bind(this, "listening"),
+            error: this.emit.bind(this, "error"),
+            upgrade: (req, socket, head) => {
+              this.handleUpgrade(req, socket, head, emitConnection);
+            }
+          });
+        }
+        if (options.perMessageDeflate === true) options.perMessageDeflate = {};
+        if (options.clientTracking) {
+          this.clients = /* @__PURE__ */ new Set();
+          this._shouldEmitClose = false;
+        }
+        this.options = options;
+        this._state = RUNNING;
+      }
+      /**
+       * Returns the bound address, the address family name, and port of the server
+       * as reported by the operating system if listening on an IP socket.
+       * If the server is listening on a pipe or UNIX domain socket, the name is
+       * returned as a string.
+       *
+       * @return {(Object|String|null)} The address of the server
+       * @public
+       */
+      address() {
+        if (this.options.noServer) {
+          throw new Error('The server is operating in "noServer" mode');
+        }
+        if (!this._server) return null;
+        return this._server.address();
+      }
+      /**
+       * Stop the server from accepting new connections and emit the `'close'` event
+       * when all existing connections are closed.
+       *
+       * @param {Function} [cb] A one-time listener for the `'close'` event
+       * @public
+       */
+      close(cb) {
+        if (this._state === CLOSED) {
+          if (cb) {
+            this.once("close", () => {
+              cb(new Error("The server is not running"));
+            });
+          }
+          process.nextTick(emitClose, this);
+          return;
+        }
+        if (cb) this.once("close", cb);
+        if (this._state === CLOSING) return;
+        this._state = CLOSING;
+        if (this.options.noServer || this.options.server) {
+          if (this._server) {
+            this._removeListeners();
+            this._removeListeners = this._server = null;
+          }
+          if (this.clients) {
+            if (!this.clients.size) {
+              process.nextTick(emitClose, this);
+            } else {
+              this._shouldEmitClose = true;
+            }
+          } else {
+            process.nextTick(emitClose, this);
+          }
+        } else {
+          const server = this._server;
+          this._removeListeners();
+          this._removeListeners = this._server = null;
+          server.close(() => {
+            emitClose(this);
+          });
+        }
+      }
+      /**
+       * See if a given request should be handled by this server instance.
+       *
+       * @param {http.IncomingMessage} req Request object to inspect
+       * @return {Boolean} `true` if the request is valid, else `false`
+       * @public
+       */
+      shouldHandle(req) {
+        if (this.options.path) {
+          const index2 = req.url.indexOf("?");
+          const pathname = index2 !== -1 ? req.url.slice(0, index2) : req.url;
+          if (pathname !== this.options.path) return false;
+        }
+        return true;
+      }
+      /**
+       * Handle a HTTP Upgrade request.
+       *
+       * @param {http.IncomingMessage} req The request object
+       * @param {Duplex} socket The network socket between the server and client
+       * @param {Buffer} head The first packet of the upgraded stream
+       * @param {Function} cb Callback
+       * @public
+       */
+      handleUpgrade(req, socket, head, cb) {
+        socket.on("error", socketOnError);
+        const key = req.headers["sec-websocket-key"];
+        const upgrade = req.headers.upgrade;
+        const version4 = +req.headers["sec-websocket-version"];
+        if (req.method !== "GET") {
+          const message = "Invalid HTTP method";
+          abortHandshakeOrEmitwsClientError(this, req, socket, 405, message);
+          return;
+        }
+        if (upgrade === void 0 || upgrade.toLowerCase() !== "websocket") {
+          const message = "Invalid Upgrade header";
+          abortHandshakeOrEmitwsClientError(this, req, socket, 400, message);
+          return;
+        }
+        if (key === void 0 || !keyRegex.test(key)) {
+          const message = "Missing or invalid Sec-WebSocket-Key header";
+          abortHandshakeOrEmitwsClientError(this, req, socket, 400, message);
+          return;
+        }
+        if (version4 !== 13 && version4 !== 8) {
+          const message = "Missing or invalid Sec-WebSocket-Version header";
+          abortHandshakeOrEmitwsClientError(this, req, socket, 400, message, {
+            "Sec-WebSocket-Version": "13, 8"
+          });
+          return;
+        }
+        if (!this.shouldHandle(req)) {
+          abortHandshake(socket, 400);
+          return;
+        }
+        const secWebSocketProtocol = req.headers["sec-websocket-protocol"];
+        let protocols = /* @__PURE__ */ new Set();
+        if (secWebSocketProtocol !== void 0) {
+          try {
+            protocols = subprotocol2.parse(secWebSocketProtocol);
+          } catch (err) {
+            const message = "Invalid Sec-WebSocket-Protocol header";
+            abortHandshakeOrEmitwsClientError(this, req, socket, 400, message);
+            return;
+          }
+        }
+        const secWebSocketExtensions = req.headers["sec-websocket-extensions"];
+        const extensions = {};
+        if (this.options.perMessageDeflate && secWebSocketExtensions !== void 0) {
+          const perMessageDeflate = new PerMessageDeflate2({
+            ...this.options.perMessageDeflate,
+            isServer: true,
+            maxPayload: this.options.maxPayload
+          });
+          try {
+            const offers = extension2.parse(secWebSocketExtensions);
+            if (offers[PerMessageDeflate2.extensionName]) {
+              perMessageDeflate.accept(offers[PerMessageDeflate2.extensionName]);
+              extensions[PerMessageDeflate2.extensionName] = perMessageDeflate;
+            }
+          } catch (err) {
+            const message = "Invalid or unacceptable Sec-WebSocket-Extensions header";
+            abortHandshakeOrEmitwsClientError(this, req, socket, 400, message);
+            return;
+          }
+        }
+        if (this.options.verifyClient) {
+          const info = {
+            origin: req.headers[`${version4 === 8 ? "sec-websocket-origin" : "origin"}`],
+            secure: !!(req.socket.authorized || req.socket.encrypted),
+            req
+          };
+          if (this.options.verifyClient.length === 2) {
+            this.options.verifyClient(info, (verified, code, message, headers) => {
+              if (!verified) {
+                return abortHandshake(socket, code || 401, message, headers);
+              }
+              this.completeUpgrade(
+                extensions,
+                key,
+                protocols,
+                req,
+                socket,
+                head,
+                cb
+              );
+            });
+            return;
+          }
+          if (!this.options.verifyClient(info)) return abortHandshake(socket, 401);
+        }
+        this.completeUpgrade(extensions, key, protocols, req, socket, head, cb);
+      }
+      /**
+       * Upgrade the connection to WebSocket.
+       *
+       * @param {Object} extensions The accepted extensions
+       * @param {String} key The value of the `Sec-WebSocket-Key` header
+       * @param {Set} protocols The subprotocols
+       * @param {http.IncomingMessage} req The request object
+       * @param {Duplex} socket The network socket between the server and client
+       * @param {Buffer} head The first packet of the upgraded stream
+       * @param {Function} cb Callback
+       * @throws {Error} If called more than once with the same socket
+       * @private
+       */
+      completeUpgrade(extensions, key, protocols, req, socket, head, cb) {
+        if (!socket.readable || !socket.writable) return socket.destroy();
+        if (socket[kWebSocket]) {
+          throw new Error(
+            "server.handleUpgrade() was called more than once with the same socket, possibly due to a misconfiguration"
+          );
+        }
+        if (this._state > RUNNING) return abortHandshake(socket, 503);
+        const digest = createHash("sha1").update(key + GUID).digest("base64");
+        const headers = [
+          "HTTP/1.1 101 Switching Protocols",
+          "Upgrade: websocket",
+          "Connection: Upgrade",
+          `Sec-WebSocket-Accept: ${digest}`
+        ];
+        const ws = new this.options.WebSocket(null, void 0, this.options);
+        if (protocols.size) {
+          const protocol = this.options.handleProtocols ? this.options.handleProtocols(protocols, req) : protocols.values().next().value;
+          if (protocol) {
+            headers.push(`Sec-WebSocket-Protocol: ${protocol}`);
+            ws._protocol = protocol;
+          }
+        }
+        if (extensions[PerMessageDeflate2.extensionName]) {
+          const params = extensions[PerMessageDeflate2.extensionName].params;
+          const value = extension2.format({
+            [PerMessageDeflate2.extensionName]: [params]
+          });
+          headers.push(`Sec-WebSocket-Extensions: ${value}`);
+          ws._extensions = extensions;
+        }
+        this.emit("headers", headers, req);
+        socket.write(headers.concat("\r\n").join("\r\n"));
+        socket.removeListener("error", socketOnError);
+        ws.setSocket(socket, head, {
+          allowSynchronousEvents: this.options.allowSynchronousEvents,
+          maxBufferedChunks: this.options.maxBufferedChunks,
+          maxFragments: this.options.maxFragments,
+          maxPayload: this.options.maxPayload,
+          skipUTF8Validation: this.options.skipUTF8Validation
+        });
+        if (this.clients) {
+          this.clients.add(ws);
+          ws.on("close", () => {
+            this.clients.delete(ws);
+            if (this._shouldEmitClose && !this.clients.size) {
+              process.nextTick(emitClose, this);
+            }
+          });
+        }
+        cb(ws, req);
+      }
+    };
+    module.exports = WebSocketServer2;
+    function addListeners(server, map) {
+      for (const event of Object.keys(map)) server.on(event, map[event]);
+      return function removeListeners() {
+        for (const event of Object.keys(map)) {
+          server.removeListener(event, map[event]);
+        }
+      };
+    }
+    function emitClose(server) {
+      server._state = CLOSED;
+      server.emit("close");
+    }
+    function socketOnError() {
+      this.destroy();
+    }
+    function abortHandshake(socket, code, message, headers) {
+      message = message || http2.STATUS_CODES[code];
+      headers = {
+        Connection: "close",
+        "Content-Type": "text/html",
+        "Content-Length": Buffer.byteLength(message),
+        ...headers
+      };
+      socket.once("finish", socket.destroy);
+      socket.end(
+        `HTTP/1.1 ${code} ${http2.STATUS_CODES[code]}\r
+` + Object.keys(headers).map((h) => `${h}: ${headers[h]}`).join("\r\n") + "\r\n\r\n" + message
+      );
+    }
+    function abortHandshakeOrEmitwsClientError(server, req, socket, code, message, headers) {
+      if (server.listenerCount("wsClientError")) {
+        const err = new Error(message);
+        Error.captureStackTrace(err, abortHandshakeOrEmitwsClientError);
+        server.emit("wsClientError", err, socket, req);
+      } else {
+        abortHandshake(socket, code, message, headers);
+      }
+    }
+  }
+});
+
+// node_modules/.pnpm/ws@8.21.0/node_modules/ws/wrapper.mjs
+var wrapper_exports = {};
+__export(wrapper_exports, {
+  PerMessageDeflate: () => import_permessage_deflate.default,
+  Receiver: () => import_receiver.default,
+  Sender: () => import_sender.default,
+  WebSocket: () => import_websocket.default,
+  WebSocketServer: () => import_websocket_server.default,
+  createWebSocketStream: () => import_stream.default,
+  default: () => wrapper_default,
+  extension: () => import_extension.default,
+  subprotocol: () => import_subprotocol.default
+});
+var import_stream, import_extension, import_permessage_deflate, import_receiver, import_sender, import_subprotocol, import_websocket, import_websocket_server, wrapper_default;
+var init_wrapper = __esm({
+  "node_modules/.pnpm/ws@8.21.0/node_modules/ws/wrapper.mjs"() {
+    import_stream = __toESM(require_stream(), 1);
+    import_extension = __toESM(require_extension(), 1);
+    import_permessage_deflate = __toESM(require_permessage_deflate(), 1);
+    import_receiver = __toESM(require_receiver(), 1);
+    import_sender = __toESM(require_sender(), 1);
+    import_subprotocol = __toESM(require_subprotocol(), 1);
+    import_websocket = __toESM(require_websocket(), 1);
+    import_websocket_server = __toESM(require_websocket_server(), 1);
+    wrapper_default = import_websocket.default;
+  }
+});
+
+// node_modules/.pnpm/isows@1.0.7_ws@8.21.0/node_modules/isows/_esm/utils.js
+function getNativeWebSocket() {
+  if (typeof WebSocket !== "undefined")
+    return WebSocket;
+  if (typeof global.WebSocket !== "undefined")
+    return global.WebSocket;
+  if (typeof window.WebSocket !== "undefined")
+    return window.WebSocket;
+  if (typeof self.WebSocket !== "undefined")
+    return self.WebSocket;
+  throw new Error("`WebSocket` is not supported in this environment");
+}
+var init_utils6 = __esm({
+  "node_modules/.pnpm/isows@1.0.7_ws@8.21.0/node_modules/isows/_esm/utils.js"() {
+  }
+});
+
+// node_modules/.pnpm/isows@1.0.7_ws@8.21.0/node_modules/isows/_esm/index.js
+var esm_exports = {};
+__export(esm_exports, {
+  WebSocket: () => WebSocket3
+});
+var WebSocket3;
+var init_esm = __esm({
+  "node_modules/.pnpm/isows@1.0.7_ws@8.21.0/node_modules/isows/_esm/index.js"() {
+    init_wrapper();
+    init_utils6();
+    WebSocket3 = (() => {
+      try {
+        return getNativeWebSocket();
+      } catch {
+        if (import_websocket.default)
+          return import_websocket.default;
+        return wrapper_exports;
+      }
+    })();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/rpc/webSocket.js
+async function getWebSocketRpcClient(url, options = {}) {
+  const { keepAlive, reconnect } = options;
+  return getSocketRpcClient({
+    async getSocket({ onClose, onError, onOpen, onResponse }) {
+      const WebSocket4 = await Promise.resolve().then(() => (init_esm(), esm_exports)).then((module) => module.WebSocket);
+      const socket = new WebSocket4(url);
+      function onClose_() {
+        socket.removeEventListener("close", onClose_);
+        socket.removeEventListener("message", onMessage);
+        socket.removeEventListener("error", onError);
+        socket.removeEventListener("open", onOpen);
+        onClose();
+      }
+      function onMessage({ data }) {
+        if (typeof data === "string" && data.trim().length === 0)
+          return;
+        try {
+          const _data = JSON.parse(data);
+          onResponse(_data);
+        } catch (error) {
+          onError(error);
+        }
+      }
+      socket.addEventListener("close", onClose_);
+      socket.addEventListener("message", onMessage);
+      socket.addEventListener("error", onError);
+      socket.addEventListener("open", onOpen);
+      if (socket.readyState === WebSocket4.CONNECTING) {
+        await new Promise((resolve, reject) => {
+          if (!socket)
+            return;
+          socket.onopen = resolve;
+          socket.onerror = reject;
+        });
+      }
+      const { close: close_ } = socket;
+      return Object.assign(socket, {
+        close() {
+          close_.bind(socket)();
+          onClose_();
+        },
+        ping() {
+          try {
+            if (socket.readyState === socket.CLOSED || socket.readyState === socket.CLOSING)
+              throw new WebSocketRequestError({
+                url: socket.url,
+                cause: new SocketClosedError({ url: socket.url })
+              });
+            const body = {
+              jsonrpc: "2.0",
+              id: null,
+              method: "net_version",
+              params: []
+            };
+            socket.send(JSON.stringify(body));
+          } catch (error) {
+            onError(error);
+          }
+        },
+        request({ body }) {
+          if (socket.readyState === socket.CLOSED || socket.readyState === socket.CLOSING)
+            throw new WebSocketRequestError({
+              body,
+              url: socket.url,
+              cause: new SocketClosedError({ url: socket.url })
+            });
+          return socket.send(JSON.stringify(body));
+        }
+      });
+    },
+    keepAlive,
+    reconnect,
+    url
+  });
+}
+var init_webSocket = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/rpc/webSocket.js"() {
+    init_request();
+    init_socket();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/rpc/compat.js
+async function getSocket(url) {
+  const client2 = await getWebSocketRpcClient(url);
+  return Object.assign(client2.socket, {
+    requests: client2.requests,
+    subscriptions: client2.subscriptions
+  });
+}
+var init_compat = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/rpc/compat.js"() {
+    init_webSocket();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/constants/strings.js
-var presignMessagePrefix = "Ethereum Signed Message:\n";
+var presignMessagePrefix;
+var init_strings = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/constants/strings.js"() {
+    presignMessagePrefix = "Ethereum Signed Message:\n";
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/signature/toPrefixedMessage.js
-init_concat();
-init_size();
-init_toHex();
 function toPrefixedMessage(message_) {
   const message = (() => {
     if (typeof message_ === "string")
@@ -15205,68 +22218,72 @@ function toPrefixedMessage(message_) {
   const prefix = stringToHex(`${presignMessagePrefix}${size(message)}`);
   return concat([prefix, message]);
 }
+var init_toPrefixedMessage = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/signature/toPrefixedMessage.js"() {
+    init_strings();
+    init_concat();
+    init_size();
+    init_toHex();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/signature/hashMessage.js
 function hashMessage(message, to_) {
   return keccak256(toPrefixedMessage(message), to_);
 }
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/signature/hashTypedData.js
-init_encodeAbiParameters();
-init_concat();
-init_toHex();
-init_keccak256();
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/typedData.js
-init_abi();
-init_address();
+var init_hashMessage = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/signature/hashMessage.js"() {
+    init_keccak256();
+    init_toPrefixedMessage();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/errors/typedData.js
-init_stringify();
-init_base();
-var InvalidDomainError = class extends BaseError2 {
-  constructor({ domain }) {
-    super(`Invalid domain "${stringify(domain)}".`, {
-      metaMessages: ["Must be a valid EIP-712 domain."],
-      name: "InvalidDomainError"
-    });
+var InvalidDomainError, InvalidPrimaryTypeError, InvalidStructTypeError, InvalidTypedDataTypeError;
+var init_typedData = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/errors/typedData.js"() {
+    init_stringify();
+    init_base();
+    InvalidDomainError = class extends BaseError2 {
+      constructor({ domain }) {
+        super(`Invalid domain "${stringify(domain)}".`, {
+          metaMessages: ["Must be a valid EIP-712 domain."],
+          name: "InvalidDomainError"
+        });
+      }
+    };
+    InvalidPrimaryTypeError = class extends BaseError2 {
+      constructor({ primaryType, types }) {
+        super(`Invalid primary type \`${primaryType}\` must be one of \`${JSON.stringify(Object.keys(types))}\`.`, {
+          docsPath: "/api/glossary/Errors#typeddatainvalidprimarytypeerror",
+          metaMessages: ["Check that the primary type is a key in `types`."],
+          name: "InvalidPrimaryTypeError"
+        });
+      }
+    };
+    InvalidStructTypeError = class extends BaseError2 {
+      constructor({ type }) {
+        super(`Struct type "${type}" is invalid.`, {
+          metaMessages: [
+            'Struct type must contain only letters, digits, "_", "$" and ":", and must not be a Solidity type.'
+          ],
+          name: "InvalidStructTypeError"
+        });
+      }
+    };
+    InvalidTypedDataTypeError = class extends BaseError2 {
+      constructor({ type }) {
+        const isAlias = /^u?int(\[[0-9]*\])*$/.test(type);
+        super(`Type "${type}" is not a valid EIP-712 type.`, {
+          metaMessages: isAlias ? [`Use "${type.replace(/^(u?int)/, "$&256")}" instead.`] : void 0,
+          name: "InvalidTypedDataTypeError"
+        });
+      }
+    };
   }
-};
-var InvalidPrimaryTypeError = class extends BaseError2 {
-  constructor({ primaryType, types }) {
-    super(`Invalid primary type \`${primaryType}\` must be one of \`${JSON.stringify(Object.keys(types))}\`.`, {
-      docsPath: "/api/glossary/Errors#typeddatainvalidprimarytypeerror",
-      metaMessages: ["Check that the primary type is a key in `types`."],
-      name: "InvalidPrimaryTypeError"
-    });
-  }
-};
-var InvalidStructTypeError = class extends BaseError2 {
-  constructor({ type }) {
-    super(`Struct type "${type}" is invalid.`, {
-      metaMessages: [
-        'Struct type must contain only letters, digits, "_", "$" and ":", and must not be a Solidity type.'
-      ],
-      name: "InvalidStructTypeError"
-    });
-  }
-};
-var InvalidTypedDataTypeError = class extends BaseError2 {
-  constructor({ type }) {
-    const isAlias = /^u?int(\[[0-9]*\])*$/.test(type);
-    super(`Type "${type}" is not a valid EIP-712 type.`, {
-      metaMessages: isAlias ? [`Use "${type.replace(/^(u?int)/, "$&256")}" instead.`] : void 0,
-      name: "InvalidTypedDataTypeError"
-    });
-  }
-};
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/typedData.js
-init_isAddress();
-init_size();
-init_toHex();
-init_regex2();
-init_stringify();
 function serializeTypedData(parameters) {
   const { domain: domain_, message: message_, primaryType, types } = parameters;
   const normalizeData = (struct, data_) => {
@@ -15350,6 +22367,14 @@ function getTypesForEIP712Domain({ domain }) {
     domain?.salt != null && { name: "salt", type: "bytes32" }
   ].filter(Boolean);
 }
+function domainSeparator({ domain }) {
+  return hashDomain({
+    domain,
+    types: {
+      EIP712Domain: getTypesForEIP712Domain({ domain })
+    }
+  });
+}
 function validateField2(type, types) {
   const baseType = type.replace(/(\[[0-9]*\])+$/, "");
   if (baseType === "int" || baseType === "uint")
@@ -15364,6 +22389,19 @@ function validateReference(type) {
   if (!/^[A-Za-z0-9_$:]+$/.test(type) || type === "address" || type === "bool" || type === "string" || /^(u?int|bytes)[0-9]*$/.test(type))
     throw new InvalidStructTypeError({ type });
 }
+var init_typedData2 = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/typedData.js"() {
+    init_abi();
+    init_address();
+    init_typedData();
+    init_isAddress();
+    init_size();
+    init_toHex();
+    init_regex2();
+    init_hashTypedData();
+    init_stringify();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/signature/hashTypedData.js
 function hashTypedData(parameters) {
@@ -15473,86 +22511,110 @@ function encodeField({ types, name, type, value }) {
   }
   return [{ type }, value];
 }
-
-// node_modules/.pnpm/ox@0.14.67_typescript@5.9.3_zod@3.25.76/node_modules/ox/_esm/erc8010/SignatureErc8010.js
-var SignatureErc8010_exports = {};
-__export(SignatureErc8010_exports, {
-  InvalidWrappedSignatureError: () => InvalidWrappedSignatureError,
-  assert: () => assert6,
-  from: () => from10,
-  magicBytes: () => magicBytes,
-  suffixParameters: () => suffixParameters,
-  unwrap: () => unwrap,
-  validate: () => validate4,
-  wrap: () => wrap
+var init_hashTypedData = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/signature/hashTypedData.js"() {
+    init_encodeAbiParameters();
+    init_concat();
+    init_toHex();
+    init_keccak256();
+    init_typedData2();
+  }
 });
 
-// node_modules/.pnpm/ox@0.14.67_typescript@5.9.3_zod@3.25.76/node_modules/ox/_esm/core/AbiParameters.js
-init_exports();
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/constants/bytes.js
+var erc6492MagicBytes, zeroHash;
+var init_bytes2 = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/constants/bytes.js"() {
+    erc6492MagicBytes = "0x6492649264926492649264926492649264926492649264926492649264926492";
+    zeroHash = "0x0000000000000000000000000000000000000000000000000000000000000000";
+  }
+});
 
-// node_modules/.pnpm/ox@0.14.67_typescript@5.9.3_zod@3.25.76/node_modules/ox/_esm/core/Address.js
-init_Bytes();
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/signature/isErc6492Signature.js
+function isErc6492Signature(signature) {
+  return sliceHex(signature, -32) === erc6492MagicBytes;
+}
+var init_isErc6492Signature = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/signature/isErc6492Signature.js"() {
+    init_bytes2();
+    init_slice();
+  }
+});
 
 // node_modules/.pnpm/ox@0.14.67_typescript@5.9.3_zod@3.25.76/node_modules/ox/_esm/core/internal/lru.js
-var LruMap2 = class extends Map {
-  constructor(size5) {
-    super();
-    Object.defineProperty(this, "maxSize", {
-      enumerable: true,
-      configurable: true,
-      writable: true,
-      value: void 0
-    });
-    this.maxSize = size5;
+var LruMap2;
+var init_lru2 = __esm({
+  "node_modules/.pnpm/ox@0.14.67_typescript@5.9.3_zod@3.25.76/node_modules/ox/_esm/core/internal/lru.js"() {
+    LruMap2 = class extends Map {
+      constructor(size5) {
+        super();
+        Object.defineProperty(this, "maxSize", {
+          enumerable: true,
+          configurable: true,
+          writable: true,
+          value: void 0
+        });
+        this.maxSize = size5;
+      }
+      get(key) {
+        const value = super.get(key);
+        if (super.has(key) && value !== void 0) {
+          this.delete(key);
+          super.set(key, value);
+        }
+        return value;
+      }
+      set(key, value) {
+        super.set(key, value);
+        if (this.maxSize && this.size > this.maxSize) {
+          const firstKey = this.keys().next().value;
+          if (firstKey)
+            this.delete(firstKey);
+        }
+        return this;
+      }
+    };
   }
-  get(key) {
-    const value = super.get(key);
-    if (super.has(key) && value !== void 0) {
-      this.delete(key);
-      super.set(key, value);
-    }
-    return value;
-  }
-  set(key, value) {
-    super.set(key, value);
-    if (this.maxSize && this.size > this.maxSize) {
-      const firstKey = this.keys().next().value;
-      if (firstKey)
-        this.delete(firstKey);
-    }
-    return this;
-  }
-};
+});
 
 // node_modules/.pnpm/ox@0.14.67_typescript@5.9.3_zod@3.25.76/node_modules/ox/_esm/core/internal/caches.js
-var caches = {
-  checksum: /* @__PURE__ */ new LruMap2(8192),
-  signatureHash: /* @__PURE__ */ new LruMap2(8192)
-};
+var caches;
+var init_caches = __esm({
+  "node_modules/.pnpm/ox@0.14.67_typescript@5.9.3_zod@3.25.76/node_modules/ox/_esm/core/internal/caches.js"() {
+    init_lru2();
+    caches = {
+      checksum: /* @__PURE__ */ new LruMap2(8192),
+      signatureHash: /* @__PURE__ */ new LruMap2(8192)
+    };
+  }
+});
 
 // node_modules/.pnpm/ox@0.14.67_typescript@5.9.3_zod@3.25.76/node_modules/ox/_esm/core/Caches.js
-var checksum = caches.checksum;
-
-// node_modules/.pnpm/ox@0.14.67_typescript@5.9.3_zod@3.25.76/node_modules/ox/_esm/core/Address.js
-init_Errors();
+var checksum;
+var init_Caches = __esm({
+  "node_modules/.pnpm/ox@0.14.67_typescript@5.9.3_zod@3.25.76/node_modules/ox/_esm/core/Caches.js"() {
+    init_caches();
+    checksum = caches.checksum;
+  }
+});
 
 // node_modules/.pnpm/ox@0.14.67_typescript@5.9.3_zod@3.25.76/node_modules/ox/_esm/core/Hash.js
-init_sha3();
-init_Bytes();
-init_Hex();
 function keccak2562(value, options = {}) {
   const { as = typeof value === "string" ? "Hex" : "Bytes" } = options;
   const bytes = keccak_256(from2(value));
   if (as === "Bytes")
     return bytes;
-  return fromBytes(bytes);
+  return fromBytes2(bytes);
 }
+var init_Hash = __esm({
+  "node_modules/.pnpm/ox@0.14.67_typescript@5.9.3_zod@3.25.76/node_modules/ox/_esm/core/Hash.js"() {
+    init_sha3();
+    init_Bytes();
+    init_Hex();
+  }
+});
 
 // node_modules/.pnpm/ox@0.14.67_typescript@5.9.3_zod@3.25.76/node_modules/ox/_esm/core/PublicKey.js
-init_Bytes();
-init_Errors();
-init_Hex();
-init_Json();
 function assert3(publicKey, options = {}) {
   const { compressed } = options;
   const { prefix, x, y } = publicKey;
@@ -15577,9 +22639,9 @@ function assert3(publicKey, options = {}) {
 function from4(value) {
   const publicKey = (() => {
     if (validate2(value))
-      return fromHex2(value);
+      return fromHex3(value);
     if (validate(value))
-      return fromBytes3(value);
+      return fromBytes4(value);
     const { prefix, x, y } = value;
     if (typeof x === "bigint" && typeof y === "bigint")
       return { prefix: prefix ?? 4, x, y };
@@ -15588,10 +22650,10 @@ function from4(value) {
   assert3(publicKey);
   return publicKey;
 }
-function fromBytes3(publicKey) {
-  return fromHex2(fromBytes(publicKey));
+function fromBytes4(publicKey) {
+  return fromHex3(fromBytes2(publicKey));
 }
-function fromHex2(publicKey) {
+function fromHex3(publicKey) {
   if (publicKey.length !== 132 && publicKey.length !== 130 && publicKey.length !== 68)
     throw new InvalidSerializedSizeError({ publicKey });
   if (publicKey.length === 130) {
@@ -15632,77 +22694,85 @@ function toHex2(publicKey, options = {}) {
   );
   return publicKey_;
 }
-var InvalidError = class extends BaseError3 {
-  constructor({ publicKey }) {
-    super(`Value \`${stringify2(publicKey)}\` is not a valid public key.`, {
-      metaMessages: [
-        "Public key must contain:",
-        "- an `x` and `prefix` value (compressed)",
-        "- an `x`, `y`, and `prefix` value (uncompressed)"
-      ]
-    });
-    Object.defineProperty(this, "name", {
-      enumerable: true,
-      configurable: true,
-      writable: true,
-      value: "PublicKey.InvalidError"
-    });
+var InvalidError, InvalidPrefixError, InvalidCompressedPrefixError, InvalidUncompressedPrefixError, InvalidSerializedSizeError;
+var init_PublicKey = __esm({
+  "node_modules/.pnpm/ox@0.14.67_typescript@5.9.3_zod@3.25.76/node_modules/ox/_esm/core/PublicKey.js"() {
+    init_Bytes();
+    init_Errors();
+    init_Hex();
+    init_Json();
+    InvalidError = class extends BaseError3 {
+      constructor({ publicKey }) {
+        super(`Value \`${stringify2(publicKey)}\` is not a valid public key.`, {
+          metaMessages: [
+            "Public key must contain:",
+            "- an `x` and `prefix` value (compressed)",
+            "- an `x`, `y`, and `prefix` value (uncompressed)"
+          ]
+        });
+        Object.defineProperty(this, "name", {
+          enumerable: true,
+          configurable: true,
+          writable: true,
+          value: "PublicKey.InvalidError"
+        });
+      }
+    };
+    InvalidPrefixError = class extends BaseError3 {
+      constructor({ prefix, cause }) {
+        super(`Prefix "${prefix}" is invalid.`, {
+          cause
+        });
+        Object.defineProperty(this, "name", {
+          enumerable: true,
+          configurable: true,
+          writable: true,
+          value: "PublicKey.InvalidPrefixError"
+        });
+      }
+    };
+    InvalidCompressedPrefixError = class extends BaseError3 {
+      constructor() {
+        super("Prefix must be 2 or 3 for compressed public keys.");
+        Object.defineProperty(this, "name", {
+          enumerable: true,
+          configurable: true,
+          writable: true,
+          value: "PublicKey.InvalidCompressedPrefixError"
+        });
+      }
+    };
+    InvalidUncompressedPrefixError = class extends BaseError3 {
+      constructor() {
+        super("Prefix must be 4 for uncompressed public keys.");
+        Object.defineProperty(this, "name", {
+          enumerable: true,
+          configurable: true,
+          writable: true,
+          value: "PublicKey.InvalidUncompressedPrefixError"
+        });
+      }
+    };
+    InvalidSerializedSizeError = class extends BaseError3 {
+      constructor({ publicKey }) {
+        super(`Value \`${publicKey}\` is an invalid public key size.`, {
+          metaMessages: [
+            "Expected: 33 bytes (compressed + prefix), 64 bytes (uncompressed) or 65 bytes (uncompressed + prefix).",
+            `Received ${size3(from3(publicKey))} bytes.`
+          ]
+        });
+        Object.defineProperty(this, "name", {
+          enumerable: true,
+          configurable: true,
+          writable: true,
+          value: "PublicKey.InvalidSerializedSizeError"
+        });
+      }
+    };
   }
-};
-var InvalidPrefixError = class extends BaseError3 {
-  constructor({ prefix, cause }) {
-    super(`Prefix "${prefix}" is invalid.`, {
-      cause
-    });
-    Object.defineProperty(this, "name", {
-      enumerable: true,
-      configurable: true,
-      writable: true,
-      value: "PublicKey.InvalidPrefixError"
-    });
-  }
-};
-var InvalidCompressedPrefixError = class extends BaseError3 {
-  constructor() {
-    super("Prefix must be 2 or 3 for compressed public keys.");
-    Object.defineProperty(this, "name", {
-      enumerable: true,
-      configurable: true,
-      writable: true,
-      value: "PublicKey.InvalidCompressedPrefixError"
-    });
-  }
-};
-var InvalidUncompressedPrefixError = class extends BaseError3 {
-  constructor() {
-    super("Prefix must be 4 for uncompressed public keys.");
-    Object.defineProperty(this, "name", {
-      enumerable: true,
-      configurable: true,
-      writable: true,
-      value: "PublicKey.InvalidUncompressedPrefixError"
-    });
-  }
-};
-var InvalidSerializedSizeError = class extends BaseError3 {
-  constructor({ publicKey }) {
-    super(`Value \`${publicKey}\` is an invalid public key size.`, {
-      metaMessages: [
-        "Expected: 33 bytes (compressed + prefix), 64 bytes (uncompressed) or 65 bytes (uncompressed + prefix).",
-        `Received ${size3(from3(publicKey))} bytes.`
-      ]
-    });
-    Object.defineProperty(this, "name", {
-      enumerable: true,
-      configurable: true,
-      writable: true,
-      value: "PublicKey.InvalidSerializedSizeError"
-    });
-  }
-};
+});
 
 // node_modules/.pnpm/ox@0.14.67_typescript@5.9.3_zod@3.25.76/node_modules/ox/_esm/core/Address.js
-var addressRegex2 = /^0x[a-fA-F0-9]{40}$/;
 function assert4(value, options = {}) {
   const { strict = true } = options;
   if (!addressRegex2.test(value))
@@ -15760,152 +22830,158 @@ function validate3(address, options = {}) {
     return false;
   }
 }
-var InvalidAddressError2 = class extends BaseError3 {
-  constructor({ address, cause }) {
-    super(`Address "${address}" is invalid.`, {
-      cause
-    });
-    Object.defineProperty(this, "name", {
-      enumerable: true,
-      configurable: true,
-      writable: true,
-      value: "Address.InvalidAddressError"
-    });
+var addressRegex2, InvalidAddressError2, InvalidInputError, InvalidChecksumError;
+var init_Address = __esm({
+  "node_modules/.pnpm/ox@0.14.67_typescript@5.9.3_zod@3.25.76/node_modules/ox/_esm/core/Address.js"() {
+    init_Bytes();
+    init_Caches();
+    init_Errors();
+    init_Hash();
+    init_PublicKey();
+    addressRegex2 = /^0x[a-fA-F0-9]{40}$/;
+    InvalidAddressError2 = class extends BaseError3 {
+      constructor({ address, cause }) {
+        super(`Address "${address}" is invalid.`, {
+          cause
+        });
+        Object.defineProperty(this, "name", {
+          enumerable: true,
+          configurable: true,
+          writable: true,
+          value: "Address.InvalidAddressError"
+        });
+      }
+    };
+    InvalidInputError = class extends BaseError3 {
+      constructor() {
+        super("Address is not a 20 byte (40 hexadecimal character) value.");
+        Object.defineProperty(this, "name", {
+          enumerable: true,
+          configurable: true,
+          writable: true,
+          value: "Address.InvalidInputError"
+        });
+      }
+    };
+    InvalidChecksumError = class extends BaseError3 {
+      constructor() {
+        super("Address does not match its checksum counterpart.");
+        Object.defineProperty(this, "name", {
+          enumerable: true,
+          configurable: true,
+          writable: true,
+          value: "Address.InvalidChecksumError"
+        });
+      }
+    };
   }
-};
-var InvalidInputError = class extends BaseError3 {
-  constructor() {
-    super("Address is not a 20 byte (40 hexadecimal character) value.");
-    Object.defineProperty(this, "name", {
-      enumerable: true,
-      configurable: true,
-      writable: true,
-      value: "Address.InvalidInputError"
-    });
-  }
-};
-var InvalidChecksumError = class extends BaseError3 {
-  constructor() {
-    super("Address does not match its checksum counterpart.");
-    Object.defineProperty(this, "name", {
-      enumerable: true,
-      configurable: true,
-      writable: true,
-      value: "Address.InvalidChecksumError"
-    });
-  }
-};
-
-// node_modules/.pnpm/ox@0.14.67_typescript@5.9.3_zod@3.25.76/node_modules/ox/_esm/core/AbiParameters.js
-init_Bytes();
-init_Errors();
-init_Hex();
-
-// node_modules/.pnpm/ox@0.14.67_typescript@5.9.3_zod@3.25.76/node_modules/ox/_esm/core/internal/abiParameters.js
-init_Bytes();
-init_Errors();
-init_Hex();
+});
 
 // node_modules/.pnpm/ox@0.14.67_typescript@5.9.3_zod@3.25.76/node_modules/ox/_esm/core/Solidity.js
-var arrayRegex = /^(.*)\[([0-9]*)\]$/;
-var bytesRegex3 = /^bytes([1-9]|1[0-9]|2[0-9]|3[0-2])?$/;
-var integerRegex3 = /^(u?int)(8|16|24|32|40|48|56|64|72|80|88|96|104|112|120|128|136|144|152|160|168|176|184|192|200|208|216|224|232|240|248|256)?$/;
-var maxInt82 = 2n ** (8n - 1n) - 1n;
-var maxInt162 = 2n ** (16n - 1n) - 1n;
-var maxInt242 = 2n ** (24n - 1n) - 1n;
-var maxInt322 = 2n ** (32n - 1n) - 1n;
-var maxInt402 = 2n ** (40n - 1n) - 1n;
-var maxInt482 = 2n ** (48n - 1n) - 1n;
-var maxInt562 = 2n ** (56n - 1n) - 1n;
-var maxInt642 = 2n ** (64n - 1n) - 1n;
-var maxInt722 = 2n ** (72n - 1n) - 1n;
-var maxInt802 = 2n ** (80n - 1n) - 1n;
-var maxInt882 = 2n ** (88n - 1n) - 1n;
-var maxInt962 = 2n ** (96n - 1n) - 1n;
-var maxInt1042 = 2n ** (104n - 1n) - 1n;
-var maxInt1122 = 2n ** (112n - 1n) - 1n;
-var maxInt1202 = 2n ** (120n - 1n) - 1n;
-var maxInt1282 = 2n ** (128n - 1n) - 1n;
-var maxInt1362 = 2n ** (136n - 1n) - 1n;
-var maxInt1442 = 2n ** (144n - 1n) - 1n;
-var maxInt1522 = 2n ** (152n - 1n) - 1n;
-var maxInt1602 = 2n ** (160n - 1n) - 1n;
-var maxInt1682 = 2n ** (168n - 1n) - 1n;
-var maxInt1762 = 2n ** (176n - 1n) - 1n;
-var maxInt1842 = 2n ** (184n - 1n) - 1n;
-var maxInt1922 = 2n ** (192n - 1n) - 1n;
-var maxInt2002 = 2n ** (200n - 1n) - 1n;
-var maxInt2082 = 2n ** (208n - 1n) - 1n;
-var maxInt2162 = 2n ** (216n - 1n) - 1n;
-var maxInt2242 = 2n ** (224n - 1n) - 1n;
-var maxInt2322 = 2n ** (232n - 1n) - 1n;
-var maxInt2402 = 2n ** (240n - 1n) - 1n;
-var maxInt2482 = 2n ** (248n - 1n) - 1n;
-var maxInt2562 = 2n ** (256n - 1n) - 1n;
-var minInt82 = -(2n ** (8n - 1n));
-var minInt162 = -(2n ** (16n - 1n));
-var minInt242 = -(2n ** (24n - 1n));
-var minInt322 = -(2n ** (32n - 1n));
-var minInt402 = -(2n ** (40n - 1n));
-var minInt482 = -(2n ** (48n - 1n));
-var minInt562 = -(2n ** (56n - 1n));
-var minInt642 = -(2n ** (64n - 1n));
-var minInt722 = -(2n ** (72n - 1n));
-var minInt802 = -(2n ** (80n - 1n));
-var minInt882 = -(2n ** (88n - 1n));
-var minInt962 = -(2n ** (96n - 1n));
-var minInt1042 = -(2n ** (104n - 1n));
-var minInt1122 = -(2n ** (112n - 1n));
-var minInt1202 = -(2n ** (120n - 1n));
-var minInt1282 = -(2n ** (128n - 1n));
-var minInt1362 = -(2n ** (136n - 1n));
-var minInt1442 = -(2n ** (144n - 1n));
-var minInt1522 = -(2n ** (152n - 1n));
-var minInt1602 = -(2n ** (160n - 1n));
-var minInt1682 = -(2n ** (168n - 1n));
-var minInt1762 = -(2n ** (176n - 1n));
-var minInt1842 = -(2n ** (184n - 1n));
-var minInt1922 = -(2n ** (192n - 1n));
-var minInt2002 = -(2n ** (200n - 1n));
-var minInt2082 = -(2n ** (208n - 1n));
-var minInt2162 = -(2n ** (216n - 1n));
-var minInt2242 = -(2n ** (224n - 1n));
-var minInt2322 = -(2n ** (232n - 1n));
-var minInt2402 = -(2n ** (240n - 1n));
-var minInt2482 = -(2n ** (248n - 1n));
-var minInt2562 = -(2n ** (256n - 1n));
-var maxUint82 = 2n ** 8n - 1n;
-var maxUint162 = 2n ** 16n - 1n;
-var maxUint242 = 2n ** 24n - 1n;
-var maxUint322 = 2n ** 32n - 1n;
-var maxUint402 = 2n ** 40n - 1n;
-var maxUint482 = 2n ** 48n - 1n;
-var maxUint562 = 2n ** 56n - 1n;
-var maxUint642 = 2n ** 64n - 1n;
-var maxUint722 = 2n ** 72n - 1n;
-var maxUint802 = 2n ** 80n - 1n;
-var maxUint882 = 2n ** 88n - 1n;
-var maxUint962 = 2n ** 96n - 1n;
-var maxUint1042 = 2n ** 104n - 1n;
-var maxUint1122 = 2n ** 112n - 1n;
-var maxUint1202 = 2n ** 120n - 1n;
-var maxUint1282 = 2n ** 128n - 1n;
-var maxUint1362 = 2n ** 136n - 1n;
-var maxUint1442 = 2n ** 144n - 1n;
-var maxUint1522 = 2n ** 152n - 1n;
-var maxUint1602 = 2n ** 160n - 1n;
-var maxUint1682 = 2n ** 168n - 1n;
-var maxUint1762 = 2n ** 176n - 1n;
-var maxUint1842 = 2n ** 184n - 1n;
-var maxUint1922 = 2n ** 192n - 1n;
-var maxUint2002 = 2n ** 200n - 1n;
-var maxUint2082 = 2n ** 208n - 1n;
-var maxUint2162 = 2n ** 216n - 1n;
-var maxUint2242 = 2n ** 224n - 1n;
-var maxUint2322 = 2n ** 232n - 1n;
-var maxUint2402 = 2n ** 240n - 1n;
-var maxUint2482 = 2n ** 248n - 1n;
-var maxUint2562 = 2n ** 256n - 1n;
+var arrayRegex2, bytesRegex3, integerRegex3, maxInt82, maxInt162, maxInt242, maxInt322, maxInt402, maxInt482, maxInt562, maxInt642, maxInt722, maxInt802, maxInt882, maxInt962, maxInt1042, maxInt1122, maxInt1202, maxInt1282, maxInt1362, maxInt1442, maxInt1522, maxInt1602, maxInt1682, maxInt1762, maxInt1842, maxInt1922, maxInt2002, maxInt2082, maxInt2162, maxInt2242, maxInt2322, maxInt2402, maxInt2482, maxInt2562, minInt82, minInt162, minInt242, minInt322, minInt402, minInt482, minInt562, minInt642, minInt722, minInt802, minInt882, minInt962, minInt1042, minInt1122, minInt1202, minInt1282, minInt1362, minInt1442, minInt1522, minInt1602, minInt1682, minInt1762, minInt1842, minInt1922, minInt2002, minInt2082, minInt2162, minInt2242, minInt2322, minInt2402, minInt2482, minInt2562, maxUint82, maxUint162, maxUint242, maxUint322, maxUint402, maxUint482, maxUint562, maxUint642, maxUint722, maxUint802, maxUint882, maxUint962, maxUint1042, maxUint1122, maxUint1202, maxUint1282, maxUint1362, maxUint1442, maxUint1522, maxUint1602, maxUint1682, maxUint1762, maxUint1842, maxUint1922, maxUint2002, maxUint2082, maxUint2162, maxUint2242, maxUint2322, maxUint2402, maxUint2482, maxUint2562;
+var init_Solidity = __esm({
+  "node_modules/.pnpm/ox@0.14.67_typescript@5.9.3_zod@3.25.76/node_modules/ox/_esm/core/Solidity.js"() {
+    arrayRegex2 = /^(.*)\[([0-9]*)\]$/;
+    bytesRegex3 = /^bytes([1-9]|1[0-9]|2[0-9]|3[0-2])?$/;
+    integerRegex3 = /^(u?int)(8|16|24|32|40|48|56|64|72|80|88|96|104|112|120|128|136|144|152|160|168|176|184|192|200|208|216|224|232|240|248|256)?$/;
+    maxInt82 = 2n ** (8n - 1n) - 1n;
+    maxInt162 = 2n ** (16n - 1n) - 1n;
+    maxInt242 = 2n ** (24n - 1n) - 1n;
+    maxInt322 = 2n ** (32n - 1n) - 1n;
+    maxInt402 = 2n ** (40n - 1n) - 1n;
+    maxInt482 = 2n ** (48n - 1n) - 1n;
+    maxInt562 = 2n ** (56n - 1n) - 1n;
+    maxInt642 = 2n ** (64n - 1n) - 1n;
+    maxInt722 = 2n ** (72n - 1n) - 1n;
+    maxInt802 = 2n ** (80n - 1n) - 1n;
+    maxInt882 = 2n ** (88n - 1n) - 1n;
+    maxInt962 = 2n ** (96n - 1n) - 1n;
+    maxInt1042 = 2n ** (104n - 1n) - 1n;
+    maxInt1122 = 2n ** (112n - 1n) - 1n;
+    maxInt1202 = 2n ** (120n - 1n) - 1n;
+    maxInt1282 = 2n ** (128n - 1n) - 1n;
+    maxInt1362 = 2n ** (136n - 1n) - 1n;
+    maxInt1442 = 2n ** (144n - 1n) - 1n;
+    maxInt1522 = 2n ** (152n - 1n) - 1n;
+    maxInt1602 = 2n ** (160n - 1n) - 1n;
+    maxInt1682 = 2n ** (168n - 1n) - 1n;
+    maxInt1762 = 2n ** (176n - 1n) - 1n;
+    maxInt1842 = 2n ** (184n - 1n) - 1n;
+    maxInt1922 = 2n ** (192n - 1n) - 1n;
+    maxInt2002 = 2n ** (200n - 1n) - 1n;
+    maxInt2082 = 2n ** (208n - 1n) - 1n;
+    maxInt2162 = 2n ** (216n - 1n) - 1n;
+    maxInt2242 = 2n ** (224n - 1n) - 1n;
+    maxInt2322 = 2n ** (232n - 1n) - 1n;
+    maxInt2402 = 2n ** (240n - 1n) - 1n;
+    maxInt2482 = 2n ** (248n - 1n) - 1n;
+    maxInt2562 = 2n ** (256n - 1n) - 1n;
+    minInt82 = -(2n ** (8n - 1n));
+    minInt162 = -(2n ** (16n - 1n));
+    minInt242 = -(2n ** (24n - 1n));
+    minInt322 = -(2n ** (32n - 1n));
+    minInt402 = -(2n ** (40n - 1n));
+    minInt482 = -(2n ** (48n - 1n));
+    minInt562 = -(2n ** (56n - 1n));
+    minInt642 = -(2n ** (64n - 1n));
+    minInt722 = -(2n ** (72n - 1n));
+    minInt802 = -(2n ** (80n - 1n));
+    minInt882 = -(2n ** (88n - 1n));
+    minInt962 = -(2n ** (96n - 1n));
+    minInt1042 = -(2n ** (104n - 1n));
+    minInt1122 = -(2n ** (112n - 1n));
+    minInt1202 = -(2n ** (120n - 1n));
+    minInt1282 = -(2n ** (128n - 1n));
+    minInt1362 = -(2n ** (136n - 1n));
+    minInt1442 = -(2n ** (144n - 1n));
+    minInt1522 = -(2n ** (152n - 1n));
+    minInt1602 = -(2n ** (160n - 1n));
+    minInt1682 = -(2n ** (168n - 1n));
+    minInt1762 = -(2n ** (176n - 1n));
+    minInt1842 = -(2n ** (184n - 1n));
+    minInt1922 = -(2n ** (192n - 1n));
+    minInt2002 = -(2n ** (200n - 1n));
+    minInt2082 = -(2n ** (208n - 1n));
+    minInt2162 = -(2n ** (216n - 1n));
+    minInt2242 = -(2n ** (224n - 1n));
+    minInt2322 = -(2n ** (232n - 1n));
+    minInt2402 = -(2n ** (240n - 1n));
+    minInt2482 = -(2n ** (248n - 1n));
+    minInt2562 = -(2n ** (256n - 1n));
+    maxUint82 = 2n ** 8n - 1n;
+    maxUint162 = 2n ** 16n - 1n;
+    maxUint242 = 2n ** 24n - 1n;
+    maxUint322 = 2n ** 32n - 1n;
+    maxUint402 = 2n ** 40n - 1n;
+    maxUint482 = 2n ** 48n - 1n;
+    maxUint562 = 2n ** 56n - 1n;
+    maxUint642 = 2n ** 64n - 1n;
+    maxUint722 = 2n ** 72n - 1n;
+    maxUint802 = 2n ** 80n - 1n;
+    maxUint882 = 2n ** 88n - 1n;
+    maxUint962 = 2n ** 96n - 1n;
+    maxUint1042 = 2n ** 104n - 1n;
+    maxUint1122 = 2n ** 112n - 1n;
+    maxUint1202 = 2n ** 120n - 1n;
+    maxUint1282 = 2n ** 128n - 1n;
+    maxUint1362 = 2n ** 136n - 1n;
+    maxUint1442 = 2n ** 144n - 1n;
+    maxUint1522 = 2n ** 152n - 1n;
+    maxUint1602 = 2n ** 160n - 1n;
+    maxUint1682 = 2n ** 168n - 1n;
+    maxUint1762 = 2n ** 176n - 1n;
+    maxUint1842 = 2n ** 184n - 1n;
+    maxUint1922 = 2n ** 192n - 1n;
+    maxUint2002 = 2n ** 200n - 1n;
+    maxUint2082 = 2n ** 208n - 1n;
+    maxUint2162 = 2n ** 216n - 1n;
+    maxUint2242 = 2n ** 224n - 1n;
+    maxUint2322 = 2n ** 232n - 1n;
+    maxUint2402 = 2n ** 240n - 1n;
+    maxUint2482 = 2n ** 248n - 1n;
+    maxUint2562 = 2n ** 256n - 1n;
+  }
+});
 
 // node_modules/.pnpm/ox@0.14.67_typescript@5.9.3_zod@3.25.76/node_modules/ox/_esm/core/internal/abiParameters.js
 function decodeParameter2(cursor, param, options) {
@@ -15932,19 +23008,17 @@ function decodeParameter2(cursor, param, options) {
     return decodeString2(cursor, { staticPosition });
   throw new InvalidTypeError(param.type);
 }
-var sizeOfLength2 = 32;
-var sizeOfOffset2 = 32;
 function decodeAddress3(cursor, options = {}) {
   const { checksum: checksum3 = false } = options;
   const value = cursor.readBytes(32);
   for (let i = 0; i < 12; i++)
     if (value[i] !== 0)
       throw new InvalidAddressError2({
-        address: fromBytes(value),
+        address: fromBytes2(value),
         cause: new InvalidInputError()
       });
   const wrap3 = (address) => checksum3 ? checksum2(address) : address;
-  return [wrap3(fromBytes(slice2(value, -20))), 32];
+  return [wrap3(fromBytes2(slice2(value, -20))), 32];
 }
 function decodeArray2(cursor, param, options) {
   const { checksumAddress: checksumAddress2, length, staticPosition } = options;
@@ -16019,10 +23093,10 @@ function decodeBytes2(cursor, param, { staticPosition }) {
     }
     const data = cursor.readBytes(length);
     cursor.setPosition(staticPosition + 32);
-    return [fromBytes(data), 32];
+    return [fromBytes2(data), 32];
   }
   const word = cursor.readBytes(32);
-  return [fromBytes(word.subarray(0, Number.parseInt(size5, 10))), 32];
+  return [fromBytes2(word.subarray(0, Number.parseInt(size5, 10))), 32];
 }
 function decodeNumber2(cursor, param) {
   const signed = param.type.startsWith("int");
@@ -16143,7 +23217,7 @@ function prepareParameter({ checksumAddress: checksumAddress2 = false, parameter
   }
   throw new InvalidTypeError(parameter.type);
 }
-function encode(preparedParameters) {
+function encode2(preparedParameters) {
   let staticSize = 0;
   for (let i = 0; i < preparedParameters.length; i++) {
     const { dynamic, encoded } = preparedParameters[i];
@@ -16199,7 +23273,7 @@ function encodeArray2(value, options) {
     preparedParameters.push(preparedParam);
   }
   if (dynamic || dynamicChild) {
-    const data = encode(preparedParameters);
+    const data = encode2(preparedParameters);
     if (dynamic) {
       const length2 = fromNumber(preparedParameters.length, { size: 32 });
       return {
@@ -16294,7 +23368,7 @@ function encodeTuple2(value, options) {
   }
   return {
     dynamic,
-    encoded: dynamic ? encode(preparedParameters) : concat2(...preparedParameters.map(({ encoded }) => encoded))
+    encoded: dynamic ? encode2(preparedParameters) : concat2(...preparedParameters.map(({ encoded }) => encoded))
   };
 }
 function getArrayComponents2(type) {
@@ -16322,184 +23396,21 @@ function hasDynamicChild2(param) {
     return true;
   return false;
 }
+var sizeOfLength2, sizeOfOffset2;
+var init_abiParameters = __esm({
+  "node_modules/.pnpm/ox@0.14.67_typescript@5.9.3_zod@3.25.76/node_modules/ox/_esm/core/internal/abiParameters.js"() {
+    init_AbiParameters();
+    init_Address();
+    init_Bytes();
+    init_Errors();
+    init_Hex();
+    init_Solidity();
+    sizeOfLength2 = 32;
+    sizeOfOffset2 = 32;
+  }
+});
 
 // node_modules/.pnpm/ox@0.14.67_typescript@5.9.3_zod@3.25.76/node_modules/ox/_esm/core/internal/cursor.js
-init_Errors();
-var staticCursor2 = {
-  bytes: new Uint8Array(),
-  dataView: new DataView(new ArrayBuffer(0)),
-  position: 0,
-  positionReadCount: /* @__PURE__ */ new Map(),
-  readSize: 0,
-  readSizeLimit: Number.POSITIVE_INFINITY,
-  recursiveReadCount: 0,
-  recursiveReadLimit: Number.POSITIVE_INFINITY,
-  assertReadLimit() {
-    if (this.recursiveReadCount >= this.recursiveReadLimit)
-      throw new RecursiveReadLimitExceededError2({
-        count: this.recursiveReadCount + 1,
-        limit: this.recursiveReadLimit
-      });
-  },
-  assertReadSize(length) {
-    this.readSize += length;
-    if (this.readSize > this.readSizeLimit)
-      throw new ReadSizeLimitExceededError({
-        limit: this.readSizeLimit,
-        size: this.readSize
-      });
-  },
-  assertPosition(position) {
-    if (position < 0 || position > this.bytes.length - 1)
-      throw new PositionOutOfBoundsError2({
-        length: this.bytes.length,
-        position
-      });
-  },
-  decrementPosition(offset) {
-    if (offset < 0)
-      throw new NegativeOffsetError2({ offset });
-    const position = this.position - offset;
-    this.assertPosition(position);
-    this.position = position;
-  },
-  getReadCount(position) {
-    return this.positionReadCount.get(position || this.position) || 0;
-  },
-  incrementPosition(offset) {
-    if (offset < 0)
-      throw new NegativeOffsetError2({ offset });
-    const position = this.position + offset;
-    this.assertPosition(position);
-    this.position = position;
-  },
-  inspectByte(position_) {
-    const position = position_ ?? this.position;
-    this.assertPosition(position);
-    return this.bytes[position];
-  },
-  inspectBytes(length, position_) {
-    const position = position_ ?? this.position;
-    this.assertPosition(position + length - 1);
-    return this.bytes.subarray(position, position + length);
-  },
-  inspectUint8(position_) {
-    const position = position_ ?? this.position;
-    this.assertPosition(position);
-    return this.bytes[position];
-  },
-  inspectUint16(position_) {
-    const position = position_ ?? this.position;
-    this.assertPosition(position + 1);
-    return this.dataView.getUint16(position);
-  },
-  inspectUint24(position_) {
-    const position = position_ ?? this.position;
-    this.assertPosition(position + 2);
-    return (this.dataView.getUint16(position) << 8) + this.dataView.getUint8(position + 2);
-  },
-  inspectUint32(position_) {
-    const position = position_ ?? this.position;
-    this.assertPosition(position + 3);
-    return this.dataView.getUint32(position);
-  },
-  pushByte(byte) {
-    this.assertPosition(this.position);
-    this.bytes[this.position] = byte;
-    this.position++;
-  },
-  pushBytes(bytes) {
-    this.assertPosition(this.position + bytes.length - 1);
-    this.bytes.set(bytes, this.position);
-    this.position += bytes.length;
-  },
-  pushUint8(value) {
-    this.assertPosition(this.position);
-    this.bytes[this.position] = value;
-    this.position++;
-  },
-  pushUint16(value) {
-    this.assertPosition(this.position + 1);
-    this.dataView.setUint16(this.position, value);
-    this.position += 2;
-  },
-  pushUint24(value) {
-    this.assertPosition(this.position + 2);
-    this.dataView.setUint16(this.position, value >> 8);
-    this.dataView.setUint8(this.position + 2, value & ~4294967040);
-    this.position += 3;
-  },
-  pushUint32(value) {
-    this.assertPosition(this.position + 3);
-    this.dataView.setUint32(this.position, value);
-    this.position += 4;
-  },
-  readByte() {
-    this.assertReadLimit();
-    this._touch();
-    const value = this.inspectByte();
-    this.assertReadSize(1);
-    this.position++;
-    return value;
-  },
-  readBytes(length, size5) {
-    this.assertReadLimit();
-    this._touch();
-    const value = this.inspectBytes(length);
-    this.assertReadSize(length);
-    this.position += size5 ?? length;
-    return value;
-  },
-  readUint8() {
-    this.assertReadLimit();
-    this._touch();
-    const value = this.inspectUint8();
-    this.assertReadSize(1);
-    this.position += 1;
-    return value;
-  },
-  readUint16() {
-    this.assertReadLimit();
-    this._touch();
-    const value = this.inspectUint16();
-    this.assertReadSize(2);
-    this.position += 2;
-    return value;
-  },
-  readUint24() {
-    this.assertReadLimit();
-    this._touch();
-    const value = this.inspectUint24();
-    this.assertReadSize(3);
-    this.position += 3;
-    return value;
-  },
-  readUint32() {
-    this.assertReadLimit();
-    this._touch();
-    const value = this.inspectUint32();
-    this.assertReadSize(4);
-    this.position += 4;
-    return value;
-  },
-  get remaining() {
-    return this.bytes.length - this.position;
-  },
-  setPosition(position) {
-    const oldPosition = this.position;
-    this.assertPosition(position);
-    this.position = position;
-    return () => this.position = oldPosition;
-  },
-  _touch() {
-    if (this.recursiveReadLimit === Number.POSITIVE_INFINITY)
-      return;
-    const count = this.getReadCount();
-    this.positionReadCount.set(this.position, count + 1);
-    if (count > 0)
-      this.recursiveReadCount++;
-  }
-};
 function create(bytes, { recursiveReadLimit = 8192 } = {}) {
   const cursor = Object.create(staticCursor2);
   cursor.bytes = bytes;
@@ -16509,61 +23420,242 @@ function create(bytes, { recursiveReadLimit = 8192 } = {}) {
   cursor.readSizeLimit = 32 * (bytes.length + recursiveReadLimit);
   return cursor;
 }
-var NegativeOffsetError2 = class extends BaseError3 {
-  constructor({ offset }) {
-    super(`Offset \`${offset}\` cannot be negative.`);
-    Object.defineProperty(this, "name", {
-      enumerable: true,
-      configurable: true,
-      writable: true,
-      value: "Cursor.NegativeOffsetError"
-    });
+var staticCursor2, NegativeOffsetError2, PositionOutOfBoundsError2, ReadSizeLimitExceededError, RecursiveReadLimitExceededError2;
+var init_cursor3 = __esm({
+  "node_modules/.pnpm/ox@0.14.67_typescript@5.9.3_zod@3.25.76/node_modules/ox/_esm/core/internal/cursor.js"() {
+    init_Errors();
+    staticCursor2 = {
+      bytes: new Uint8Array(),
+      dataView: new DataView(new ArrayBuffer(0)),
+      position: 0,
+      positionReadCount: /* @__PURE__ */ new Map(),
+      readSize: 0,
+      readSizeLimit: Number.POSITIVE_INFINITY,
+      recursiveReadCount: 0,
+      recursiveReadLimit: Number.POSITIVE_INFINITY,
+      assertReadLimit() {
+        if (this.recursiveReadCount >= this.recursiveReadLimit)
+          throw new RecursiveReadLimitExceededError2({
+            count: this.recursiveReadCount + 1,
+            limit: this.recursiveReadLimit
+          });
+      },
+      assertReadSize(length) {
+        this.readSize += length;
+        if (this.readSize > this.readSizeLimit)
+          throw new ReadSizeLimitExceededError({
+            limit: this.readSizeLimit,
+            size: this.readSize
+          });
+      },
+      assertPosition(position) {
+        if (position < 0 || position > this.bytes.length - 1)
+          throw new PositionOutOfBoundsError2({
+            length: this.bytes.length,
+            position
+          });
+      },
+      decrementPosition(offset) {
+        if (offset < 0)
+          throw new NegativeOffsetError2({ offset });
+        const position = this.position - offset;
+        this.assertPosition(position);
+        this.position = position;
+      },
+      getReadCount(position) {
+        return this.positionReadCount.get(position || this.position) || 0;
+      },
+      incrementPosition(offset) {
+        if (offset < 0)
+          throw new NegativeOffsetError2({ offset });
+        const position = this.position + offset;
+        this.assertPosition(position);
+        this.position = position;
+      },
+      inspectByte(position_) {
+        const position = position_ ?? this.position;
+        this.assertPosition(position);
+        return this.bytes[position];
+      },
+      inspectBytes(length, position_) {
+        const position = position_ ?? this.position;
+        this.assertPosition(position + length - 1);
+        return this.bytes.subarray(position, position + length);
+      },
+      inspectUint8(position_) {
+        const position = position_ ?? this.position;
+        this.assertPosition(position);
+        return this.bytes[position];
+      },
+      inspectUint16(position_) {
+        const position = position_ ?? this.position;
+        this.assertPosition(position + 1);
+        return this.dataView.getUint16(position);
+      },
+      inspectUint24(position_) {
+        const position = position_ ?? this.position;
+        this.assertPosition(position + 2);
+        return (this.dataView.getUint16(position) << 8) + this.dataView.getUint8(position + 2);
+      },
+      inspectUint32(position_) {
+        const position = position_ ?? this.position;
+        this.assertPosition(position + 3);
+        return this.dataView.getUint32(position);
+      },
+      pushByte(byte) {
+        this.assertPosition(this.position);
+        this.bytes[this.position] = byte;
+        this.position++;
+      },
+      pushBytes(bytes) {
+        this.assertPosition(this.position + bytes.length - 1);
+        this.bytes.set(bytes, this.position);
+        this.position += bytes.length;
+      },
+      pushUint8(value) {
+        this.assertPosition(this.position);
+        this.bytes[this.position] = value;
+        this.position++;
+      },
+      pushUint16(value) {
+        this.assertPosition(this.position + 1);
+        this.dataView.setUint16(this.position, value);
+        this.position += 2;
+      },
+      pushUint24(value) {
+        this.assertPosition(this.position + 2);
+        this.dataView.setUint16(this.position, value >> 8);
+        this.dataView.setUint8(this.position + 2, value & ~4294967040);
+        this.position += 3;
+      },
+      pushUint32(value) {
+        this.assertPosition(this.position + 3);
+        this.dataView.setUint32(this.position, value);
+        this.position += 4;
+      },
+      readByte() {
+        this.assertReadLimit();
+        this._touch();
+        const value = this.inspectByte();
+        this.assertReadSize(1);
+        this.position++;
+        return value;
+      },
+      readBytes(length, size5) {
+        this.assertReadLimit();
+        this._touch();
+        const value = this.inspectBytes(length);
+        this.assertReadSize(length);
+        this.position += size5 ?? length;
+        return value;
+      },
+      readUint8() {
+        this.assertReadLimit();
+        this._touch();
+        const value = this.inspectUint8();
+        this.assertReadSize(1);
+        this.position += 1;
+        return value;
+      },
+      readUint16() {
+        this.assertReadLimit();
+        this._touch();
+        const value = this.inspectUint16();
+        this.assertReadSize(2);
+        this.position += 2;
+        return value;
+      },
+      readUint24() {
+        this.assertReadLimit();
+        this._touch();
+        const value = this.inspectUint24();
+        this.assertReadSize(3);
+        this.position += 3;
+        return value;
+      },
+      readUint32() {
+        this.assertReadLimit();
+        this._touch();
+        const value = this.inspectUint32();
+        this.assertReadSize(4);
+        this.position += 4;
+        return value;
+      },
+      get remaining() {
+        return this.bytes.length - this.position;
+      },
+      setPosition(position) {
+        const oldPosition = this.position;
+        this.assertPosition(position);
+        this.position = position;
+        return () => this.position = oldPosition;
+      },
+      _touch() {
+        if (this.recursiveReadLimit === Number.POSITIVE_INFINITY)
+          return;
+        const count = this.getReadCount();
+        this.positionReadCount.set(this.position, count + 1);
+        if (count > 0)
+          this.recursiveReadCount++;
+      }
+    };
+    NegativeOffsetError2 = class extends BaseError3 {
+      constructor({ offset }) {
+        super(`Offset \`${offset}\` cannot be negative.`);
+        Object.defineProperty(this, "name", {
+          enumerable: true,
+          configurable: true,
+          writable: true,
+          value: "Cursor.NegativeOffsetError"
+        });
+      }
+    };
+    PositionOutOfBoundsError2 = class extends BaseError3 {
+      constructor({ length, position }) {
+        super(`Position \`${position}\` is out of bounds (\`0 < position < ${length}\`).`);
+        Object.defineProperty(this, "name", {
+          enumerable: true,
+          configurable: true,
+          writable: true,
+          value: "Cursor.PositionOutOfBoundsError"
+        });
+      }
+    };
+    ReadSizeLimitExceededError = class extends BaseError3 {
+      constructor({ limit, size: size5 }) {
+        super(`Read size limit of \`${limit}\` bytes exceeded (read size: \`${size5}\` bytes).`);
+        Object.defineProperty(this, "name", {
+          enumerable: true,
+          configurable: true,
+          writable: true,
+          value: "Cursor.ReadSizeLimitExceededError"
+        });
+      }
+    };
+    RecursiveReadLimitExceededError2 = class extends BaseError3 {
+      constructor({ count, limit }) {
+        super(`Recursive read limit of \`${limit}\` exceeded (recursive read count: \`${count}\`).`);
+        Object.defineProperty(this, "name", {
+          enumerable: true,
+          configurable: true,
+          writable: true,
+          value: "Cursor.RecursiveReadLimitExceededError"
+        });
+      }
+    };
   }
-};
-var PositionOutOfBoundsError2 = class extends BaseError3 {
-  constructor({ length, position }) {
-    super(`Position \`${position}\` is out of bounds (\`0 < position < ${length}\`).`);
-    Object.defineProperty(this, "name", {
-      enumerable: true,
-      configurable: true,
-      writable: true,
-      value: "Cursor.PositionOutOfBoundsError"
-    });
-  }
-};
-var ReadSizeLimitExceededError = class extends BaseError3 {
-  constructor({ limit, size: size5 }) {
-    super(`Read size limit of \`${limit}\` bytes exceeded (read size: \`${size5}\` bytes).`);
-    Object.defineProperty(this, "name", {
-      enumerable: true,
-      configurable: true,
-      writable: true,
-      value: "Cursor.ReadSizeLimitExceededError"
-    });
-  }
-};
-var RecursiveReadLimitExceededError2 = class extends BaseError3 {
-  constructor({ count, limit }) {
-    super(`Recursive read limit of \`${limit}\` exceeded (recursive read count: \`${count}\`).`);
-    Object.defineProperty(this, "name", {
-      enumerable: true,
-      configurable: true,
-      writable: true,
-      value: "Cursor.RecursiveReadLimitExceededError"
-    });
-  }
-};
+});
 
 // node_modules/.pnpm/ox@0.14.67_typescript@5.9.3_zod@3.25.76/node_modules/ox/_esm/core/AbiParameters.js
 function decode(parameters, data, options = {}) {
   const { as = "Array", checksumAddress: checksumAddress2 = false } = options;
-  const bytes = typeof data === "string" ? fromHex(data) : data;
+  const bytes = typeof data === "string" ? fromHex2(data) : data;
   const cursor = create(bytes);
   if (size2(bytes) === 0 && parameters.length > 0)
     throw new ZeroDataError();
   if (size2(bytes) && size2(bytes) < 32)
     throw new DataSizeTooSmallError({
-      data: typeof data === "string" ? data : fromBytes(data),
+      data: typeof data === "string" ? data : fromBytes2(data),
       parameters,
       size: size2(bytes)
     });
@@ -16585,7 +23677,7 @@ function decode(parameters, data, options = {}) {
   }
   return values;
 }
-function encode2(parameters, values, options) {
+function encode3(parameters, values, options) {
   const { checksumAddress: checksumAddress2 = false } = options ?? {};
   if (parameters.length !== values.length)
     throw new LengthMismatchError({
@@ -16597,12 +23689,12 @@ function encode2(parameters, values, options) {
     parameters,
     values
   });
-  const data = encode(preparedParameters);
+  const data = encode2(preparedParameters);
   if (data.length === 0)
     return "0x";
   return data;
 }
-function encodePacked(types, values) {
+function encodePacked2(types, values) {
   if (types.length !== values.length)
     throw new LengthMismatchError({
       expectedLength: types.length,
@@ -16612,57 +23704,10 @@ function encodePacked(types, values) {
   for (let i = 0; i < types.length; i++) {
     const type = types[i];
     const value = values[i];
-    data.push(encodePacked.encode(type, value));
+    data.push(encodePacked2.encode(type, value));
   }
   return concat2(...data);
 }
-(function(encodePacked2) {
-  function encode4(type, value, isArray = false) {
-    if (type === "address") {
-      const address = value;
-      assert4(address);
-      return padLeft(address.toLowerCase(), isArray ? 32 : 0);
-    }
-    if (type === "string")
-      return fromString2(value);
-    if (type === "bytes")
-      return value;
-    if (type === "bool")
-      return padLeft(fromBoolean(value), isArray ? 32 : 1);
-    const intMatch = type.match(integerRegex3);
-    if (intMatch) {
-      const [_type, baseType, bits = "256"] = intMatch;
-      const size5 = Number.parseInt(bits, 10) / 8;
-      return fromNumber(value, {
-        size: isArray ? 32 : size5,
-        signed: baseType === "int"
-      });
-    }
-    const bytesMatch = type.match(bytesRegex3);
-    if (bytesMatch) {
-      const [_type, size5] = bytesMatch;
-      if (Number.parseInt(size5, 10) !== (value.length - 2) / 2)
-        throw new BytesSizeMismatchError2({
-          expectedSize: Number.parseInt(size5, 10),
-          value
-        });
-      return padRight2(value, isArray ? 32 : 0);
-    }
-    const arrayMatch = type.match(arrayRegex);
-    if (arrayMatch && Array.isArray(value)) {
-      const [_type, childType] = arrayMatch;
-      const data = [];
-      for (let i = 0; i < value.length; i++) {
-        data.push(encode4(childType, value[i], true));
-      }
-      if (data.length === 0)
-        return "0x";
-      return concat2(...data);
-    }
-    throw new InvalidTypeError(type);
-  }
-  encodePacked2.encode = encode4;
-})(encodePacked || (encodePacked = {}));
 function from6(parameters) {
   if (Array.isArray(parameters) && typeof parameters[0] === "string")
     return parseAbiParameters(parameters);
@@ -16670,110 +23715,164 @@ function from6(parameters) {
     return parseAbiParameters(parameters);
   return parameters;
 }
-var DataSizeTooSmallError = class extends BaseError3 {
-  constructor({ data, parameters, size: size5 }) {
-    super(`Data size of ${size5} bytes is too small for given parameters.`, {
-      metaMessages: [
-        `Params: (${formatAbiParameters(parameters)})`,
-        `Data:   ${data} (${size5} bytes)`
-      ]
-    });
-    Object.defineProperty(this, "name", {
-      enumerable: true,
-      configurable: true,
-      writable: true,
-      value: "AbiParameters.DataSizeTooSmallError"
-    });
+var DataSizeTooSmallError, ZeroDataError, ArrayLengthMismatchError, BytesSizeMismatchError2, LengthMismatchError, InvalidArrayError2, InvalidTypeError;
+var init_AbiParameters = __esm({
+  "node_modules/.pnpm/ox@0.14.67_typescript@5.9.3_zod@3.25.76/node_modules/ox/_esm/core/AbiParameters.js"() {
+    init_exports();
+    init_Address();
+    init_Bytes();
+    init_Errors();
+    init_Hex();
+    init_abiParameters();
+    init_cursor3();
+    init_Solidity();
+    (function(encodePacked3) {
+      function encode5(type, value, isArray = false) {
+        if (type === "address") {
+          const address = value;
+          assert4(address);
+          return padLeft(address.toLowerCase(), isArray ? 32 : 0);
+        }
+        if (type === "string")
+          return fromString2(value);
+        if (type === "bytes")
+          return value;
+        if (type === "bool")
+          return padLeft(fromBoolean(value), isArray ? 32 : 1);
+        const intMatch = type.match(integerRegex3);
+        if (intMatch) {
+          const [_type, baseType, bits = "256"] = intMatch;
+          const size5 = Number.parseInt(bits, 10) / 8;
+          return fromNumber(value, {
+            size: isArray ? 32 : size5,
+            signed: baseType === "int"
+          });
+        }
+        const bytesMatch = type.match(bytesRegex3);
+        if (bytesMatch) {
+          const [_type, size5] = bytesMatch;
+          if (Number.parseInt(size5, 10) !== (value.length - 2) / 2)
+            throw new BytesSizeMismatchError2({
+              expectedSize: Number.parseInt(size5, 10),
+              value
+            });
+          return padRight2(value, isArray ? 32 : 0);
+        }
+        const arrayMatch = type.match(arrayRegex2);
+        if (arrayMatch && Array.isArray(value)) {
+          const [_type, childType] = arrayMatch;
+          const data = [];
+          for (let i = 0; i < value.length; i++) {
+            data.push(encode5(childType, value[i], true));
+          }
+          if (data.length === 0)
+            return "0x";
+          return concat2(...data);
+        }
+        throw new InvalidTypeError(type);
+      }
+      encodePacked3.encode = encode5;
+    })(encodePacked2 || (encodePacked2 = {}));
+    DataSizeTooSmallError = class extends BaseError3 {
+      constructor({ data, parameters, size: size5 }) {
+        super(`Data size of ${size5} bytes is too small for given parameters.`, {
+          metaMessages: [
+            `Params: (${formatAbiParameters(parameters)})`,
+            `Data:   ${data} (${size5} bytes)`
+          ]
+        });
+        Object.defineProperty(this, "name", {
+          enumerable: true,
+          configurable: true,
+          writable: true,
+          value: "AbiParameters.DataSizeTooSmallError"
+        });
+      }
+    };
+    ZeroDataError = class extends BaseError3 {
+      constructor() {
+        super('Cannot decode zero data ("0x") with ABI parameters.');
+        Object.defineProperty(this, "name", {
+          enumerable: true,
+          configurable: true,
+          writable: true,
+          value: "AbiParameters.ZeroDataError"
+        });
+      }
+    };
+    ArrayLengthMismatchError = class extends BaseError3 {
+      constructor({ expectedLength, givenLength, type }) {
+        super(`Array length mismatch for type \`${type}\`. Expected: \`${expectedLength}\`. Given: \`${givenLength}\`.`);
+        Object.defineProperty(this, "name", {
+          enumerable: true,
+          configurable: true,
+          writable: true,
+          value: "AbiParameters.ArrayLengthMismatchError"
+        });
+      }
+    };
+    BytesSizeMismatchError2 = class extends BaseError3 {
+      constructor({ expectedSize, value }) {
+        super(`Size of bytes "${value}" (bytes${size3(value)}) does not match expected size (bytes${expectedSize}).`);
+        Object.defineProperty(this, "name", {
+          enumerable: true,
+          configurable: true,
+          writable: true,
+          value: "AbiParameters.BytesSizeMismatchError"
+        });
+      }
+    };
+    LengthMismatchError = class extends BaseError3 {
+      constructor({ expectedLength, givenLength }) {
+        super([
+          "ABI encoding parameters/values length mismatch.",
+          `Expected length (parameters): ${expectedLength}`,
+          `Given length (values): ${givenLength}`
+        ].join("\n"));
+        Object.defineProperty(this, "name", {
+          enumerable: true,
+          configurable: true,
+          writable: true,
+          value: "AbiParameters.LengthMismatchError"
+        });
+      }
+    };
+    InvalidArrayError2 = class extends BaseError3 {
+      constructor(value) {
+        super(`Value \`${value}\` is not a valid array.`);
+        Object.defineProperty(this, "name", {
+          enumerable: true,
+          configurable: true,
+          writable: true,
+          value: "AbiParameters.InvalidArrayError"
+        });
+      }
+    };
+    InvalidTypeError = class extends BaseError3 {
+      constructor(type) {
+        super(`Type \`${type}\` is not a valid ABI Type.`);
+        Object.defineProperty(this, "name", {
+          enumerable: true,
+          configurable: true,
+          writable: true,
+          value: "AbiParameters.InvalidTypeError"
+        });
+      }
+    };
   }
-};
-var ZeroDataError = class extends BaseError3 {
-  constructor() {
-    super('Cannot decode zero data ("0x") with ABI parameters.');
-    Object.defineProperty(this, "name", {
-      enumerable: true,
-      configurable: true,
-      writable: true,
-      value: "AbiParameters.ZeroDataError"
-    });
-  }
-};
-var ArrayLengthMismatchError = class extends BaseError3 {
-  constructor({ expectedLength, givenLength, type }) {
-    super(`Array length mismatch for type \`${type}\`. Expected: \`${expectedLength}\`. Given: \`${givenLength}\`.`);
-    Object.defineProperty(this, "name", {
-      enumerable: true,
-      configurable: true,
-      writable: true,
-      value: "AbiParameters.ArrayLengthMismatchError"
-    });
-  }
-};
-var BytesSizeMismatchError2 = class extends BaseError3 {
-  constructor({ expectedSize, value }) {
-    super(`Size of bytes "${value}" (bytes${size3(value)}) does not match expected size (bytes${expectedSize}).`);
-    Object.defineProperty(this, "name", {
-      enumerable: true,
-      configurable: true,
-      writable: true,
-      value: "AbiParameters.BytesSizeMismatchError"
-    });
-  }
-};
-var LengthMismatchError = class extends BaseError3 {
-  constructor({ expectedLength, givenLength }) {
-    super([
-      "ABI encoding parameters/values length mismatch.",
-      `Expected length (parameters): ${expectedLength}`,
-      `Given length (values): ${givenLength}`
-    ].join("\n"));
-    Object.defineProperty(this, "name", {
-      enumerable: true,
-      configurable: true,
-      writable: true,
-      value: "AbiParameters.LengthMismatchError"
-    });
-  }
-};
-var InvalidArrayError2 = class extends BaseError3 {
-  constructor(value) {
-    super(`Value \`${value}\` is not a valid array.`);
-    Object.defineProperty(this, "name", {
-      enumerable: true,
-      configurable: true,
-      writable: true,
-      value: "AbiParameters.InvalidArrayError"
-    });
-  }
-};
-var InvalidTypeError = class extends BaseError3 {
-  constructor(type) {
-    super(`Type \`${type}\` is not a valid ABI Type.`);
-    Object.defineProperty(this, "name", {
-      enumerable: true,
-      configurable: true,
-      writable: true,
-      value: "AbiParameters.InvalidTypeError"
-    });
-  }
-};
-
-// node_modules/.pnpm/ox@0.14.67_typescript@5.9.3_zod@3.25.76/node_modules/ox/_esm/core/Authorization.js
-init_Hex();
+});
 
 // node_modules/.pnpm/ox@0.14.67_typescript@5.9.3_zod@3.25.76/node_modules/ox/_esm/core/Rlp.js
-init_Bytes();
-init_Errors();
-init_Hex();
 function from7(value, options) {
   const { as } = options;
   const encodable = getEncodable2(value);
   const cursor = create(new Uint8Array(encodable.length));
   encodable.encode(cursor);
   if (as === "Hex")
-    return fromBytes(cursor.bytes);
+    return fromBytes2(cursor.bytes);
   return cursor.bytes;
 }
-function fromHex3(hex, options = {}) {
+function fromHex4(hex, options = {}) {
   const { as = "Hex" } = options;
   return from7(hex, { as });
 }
@@ -16806,14 +23905,14 @@ function getEncodableList2(list) {
         else
           cursor.pushUint32(bodyLength);
       }
-      for (const { encode: encode4 } of list) {
-        encode4(cursor);
+      for (const { encode: encode5 } of list) {
+        encode5(cursor);
       }
     }
   };
 }
 function getEncodableBytes2(bytesOrHex) {
-  const bytes = typeof bytesOrHex === "string" ? fromHex(bytesOrHex) : bytesOrHex;
+  const bytes = typeof bytesOrHex === "string" ? fromHex2(bytesOrHex) : bytesOrHex;
   const sizeOfBytesLength = getSizeOfLength2(bytes.length);
   const length = (() => {
     if (bytes.length === 1 && bytes[0] < 128)
@@ -16856,11 +23955,16 @@ function getSizeOfLength2(length) {
     return 4;
   throw new BaseError3("Length is too large.");
 }
+var init_Rlp = __esm({
+  "node_modules/.pnpm/ox@0.14.67_typescript@5.9.3_zod@3.25.76/node_modules/ox/_esm/core/Rlp.js"() {
+    init_Bytes();
+    init_Errors();
+    init_Hex();
+    init_cursor3();
+  }
+});
 
 // node_modules/.pnpm/ox@0.14.67_typescript@5.9.3_zod@3.25.76/node_modules/ox/_esm/core/Signature.js
-init_Errors();
-init_Hex();
-init_Json();
 function assert5(signature, options = {}) {
   const { recovered } = options;
   if (typeof signature.r === "undefined")
@@ -16876,10 +23980,10 @@ function assert5(signature, options = {}) {
   if (signature.yParity !== void 0 && signature.yParity !== 0 && signature.yParity !== 1)
     throw new InvalidYParityError2({ value: signature.yParity });
 }
-function fromBytes4(signature) {
-  return fromHex4(fromBytes(signature));
+function fromBytes5(signature) {
+  return fromHex5(fromBytes2(signature));
 }
-function fromHex4(signature) {
+function fromHex5(signature) {
   if (signature.length !== 130 && signature.length !== 132)
     throw new InvalidSerializedSizeError2({ signature });
   const r = BigInt(slice3(signature, 0, 32));
@@ -16915,9 +24019,9 @@ function extract2(value) {
 function from8(signature) {
   const signature_ = (() => {
     if (typeof signature === "string")
-      return fromHex4(signature);
+      return fromHex5(signature);
     if (signature instanceof Uint8Array)
-      return fromBytes4(signature);
+      return fromBytes5(signature);
     if (typeof signature.r === "string")
       return fromRpc2(signature);
     if (signature.v)
@@ -16963,77 +24067,86 @@ function vToYParity(v) {
     return v % 2 === 0 ? 1 : 0;
   throw new InvalidVError({ value: v });
 }
-var InvalidSerializedSizeError2 = class extends BaseError3 {
-  constructor({ signature }) {
-    super(`Value \`${signature}\` is an invalid signature size.`, {
-      metaMessages: [
-        "Expected: 64 bytes or 65 bytes.",
-        `Received ${size3(from3(signature))} bytes.`
-      ]
-    });
-    Object.defineProperty(this, "name", {
-      enumerable: true,
-      configurable: true,
-      writable: true,
-      value: "Signature.InvalidSerializedSizeError"
-    });
+var InvalidSerializedSizeError2, MissingPropertiesError, InvalidRError, InvalidSError, InvalidYParityError2, InvalidVError;
+var init_Signature = __esm({
+  "node_modules/.pnpm/ox@0.14.67_typescript@5.9.3_zod@3.25.76/node_modules/ox/_esm/core/Signature.js"() {
+    init_Errors();
+    init_Hex();
+    init_Json();
+    init_Solidity();
+    InvalidSerializedSizeError2 = class extends BaseError3 {
+      constructor({ signature }) {
+        super(`Value \`${signature}\` is an invalid signature size.`, {
+          metaMessages: [
+            "Expected: 64 bytes or 65 bytes.",
+            `Received ${size3(from3(signature))} bytes.`
+          ]
+        });
+        Object.defineProperty(this, "name", {
+          enumerable: true,
+          configurable: true,
+          writable: true,
+          value: "Signature.InvalidSerializedSizeError"
+        });
+      }
+    };
+    MissingPropertiesError = class extends BaseError3 {
+      constructor({ signature }) {
+        super(`Signature \`${stringify2(signature)}\` is missing either an \`r\`, \`s\`, or \`yParity\` property.`);
+        Object.defineProperty(this, "name", {
+          enumerable: true,
+          configurable: true,
+          writable: true,
+          value: "Signature.MissingPropertiesError"
+        });
+      }
+    };
+    InvalidRError = class extends BaseError3 {
+      constructor({ value }) {
+        super(`Value \`${value}\` is an invalid r value. r must be a positive integer less than 2^256.`);
+        Object.defineProperty(this, "name", {
+          enumerable: true,
+          configurable: true,
+          writable: true,
+          value: "Signature.InvalidRError"
+        });
+      }
+    };
+    InvalidSError = class extends BaseError3 {
+      constructor({ value }) {
+        super(`Value \`${value}\` is an invalid s value. s must be a positive integer less than 2^256.`);
+        Object.defineProperty(this, "name", {
+          enumerable: true,
+          configurable: true,
+          writable: true,
+          value: "Signature.InvalidSError"
+        });
+      }
+    };
+    InvalidYParityError2 = class extends BaseError3 {
+      constructor({ value }) {
+        super(`Value \`${value}\` is an invalid y-parity value. Y-parity must be 0 or 1.`);
+        Object.defineProperty(this, "name", {
+          enumerable: true,
+          configurable: true,
+          writable: true,
+          value: "Signature.InvalidYParityError"
+        });
+      }
+    };
+    InvalidVError = class extends BaseError3 {
+      constructor({ value }) {
+        super(`Value \`${value}\` is an invalid v value. v must be 27, 28 or >=35.`);
+        Object.defineProperty(this, "name", {
+          enumerable: true,
+          configurable: true,
+          writable: true,
+          value: "Signature.InvalidVError"
+        });
+      }
+    };
   }
-};
-var MissingPropertiesError = class extends BaseError3 {
-  constructor({ signature }) {
-    super(`Signature \`${stringify2(signature)}\` is missing either an \`r\`, \`s\`, or \`yParity\` property.`);
-    Object.defineProperty(this, "name", {
-      enumerable: true,
-      configurable: true,
-      writable: true,
-      value: "Signature.MissingPropertiesError"
-    });
-  }
-};
-var InvalidRError = class extends BaseError3 {
-  constructor({ value }) {
-    super(`Value \`${value}\` is an invalid r value. r must be a positive integer less than 2^256.`);
-    Object.defineProperty(this, "name", {
-      enumerable: true,
-      configurable: true,
-      writable: true,
-      value: "Signature.InvalidRError"
-    });
-  }
-};
-var InvalidSError = class extends BaseError3 {
-  constructor({ value }) {
-    super(`Value \`${value}\` is an invalid s value. s must be a positive integer less than 2^256.`);
-    Object.defineProperty(this, "name", {
-      enumerable: true,
-      configurable: true,
-      writable: true,
-      value: "Signature.InvalidSError"
-    });
-  }
-};
-var InvalidYParityError2 = class extends BaseError3 {
-  constructor({ value }) {
-    super(`Value \`${value}\` is an invalid y-parity value. Y-parity must be 0 or 1.`);
-    Object.defineProperty(this, "name", {
-      enumerable: true,
-      configurable: true,
-      writable: true,
-      value: "Signature.InvalidYParityError"
-    });
-  }
-};
-var InvalidVError = class extends BaseError3 {
-  constructor({ value }) {
-    super(`Value \`${value}\` is an invalid v value. v must be 27, 28 or >=35.`);
-    Object.defineProperty(this, "name", {
-      enumerable: true,
-      configurable: true,
-      writable: true,
-      value: "Signature.InvalidVError"
-    });
-  }
-};
+});
 
 // node_modules/.pnpm/ox@0.14.67_typescript@5.9.3_zod@3.25.76/node_modules/ox/_esm/core/Authorization.js
 function from9(authorization, options = {}) {
@@ -17058,7 +24171,7 @@ function getSignPayload(authorization) {
 }
 function hash2(authorization, options = {}) {
   const { presign } = options;
-  return keccak2562(concat2("0x05", fromHex3(toTuple(presign ? {
+  return keccak2562(concat2("0x05", fromHex4(toTuple(presign ? {
     address: authorization.address,
     chainId: authorization.chainId,
     nonce: authorization.nonce
@@ -17105,15 +24218,16 @@ function assertYParity(yParity) {
     value: `${yParity}`
   });
 }
-
-// node_modules/.pnpm/ox@0.14.67_typescript@5.9.3_zod@3.25.76/node_modules/ox/_esm/erc8010/SignatureErc8010.js
-init_Errors();
-init_Hex();
+var init_Authorization = __esm({
+  "node_modules/.pnpm/ox@0.14.67_typescript@5.9.3_zod@3.25.76/node_modules/ox/_esm/core/Authorization.js"() {
+    init_Hash();
+    init_Hex();
+    init_Rlp();
+    init_Signature();
+  }
+});
 
 // node_modules/.pnpm/ox@0.14.67_typescript@5.9.3_zod@3.25.76/node_modules/ox/_esm/core/Secp256k1.js
-init_secp256k1();
-init_Bytes();
-init_Hex();
 function recoverAddress2(options) {
   return fromPublicKey(recoverPublicKey2(options));
 }
@@ -17124,11 +24238,30 @@ function recoverPublicKey2(options) {
   const point = signature_.recoverPublicKey(from3(payload).substring(2));
   return from4(point);
 }
-var fromSeedDomain = fromString("ox.secp256k1.fromSeed.v1");
+var fromSeedDomain;
+var init_Secp256k1 = __esm({
+  "node_modules/.pnpm/ox@0.14.67_typescript@5.9.3_zod@3.25.76/node_modules/ox/_esm/core/Secp256k1.js"() {
+    init_secp256k1();
+    init_Address();
+    init_Bytes();
+    init_Hex();
+    init_PublicKey();
+    fromSeedDomain = fromString("ox.secp256k1.fromSeed.v1");
+  }
+});
 
 // node_modules/.pnpm/ox@0.14.67_typescript@5.9.3_zod@3.25.76/node_modules/ox/_esm/erc8010/SignatureErc8010.js
-var magicBytes = "0x8010801080108010801080108010801080108010801080108010801080108010";
-var suffixParameters = from6("(uint256 chainId, address delegation, uint256 nonce, uint8 yParity, uint256 r, uint256 s), address to, bytes data");
+var SignatureErc8010_exports = {};
+__export(SignatureErc8010_exports, {
+  InvalidWrappedSignatureError: () => InvalidWrappedSignatureError,
+  assert: () => assert6,
+  from: () => from10,
+  magicBytes: () => magicBytes,
+  suffixParameters: () => suffixParameters,
+  unwrap: () => unwrap,
+  validate: () => validate4,
+  wrap: () => wrap
+});
 function assert6(value) {
   if (typeof value === "string") {
     if (slice3(value, -32) !== magicBytes)
@@ -17164,17 +24297,17 @@ function unwrap(wrapped) {
 function wrap(value) {
   const { data, signature } = value;
   assert6(value);
-  const self = recoverAddress2({
+  const self2 = recoverAddress2({
     payload: getSignPayload(value.authorization),
     signature: from8(value.authorization)
   });
-  const suffix = encode2(suffixParameters, [
+  const suffix = encode3(suffixParameters, [
     {
       ...value.authorization,
       delegation: value.authorization.address,
       chainId: BigInt(value.authorization.chainId)
     },
-    value.to ?? self,
+    value.to ?? self2,
     data ?? "0x"
   ]);
   const suffixLength = fromNumber(size3(suffix), { size: 32 });
@@ -17188,35 +24321,618 @@ function validate4(value) {
     return false;
   }
 }
-var InvalidWrappedSignatureError = class extends BaseError3 {
-  constructor(wrapped) {
-    super(`Value \`${wrapped}\` is an invalid ERC-8010 wrapped signature.`);
-    Object.defineProperty(this, "name", {
-      enumerable: true,
-      configurable: true,
-      writable: true,
-      value: "SignatureErc8010.InvalidWrappedSignatureError"
+var magicBytes, suffixParameters, InvalidWrappedSignatureError;
+var init_SignatureErc8010 = __esm({
+  "node_modules/.pnpm/ox@0.14.67_typescript@5.9.3_zod@3.25.76/node_modules/ox/_esm/erc8010/SignatureErc8010.js"() {
+    init_AbiParameters();
+    init_Authorization();
+    init_Errors();
+    init_Hex();
+    init_Secp256k1();
+    init_Signature();
+    magicBytes = "0x8010801080108010801080108010801080108010801080108010801080108010";
+    suffixParameters = from6("(uint256 chainId, address delegation, uint256 nonce, uint8 yParity, uint256 r, uint256 s), address to, bytes data");
+    InvalidWrappedSignatureError = class extends BaseError3 {
+      constructor(wrapped) {
+        super(`Value \`${wrapped}\` is an invalid ERC-8010 wrapped signature.`);
+        Object.defineProperty(this, "name", {
+          enumerable: true,
+          configurable: true,
+          writable: true,
+          value: "SignatureErc8010.InvalidWrappedSignatureError"
+        });
+      }
+    };
+  }
+});
+
+// node_modules/.pnpm/ox@0.14.67_typescript@5.9.3_zod@3.25.76/node_modules/ox/_esm/erc8010/index.js
+var init_erc8010 = __esm({
+  "node_modules/.pnpm/ox@0.14.67_typescript@5.9.3_zod@3.25.76/node_modules/ox/_esm/erc8010/index.js"() {
+    init_SignatureErc8010();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/signature/isErc8010Signature.js
+function isErc8010Signature(signature) {
+  return SignatureErc8010_exports.validate(signature);
+}
+var init_isErc8010Signature = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/signature/isErc8010Signature.js"() {
+    init_erc8010();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/signature/parseErc6492Signature.js
+function parseErc6492Signature(signature) {
+  if (!isErc6492Signature(signature))
+    return { signature };
+  const [address, data, signature_] = decodeAbiParameters([{ type: "address" }, { type: "bytes" }, { type: "bytes" }], signature);
+  return { address, data, signature: signature_ };
+}
+var init_parseErc6492Signature = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/signature/parseErc6492Signature.js"() {
+    init_decodeAbiParameters();
+    init_isErc6492Signature();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/signature/parseErc8010Signature.js
+function parseErc8010Signature(signature) {
+  if (!isErc8010Signature(signature))
+    return { signature };
+  const { authorization: authorization_ox, to, ...rest } = SignatureErc8010_exports.unwrap(signature);
+  return {
+    authorization: {
+      address: authorization_ox.address,
+      chainId: authorization_ox.chainId,
+      nonce: Number(authorization_ox.nonce),
+      r: numberToHex(authorization_ox.r, { size: 32 }),
+      s: numberToHex(authorization_ox.s, { size: 32 }),
+      yParity: authorization_ox.yParity
+    },
+    ...to ? { address: to } : {},
+    ...rest
+  };
+}
+var init_parseErc8010Signature = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/signature/parseErc8010Signature.js"() {
+    init_erc8010();
+    init_toHex();
+    init_isErc8010Signature();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/signature/recoverMessageAddress.js
+async function recoverMessageAddress({ message, signature }) {
+  return recoverAddress({ hash: hashMessage(message), signature });
+}
+var init_recoverMessageAddress = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/signature/recoverMessageAddress.js"() {
+    init_hashMessage();
+    init_recoverAddress();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/signature/recoverTypedDataAddress.js
+async function recoverTypedDataAddress(parameters) {
+  const { domain, message, primaryType, signature, types } = parameters;
+  return recoverAddress({
+    hash: hashTypedData({
+      domain,
+      message,
+      primaryType,
+      types
+    }),
+    signature
+  });
+}
+var init_recoverTypedDataAddress = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/signature/recoverTypedDataAddress.js"() {
+    init_hashTypedData();
+    init_recoverAddress();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/signature/serializeErc6492Signature.js
+function serializeErc6492Signature(parameters) {
+  const { address, data, signature, to = "hex" } = parameters;
+  const signature_ = concatHex([
+    encodeAbiParameters([{ type: "address" }, { type: "bytes" }, { type: "bytes" }], [address, data, signature]),
+    erc6492MagicBytes
+  ]);
+  if (to === "hex")
+    return signature_;
+  return hexToBytes(signature_);
+}
+var init_serializeErc6492Signature = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/signature/serializeErc6492Signature.js"() {
+    init_bytes2();
+    init_encodeAbiParameters();
+    init_concat();
+    init_toBytes();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/signature/serializeErc8010Signature.js
+function serializeErc8010Signature(parameters) {
+  const { address, data, signature, to = "hex" } = parameters;
+  const signature_ = SignatureErc8010_exports.wrap({
+    authorization: {
+      address: parameters.authorization.address,
+      chainId: parameters.authorization.chainId,
+      nonce: BigInt(parameters.authorization.nonce),
+      r: BigInt(parameters.authorization.r),
+      s: BigInt(parameters.authorization.s),
+      yParity: parameters.authorization.yParity
+    },
+    data,
+    signature,
+    to: address
+  });
+  if (to === "hex")
+    return signature_;
+  return hexToBytes(signature_);
+}
+var init_serializeErc8010Signature = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/signature/serializeErc8010Signature.js"() {
+    init_erc8010();
+    init_toBytes();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/signature/verifyHash.js
+async function verifyHash({ address, hash: hash3, signature }) {
+  return isAddressEqual(getAddress(address), await recoverAddress({ hash: hash3, signature }));
+}
+var init_verifyHash = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/signature/verifyHash.js"() {
+    init_getAddress();
+    init_isAddressEqual();
+    init_recoverAddress();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/signature/verifyMessage.js
+async function verifyMessage({ address, message, signature }) {
+  return isAddressEqual(getAddress(address), await recoverMessageAddress({ message, signature }));
+}
+var init_verifyMessage = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/signature/verifyMessage.js"() {
+    init_getAddress();
+    init_isAddressEqual();
+    init_recoverMessageAddress();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/signature/verifyTypedData.js
+async function verifyTypedData(parameters) {
+  const { address, domain, message, primaryType, signature, types } = parameters;
+  return isAddressEqual(getAddress(address), await recoverTypedDataAddress({
+    domain,
+    message,
+    primaryType,
+    signature,
+    types
+  }));
+}
+var init_verifyTypedData = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/signature/verifyTypedData.js"() {
+    init_getAddress();
+    init_isAddressEqual();
+    init_recoverTypedDataAddress();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/transaction/getSerializedTransactionType.js
+function getSerializedTransactionType(serializedTransaction) {
+  const serializedType = sliceHex(serializedTransaction, 0, 1);
+  if (serializedType === "0x04")
+    return "eip7702";
+  if (serializedType === "0x03")
+    return "eip4844";
+  if (serializedType === "0x02")
+    return "eip1559";
+  if (serializedType === "0x01")
+    return "eip2930";
+  if (serializedType !== "0x" && hexToNumber(serializedType) >= 192)
+    return "legacy";
+  throw new InvalidSerializedTransactionTypeError({ serializedType });
+}
+var init_getSerializedTransactionType = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/transaction/getSerializedTransactionType.js"() {
+    init_transaction();
+    init_slice();
+    init_fromHex();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/transaction/parseTransaction.js
+function parseTransaction(serializedTransaction) {
+  const type = getSerializedTransactionType(serializedTransaction);
+  if (type === "eip1559")
+    return parseTransactionEIP1559(serializedTransaction);
+  if (type === "eip2930")
+    return parseTransactionEIP2930(serializedTransaction);
+  if (type === "eip4844")
+    return parseTransactionEIP4844(serializedTransaction);
+  if (type === "eip7702")
+    return parseTransactionEIP7702(serializedTransaction);
+  return parseTransactionLegacy(serializedTransaction);
+}
+function parseTransactionEIP7702(serializedTransaction) {
+  const transactionArray = toTransactionArray(serializedTransaction);
+  const [chainId2, nonce, maxPriorityFeePerGas, maxFeePerGas, gas, to, value, data, accessList, authorizationList, v, r, s] = transactionArray;
+  if (transactionArray.length !== 10 && transactionArray.length !== 13)
+    throw new InvalidSerializedTransactionError({
+      attributes: {
+        chainId: chainId2,
+        nonce,
+        maxPriorityFeePerGas,
+        maxFeePerGas,
+        gas,
+        to,
+        value,
+        data,
+        accessList,
+        authorizationList,
+        ...transactionArray.length > 9 ? {
+          v,
+          r,
+          s
+        } : {}
+      },
+      serializedTransaction,
+      type: "eip7702"
+    });
+  const transaction = {
+    chainId: hexToNumber(chainId2),
+    type: "eip7702"
+  };
+  if (isHex(to) && to !== "0x")
+    transaction.to = to;
+  if (isHex(gas) && gas !== "0x")
+    transaction.gas = hexToBigInt(gas);
+  if (isHex(data) && data !== "0x")
+    transaction.data = data;
+  if (isHex(nonce))
+    transaction.nonce = nonce === "0x" ? 0 : hexToNumber(nonce);
+  if (isHex(value) && value !== "0x")
+    transaction.value = hexToBigInt(value);
+  if (isHex(maxPriorityFeePerGas) && maxPriorityFeePerGas !== "0x")
+    transaction.maxPriorityFeePerGas = hexToBigInt(maxPriorityFeePerGas);
+  if (isHex(maxFeePerGas) && (maxFeePerGas !== "0x" || transaction.maxPriorityFeePerGas))
+    transaction.maxFeePerGas = maxFeePerGas === "0x" ? 0n : hexToBigInt(maxFeePerGas);
+  if (accessList.length !== 0 && accessList !== "0x")
+    transaction.accessList = parseAccessList(accessList);
+  if (authorizationList.length !== 0 && authorizationList !== "0x")
+    transaction.authorizationList = parseAuthorizationList(authorizationList);
+  assertTransactionEIP7702(transaction);
+  const signature = transactionArray.length === 13 ? parseEIP155Signature(transactionArray) : void 0;
+  return { ...signature, ...transaction };
+}
+function parseTransactionEIP4844(serializedTransaction) {
+  const transactionOrWrapperArray = toTransactionArray(serializedTransaction);
+  const hasNetworkWrapper = transactionOrWrapperArray.length === 4;
+  const transactionArray = hasNetworkWrapper ? transactionOrWrapperArray[0] : transactionOrWrapperArray;
+  const wrapperArray = hasNetworkWrapper ? transactionOrWrapperArray.slice(1) : [];
+  const [chainId2, nonce, maxPriorityFeePerGas, maxFeePerGas, gas, to, value, data, accessList, maxFeePerBlobGas, blobVersionedHashes, v, r, s] = transactionArray;
+  const [blobs, commitments, proofs] = wrapperArray;
+  if (!(transactionArray.length === 11 || transactionArray.length === 14))
+    throw new InvalidSerializedTransactionError({
+      attributes: {
+        chainId: chainId2,
+        nonce,
+        maxPriorityFeePerGas,
+        maxFeePerGas,
+        gas,
+        to,
+        value,
+        data,
+        accessList,
+        ...transactionArray.length > 9 ? {
+          v,
+          r,
+          s
+        } : {}
+      },
+      serializedTransaction,
+      type: "eip4844"
+    });
+  const transaction = {
+    blobVersionedHashes,
+    chainId: hexToNumber(chainId2),
+    to,
+    type: "eip4844"
+  };
+  if (isHex(gas) && gas !== "0x")
+    transaction.gas = hexToBigInt(gas);
+  if (isHex(data) && data !== "0x")
+    transaction.data = data;
+  if (isHex(nonce))
+    transaction.nonce = nonce === "0x" ? 0 : hexToNumber(nonce);
+  if (isHex(value) && value !== "0x")
+    transaction.value = hexToBigInt(value);
+  if (isHex(maxFeePerBlobGas) && maxFeePerBlobGas !== "0x")
+    transaction.maxFeePerBlobGas = hexToBigInt(maxFeePerBlobGas);
+  if (isHex(maxPriorityFeePerGas) && maxPriorityFeePerGas !== "0x")
+    transaction.maxPriorityFeePerGas = hexToBigInt(maxPriorityFeePerGas);
+  if (isHex(maxFeePerGas) && (maxFeePerGas !== "0x" || transaction.maxPriorityFeePerGas))
+    transaction.maxFeePerGas = maxFeePerGas === "0x" ? 0n : hexToBigInt(maxFeePerGas);
+  if (accessList.length !== 0 && accessList !== "0x")
+    transaction.accessList = parseAccessList(accessList);
+  if (blobs && commitments && proofs)
+    transaction.sidecars = toBlobSidecars({
+      blobs,
+      commitments,
+      proofs
+    });
+  assertTransactionEIP4844(transaction);
+  const signature = transactionArray.length === 14 ? parseEIP155Signature(transactionArray) : void 0;
+  return { ...signature, ...transaction };
+}
+function parseTransactionEIP1559(serializedTransaction) {
+  const transactionArray = toTransactionArray(serializedTransaction);
+  const [chainId2, nonce, maxPriorityFeePerGas, maxFeePerGas, gas, to, value, data, accessList, v, r, s] = transactionArray;
+  if (!(transactionArray.length === 9 || transactionArray.length === 12))
+    throw new InvalidSerializedTransactionError({
+      attributes: {
+        chainId: chainId2,
+        nonce,
+        maxPriorityFeePerGas,
+        maxFeePerGas,
+        gas,
+        to,
+        value,
+        data,
+        accessList,
+        ...transactionArray.length > 9 ? {
+          v,
+          r,
+          s
+        } : {}
+      },
+      serializedTransaction,
+      type: "eip1559"
+    });
+  const transaction = {
+    chainId: hexToNumber(chainId2),
+    type: "eip1559"
+  };
+  if (isHex(to) && to !== "0x")
+    transaction.to = to;
+  if (isHex(gas) && gas !== "0x")
+    transaction.gas = hexToBigInt(gas);
+  if (isHex(data) && data !== "0x")
+    transaction.data = data;
+  if (isHex(nonce))
+    transaction.nonce = nonce === "0x" ? 0 : hexToNumber(nonce);
+  if (isHex(value) && value !== "0x")
+    transaction.value = hexToBigInt(value);
+  if (isHex(maxPriorityFeePerGas) && maxPriorityFeePerGas !== "0x")
+    transaction.maxPriorityFeePerGas = hexToBigInt(maxPriorityFeePerGas);
+  if (isHex(maxFeePerGas) && (maxFeePerGas !== "0x" || transaction.maxPriorityFeePerGas))
+    transaction.maxFeePerGas = maxFeePerGas === "0x" ? 0n : hexToBigInt(maxFeePerGas);
+  if (accessList.length !== 0 && accessList !== "0x")
+    transaction.accessList = parseAccessList(accessList);
+  assertTransactionEIP1559(transaction);
+  const signature = transactionArray.length === 12 ? parseEIP155Signature(transactionArray) : void 0;
+  return { ...signature, ...transaction };
+}
+function parseTransactionEIP2930(serializedTransaction) {
+  const transactionArray = toTransactionArray(serializedTransaction);
+  const [chainId2, nonce, gasPrice, gas, to, value, data, accessList, v, r, s] = transactionArray;
+  if (!(transactionArray.length === 8 || transactionArray.length === 11))
+    throw new InvalidSerializedTransactionError({
+      attributes: {
+        chainId: chainId2,
+        nonce,
+        gasPrice,
+        gas,
+        to,
+        value,
+        data,
+        accessList,
+        ...transactionArray.length > 8 ? {
+          v,
+          r,
+          s
+        } : {}
+      },
+      serializedTransaction,
+      type: "eip2930"
+    });
+  const transaction = {
+    chainId: hexToNumber(chainId2),
+    type: "eip2930"
+  };
+  if (isHex(to) && to !== "0x")
+    transaction.to = to;
+  if (isHex(gas) && gas !== "0x")
+    transaction.gas = hexToBigInt(gas);
+  if (isHex(data) && data !== "0x")
+    transaction.data = data;
+  if (isHex(nonce))
+    transaction.nonce = nonce === "0x" ? 0 : hexToNumber(nonce);
+  if (isHex(value) && value !== "0x")
+    transaction.value = hexToBigInt(value);
+  if (isHex(gasPrice) && gasPrice !== "0x")
+    transaction.gasPrice = hexToBigInt(gasPrice);
+  if (accessList.length !== 0 && accessList !== "0x")
+    transaction.accessList = parseAccessList(accessList);
+  assertTransactionEIP2930(transaction);
+  const signature = transactionArray.length === 11 ? parseEIP155Signature(transactionArray) : void 0;
+  return { ...signature, ...transaction };
+}
+function parseTransactionLegacy(serializedTransaction) {
+  const transactionArray = fromRlp(serializedTransaction, "hex");
+  const [nonce, gasPrice, gas, to, value, data, chainIdOrV_, r, s] = transactionArray;
+  if (!(transactionArray.length === 6 || transactionArray.length === 9))
+    throw new InvalidSerializedTransactionError({
+      attributes: {
+        nonce,
+        gasPrice,
+        gas,
+        to,
+        value,
+        data,
+        ...transactionArray.length > 6 ? {
+          v: chainIdOrV_,
+          r,
+          s
+        } : {}
+      },
+      serializedTransaction,
+      type: "legacy"
+    });
+  const transaction = {
+    type: "legacy"
+  };
+  if (isHex(to) && to !== "0x")
+    transaction.to = to;
+  if (isHex(gas) && gas !== "0x")
+    transaction.gas = hexToBigInt(gas);
+  if (isHex(data) && data !== "0x")
+    transaction.data = data;
+  if (isHex(nonce))
+    transaction.nonce = nonce === "0x" ? 0 : hexToNumber(nonce);
+  if (isHex(value) && value !== "0x")
+    transaction.value = hexToBigInt(value);
+  if (isHex(gasPrice) && gasPrice !== "0x")
+    transaction.gasPrice = hexToBigInt(gasPrice);
+  assertTransactionLegacy(transaction);
+  if (transactionArray.length === 6)
+    return transaction;
+  const chainIdOrV = isHex(chainIdOrV_) && chainIdOrV_ !== "0x" ? hexToBigInt(chainIdOrV_) : 0n;
+  if (s === "0x" && r === "0x") {
+    if (chainIdOrV > 0)
+      transaction.chainId = Number(chainIdOrV);
+    return transaction;
+  }
+  const v = chainIdOrV;
+  const chainId2 = Number((v - 35n) / 2n);
+  if (chainId2 > 0)
+    transaction.chainId = chainId2;
+  else if (v !== 27n && v !== 28n)
+    throw new InvalidLegacyVError({ v });
+  transaction.v = v;
+  transaction.s = s;
+  transaction.r = r;
+  transaction.yParity = v % 2n === 0n ? 1 : 0;
+  return transaction;
+}
+function toTransactionArray(serializedTransaction) {
+  return fromRlp(`0x${serializedTransaction.slice(4)}`, "hex");
+}
+function parseAccessList(accessList_) {
+  const accessList = [];
+  for (let i = 0; i < accessList_.length; i++) {
+    const [address, storageKeys] = accessList_[i];
+    if (!isAddress(address, { strict: false }))
+      throw new InvalidAddressError({ address });
+    accessList.push({
+      address,
+      storageKeys: storageKeys.map((key) => isHash(key) ? key : trim(key))
     });
   }
-};
+  return accessList;
+}
+function parseAuthorizationList(serializedAuthorizationList) {
+  const authorizationList = [];
+  for (let i = 0; i < serializedAuthorizationList.length; i++) {
+    const [chainId2, address, nonce, yParity, r, s] = serializedAuthorizationList[i];
+    const yParity_ = yParity === "0x" ? 0n : hexToBigInt(yParity);
+    const signature = yParity_ > 1n && yParity_ < 256n ? {
+      r: padHex(r, { size: 32 }),
+      s: padHex(s, { size: 32 }),
+      yParity: Number(yParity_)
+    } : parseEIP155Signature([yParity, r, s]);
+    authorizationList.push({
+      address,
+      chainId: chainId2 === "0x" ? 0 : hexToNumber(chainId2),
+      nonce: nonce === "0x" ? 0 : hexToNumber(nonce),
+      ...signature
+    });
+  }
+  return authorizationList;
+}
+function parseEIP155Signature(transactionArray) {
+  const signature = transactionArray.slice(-3);
+  const yParity = signature[0] === "0x" ? 0n : hexToBigInt(signature[0]);
+  if (yParity !== 0n && yParity !== 1n)
+    throw new InvalidYParityError({ yParity });
+  const v = yParity === 0n ? 27n : 28n;
+  return {
+    r: padHex(signature[1], { size: 32 }),
+    s: padHex(signature[2], { size: 32 }),
+    v,
+    yParity: v === 27n ? 0 : 1
+  };
+}
+var init_parseTransaction = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/transaction/parseTransaction.js"() {
+    init_address();
+    init_transaction();
+    init_isAddress();
+    init_toBlobSidecars();
+    init_isHex();
+    init_pad();
+    init_trim();
+    init_fromHex();
+    init_fromRlp();
+    init_isHash();
+    init_assertTransaction();
+    init_getSerializedTransactionType();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/unit/formatUnits.js
-init_Value();
 function formatUnits(value, decimals) {
   return format(value, decimals);
 }
+var init_formatUnits = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/unit/formatUnits.js"() {
+    init_Value();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/unit/parseEther.js
-init_Value();
 function parseEther(ether, unit = "wei") {
   return fromEther(ether, unit);
 }
+var init_parseEther = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/unit/parseEther.js"() {
+    init_Value();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/unit/parseGwei.js
+function parseGwei(ether, unit = "wei") {
+  return fromGwei(ether, unit);
+}
+var init_parseGwei = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/unit/parseGwei.js"() {
+    init_Value();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/unit/parseUnits.js
-init_Value();
 function parseUnits(value, decimals) {
   return from(value, decimals);
 }
+var init_parseUnits = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/unit/parseUnits.js"() {
+    init_Value();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/index.js
+var init_utils7 = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/index.js"() {
+    init_encodeFunctionData();
+    init_fromHex();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/formatters/proof.js
 function formatStorageProof(storageProof) {
@@ -17233,26 +24949,36 @@ function formatProof(proof) {
     storageProof: proof.storageProof ? formatStorageProof(proof.storageProof) : void 0
   };
 }
+var init_proof = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/formatters/proof.js"() {
+    init_utils7();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/getProof.js
-async function getProof(client, { address, blockHash, blockNumber, blockTag = "latest", requireCanonical, storageKeys }) {
+async function getProof(client2, { address, blockHash, blockNumber, blockTag = "latest", requireCanonical, storageKeys }) {
   const block = formatBlockParameter({
     blockHash,
     blockNumber,
     blockTag,
     requireCanonical
   });
-  const proof = await client.request({
+  const proof = await client2.request({
     method: "eth_getProof",
     params: [address, storageKeys, block]
   });
   return formatProof(proof);
 }
+var init_getProof = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/getProof.js"() {
+    init_formatBlockParameter();
+    init_proof();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/getRawTransaction.js
-init_transaction();
-async function getRawTransaction(client, { hash: hash3 }) {
-  const rawTransaction = await client.request({
+async function getRawTransaction(client2, { hash: hash3 }) {
+  const rawTransaction = await client2.request({
     method: "eth_getRawTransactionByHash",
     params: [hash3]
   }, { dedupe: true });
@@ -17260,62 +24986,73 @@ async function getRawTransaction(client, { hash: hash3 }) {
     throw new TransactionNotFoundError({ hash: hash3 });
   return rawTransaction;
 }
+var init_getRawTransaction = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/getRawTransaction.js"() {
+    init_transaction();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/getStorageAt.js
-init_formatBlockParameter();
-async function getStorageAt(client, { address, blockHash, blockNumber, blockTag = "latest", requireCanonical, slot }) {
+async function getStorageAt(client2, { address, blockHash, blockNumber, blockTag = "latest", requireCanonical, slot }) {
   const block = formatBlockParameter({
     blockHash,
     blockNumber,
     blockTag,
     requireCanonical
   });
-  const data = await client.request({
+  const data = await client2.request({
     method: "eth_getStorageAt",
     params: [address, slot, block]
   });
   return data;
 }
+var init_getStorageAt = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/getStorageAt.js"() {
+    init_formatBlockParameter();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/getStorageValues.js
-init_formatBlockParameter();
-async function getStorageValues(client, { blockHash, blockNumber, blockTag = "latest", requireCanonical, requests }) {
+async function getStorageValues(client2, { blockHash, blockNumber, blockTag = "latest", requireCanonical, requests }) {
   const block = formatBlockParameter({
     blockHash,
     blockNumber,
     blockTag,
     requireCanonical
   });
-  return client.request({
+  return client2.request({
     method: "eth_getStorageValues",
     params: [requests, block]
   });
 }
+var init_getStorageValues = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/getStorageValues.js"() {
+    init_formatBlockParameter();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/getTransaction.js
-init_transaction();
-init_toHex();
-async function getTransaction(client, { blockHash, blockNumber, blockTag: blockTag_, hash: hash3, index: index2, sender, nonce }) {
+async function getTransaction(client2, { blockHash, blockNumber, blockTag: blockTag_, hash: hash3, index: index2, sender, nonce }) {
   const blockTag = blockTag_ || "latest";
   const blockNumberHex = blockNumber !== void 0 ? numberToHex(blockNumber) : void 0;
   let transaction = null;
   if (hash3) {
-    transaction = await client.request({
+    transaction = await client2.request({
       method: "eth_getTransactionByHash",
       params: [hash3]
     }, { dedupe: true });
   } else if (blockHash) {
-    transaction = await client.request({
+    transaction = await client2.request({
       method: "eth_getTransactionByBlockHashAndIndex",
       params: [blockHash, numberToHex(index2)]
     }, { dedupe: true });
   } else if ((blockNumberHex || blockTag) && typeof index2 === "number") {
-    transaction = await client.request({
+    transaction = await client2.request({
       method: "eth_getTransactionByBlockNumberAndIndex",
       params: [blockNumberHex || blockTag, numberToHex(index2)]
     }, { dedupe: Boolean(blockNumberHex) });
   } else if (sender && typeof nonce === "number") {
-    transaction = await client.request({
+    transaction = await client2.request({
       method: "eth_getTransactionBySenderAndNonce",
       params: [sender, numberToHex(nonce)]
     }, { dedupe: true });
@@ -17328,53 +25065,62 @@ async function getTransaction(client, { blockHash, blockNumber, blockTag: blockT
       hash: hash3,
       index: index2
     });
-  const format2 = client.chain?.formatters?.transaction?.format || formatTransaction;
+  const format2 = client2.chain?.formatters?.transaction?.format || formatTransaction;
   return format2(transaction, "getTransaction");
 }
+var init_getTransaction = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/getTransaction.js"() {
+    init_transaction();
+    init_toHex();
+    init_transaction2();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/getTransactionConfirmations.js
-async function getTransactionConfirmations(client, { hash: hash3, transactionReceipt }) {
+async function getTransactionConfirmations(client2, { hash: hash3, transactionReceipt }) {
   const [blockNumber, transaction] = await Promise.all([
-    getAction(client, getBlockNumber, "getBlockNumber")({}),
-    hash3 ? getAction(client, getTransaction, "getTransaction")({ hash: hash3 }) : void 0
+    getAction(client2, getBlockNumber, "getBlockNumber")({}),
+    hash3 ? getAction(client2, getTransaction, "getTransaction")({ hash: hash3 }) : void 0
   ]);
   const transactionBlockNumber = transactionReceipt?.blockNumber || transaction?.blockNumber;
   if (!transactionBlockNumber)
     return 0n;
-  const headBlockNumber = blockNumber < transactionBlockNumber ? await getAction(client, getBlockNumber, "getBlockNumber")({ cacheTime: 0 }) : blockNumber;
+  const headBlockNumber = blockNumber < transactionBlockNumber ? await getAction(client2, getBlockNumber, "getBlockNumber")({ cacheTime: 0 }) : blockNumber;
   if (headBlockNumber < transactionBlockNumber)
     return 1n;
   return headBlockNumber - transactionBlockNumber + 1n;
 }
+var init_getTransactionConfirmations = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/getTransactionConfirmations.js"() {
+    init_getAction();
+    init_getBlockNumber();
+    init_getTransaction();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/getTransactionReceipt.js
-init_transaction();
-async function getTransactionReceipt(client, { hash: hash3 }) {
-  const receipt = await client.request({
+async function getTransactionReceipt(client2, { hash: hash3 }) {
+  const receipt = await client2.request({
     method: "eth_getTransactionReceipt",
     params: [hash3]
   }, { dedupe: true });
   if (!receipt)
     throw new TransactionReceiptNotFoundError({ hash: hash3 });
-  const format2 = client.chain?.formatters?.transactionReceipt?.format || formatTransactionReceipt;
+  const format2 = client2.chain?.formatters?.transactionReceipt?.format || formatTransactionReceipt;
   return format2(receipt, "getTransactionReceipt");
 }
+var init_getTransactionReceipt = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/getTransactionReceipt.js"() {
+    init_transaction();
+    init_transactionReceipt();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/multicall.js
-init_abis();
-init_contracts();
-init_abi();
-init_base();
-init_contract();
-init_decodeFunctionResult();
-init_encodeFunctionData();
-init_getChainContractAddress();
-init_createBatchScheduler();
-init_stringify();
-async function multicall(client, parameters) {
+async function multicall(client2, parameters) {
   const { account, authorizationList, allowFailure = true, blockHash, blockNumber, blockOverrides, blockTag, requireCanonical, stateOverride } = parameters;
   const contracts = parameters.contracts;
-  const batch = typeof client.batch?.multicall === "object" ? client.batch.multicall : {};
+  const batch = typeof client2.batch?.multicall === "object" ? client2.batch.multicall : {};
   const batchSize = parameters.batchSize ?? batch.batchSize ?? 1024;
   const deployless = parameters.deployless ?? batch.deployless ?? false;
   const multicallAddress = (() => {
@@ -17382,10 +25128,10 @@ async function multicall(client, parameters) {
       return parameters.multicallAddress;
     if (deployless)
       return null;
-    if (client.chain) {
+    if (client2.chain) {
       return getChainContractAddress({
         blockNumber,
-        chain: client.chain,
+        chain: client2.chain,
         contract: "multicall3"
       });
     }
@@ -17438,11 +25184,11 @@ async function multicall(client, parameters) {
       ];
     }
   }
-  const batching = Boolean(client.batch?.multicall);
+  const batching = Boolean(client2.batch?.multicall);
   const batches = batching ? chunkedCalls.flatMap((calls) => calls.map((call2) => [call2])) : chunkedCalls;
   const aggregate3Results = await Promise.allSettled(batches.map((calls) => {
     if (batching)
-      return scheduleMulticall2(client, {
+      return scheduleMulticall2(client2, {
         account,
         authorizationList,
         batchSize,
@@ -17455,7 +25201,7 @@ async function multicall(client, parameters) {
         requireCanonical,
         stateOverride
       }).then((result) => [result]);
-    return getAction(client, readContract, "readContract")({
+    return getAction(client2, readContract, "readContract")({
       ...multicallAddress === null ? { code: multicall3Bytecode } : { address: multicallAddress },
       abi: multicall3Abi,
       account,
@@ -17520,11 +25266,11 @@ async function multicall(client, parameters) {
     throw new BaseError2("multicall results mismatch");
   return results;
 }
-async function scheduleMulticall2(client, parameters) {
+async function scheduleMulticall2(client2, parameters) {
   const { batchSize, call: call2, multicallAddress, ...rest } = parameters;
-  const { wait: wait2 = 0 } = typeof client.batch?.multicall === "object" ? client.batch.multicall : {};
+  const { wait: wait2 = 0 } = typeof client2.batch?.multicall === "object" ? client2.batch.multicall : {};
   const { schedule } = createBatchScheduler({
-    id: stringify(["multicall", client.uid, batchSize, multicallAddress, rest]),
+    id: stringify(["multicall", client2.uid, batchSize, multicallAddress, rest]),
     wait: wait2,
     shouldSplitBatch(calls) {
       if (batchSize === 0)
@@ -17532,7 +25278,7 @@ async function scheduleMulticall2(client, parameters) {
       const size5 = calls.reduce((size6, { callData }) => size6 + (callData.length - 2) / 2, 0);
       return size5 > batchSize;
     },
-    fn: (calls) => getAction(client, readContract, "readContract")({
+    fn: (calls) => getAction(client2, readContract, "readContract")({
       ...multicallAddress === null ? { code: multicall3Bytecode } : { address: multicallAddress },
       ...rest,
       abi: multicall3Abi,
@@ -17543,23 +25289,27 @@ async function scheduleMulticall2(client, parameters) {
   const [result] = await schedule(call2);
   return result;
 }
+var init_multicall = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/multicall.js"() {
+    init_abis();
+    init_contracts();
+    init_abi();
+    init_base();
+    init_contract();
+    init_decodeFunctionResult();
+    init_encodeFunctionData();
+    init_getChainContractAddress();
+    init_getContractError();
+    init_getAction();
+    init_createBatchScheduler();
+    init_stringify();
+    init_readContract();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/simulateBlocks.js
-init_BlockOverrides();
-init_parseAccount();
-init_abi();
-init_contract();
-init_node();
-init_decodeFunctionResult();
-init_encodeFunctionData();
-init_concat();
-init_toHex();
-init_getNodeError();
-init_transactionRequest();
-init_stateOverride2();
-init_assertRequest();
-async function simulateBlocks(client, parameters) {
-  const { blockNumber, blockTag = client.experimental_blockTag ?? "latest", blocks, returnFullTransactions, traceTransfers, validation } = parameters;
+async function simulateBlocks(client2, parameters) {
+  const { blockNumber, blockTag = client2.experimental_blockTag ?? "latest", blocks, returnFullTransactions, traceTransfers, validation } = parameters;
   try {
     const blockStateCalls = [];
     for (const block2 of blocks) {
@@ -17586,7 +25336,7 @@ async function simulateBlocks(client, parameters) {
     }
     const blockNumberHex = typeof blockNumber === "bigint" ? numberToHex(blockNumber) : void 0;
     const block = blockNumberHex || blockTag;
-    const result = await client.request({
+    const result = await client2.request({
       method: "eth_simulateV1",
       params: [
         { blockStateCalls, returnFullTransactions, traceTransfers, validation },
@@ -17648,15 +25398,28 @@ async function simulateBlocks(client, parameters) {
     throw error;
   }
 }
-
-// node_modules/.pnpm/ox@0.14.67_typescript@5.9.3_zod@3.25.76/node_modules/ox/_esm/core/AbiItem.js
-init_exports();
-init_Errors();
-init_Hex();
+var init_simulateBlocks = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/simulateBlocks.js"() {
+    init_BlockOverrides();
+    init_parseAccount();
+    init_abi();
+    init_contract();
+    init_node();
+    init_decodeFunctionResult();
+    init_encodeFunctionData();
+    init_concat();
+    init_toHex();
+    init_getContractError();
+    init_getNodeError();
+    init_block2();
+    init_log2();
+    init_transactionRequest();
+    init_stateOverride2();
+    init_assertRequest();
+  }
+});
 
 // node_modules/.pnpm/ox@0.14.67_typescript@5.9.3_zod@3.25.76/node_modules/ox/_esm/core/internal/abiItem.js
-init_Errors();
-init_Hex();
 function normalizeSignature2(signature) {
   let active = true;
   let current = "";
@@ -17699,8 +25462,6 @@ function normalizeSignature2(signature) {
     throw new BaseError3("Unable to normalize signature.");
   return result;
 }
-var integerTypeRegex = /^u?int(8|16|24|32|40|48|56|64|72|80|88|96|104|112|120|128|136|144|152|160|168|176|184|192|200|208|216|224|232|240|248|256)?$/;
-var fixedBytesTypeRegex = /^bytes([1-9]|1[0-9]|2[0-9]|3[0-2])?$/;
 function isArgOfType2(arg, abiParameter) {
   const argType = typeof arg;
   const abiParameterType = abiParameter.type;
@@ -17804,6 +25565,17 @@ function getComponentValue2(arg, component, index2) {
     return arg[index2];
   return arg?.[component.name];
 }
+var integerTypeRegex, fixedBytesTypeRegex;
+var init_abiItem2 = __esm({
+  "node_modules/.pnpm/ox@0.14.67_typescript@5.9.3_zod@3.25.76/node_modules/ox/_esm/core/internal/abiItem.js"() {
+    init_Address();
+    init_Errors();
+    init_Hex();
+    init_abiParameters();
+    integerTypeRegex = /^u?int(8|16|24|32|40|48|56|64|72|80|88|96|104|112|120|128|136|144|152|160|168|176|184|192|200|208|216|224|232|240|248|256)?$/;
+    fixedBytesTypeRegex = /^bytes([1-9]|1[0-9]|2[0-9]|3[0-2])?$/;
+  }
+});
 
 // node_modules/.pnpm/ox@0.14.67_typescript@5.9.3_zod@3.25.76/node_modules/ox/_esm/core/AbiItem.js
 function from11(abiItem, options = {}) {
@@ -17934,48 +25706,58 @@ function getSignatureHash(...parameters) {
   caches.signatureHash.set(signature, hash3);
   return hash3;
 }
-var AmbiguityError = class extends BaseError3 {
-  constructor(x, y) {
-    super("Found ambiguous types in overloaded ABI Items.", {
-      metaMessages: [
-        // TODO: abitype to add support for signature-formatted ABI items.
-        `\`${x.type}\` in \`${normalizeSignature2(formatAbiItem(x.abiItem))}\`, and`,
-        `\`${y.type}\` in \`${normalizeSignature2(formatAbiItem(y.abiItem))}\``,
-        "",
-        "These types encode differently and cannot be distinguished at runtime.",
-        "Remove one of the ambiguous items in the ABI."
-      ]
-    });
-    Object.defineProperty(this, "name", {
-      enumerable: true,
-      configurable: true,
-      writable: true,
-      value: "AbiItem.AmbiguityError"
-    });
+var AmbiguityError, NotFoundError;
+var init_AbiItem = __esm({
+  "node_modules/.pnpm/ox@0.14.67_typescript@5.9.3_zod@3.25.76/node_modules/ox/_esm/core/AbiItem.js"() {
+    init_exports();
+    init_Errors();
+    init_Hash();
+    init_Hex();
+    init_abiItem2();
+    init_caches();
+    AmbiguityError = class extends BaseError3 {
+      constructor(x, y) {
+        super("Found ambiguous types in overloaded ABI Items.", {
+          metaMessages: [
+            // TODO: abitype to add support for signature-formatted ABI items.
+            `\`${x.type}\` in \`${normalizeSignature2(formatAbiItem(x.abiItem))}\`, and`,
+            `\`${y.type}\` in \`${normalizeSignature2(formatAbiItem(y.abiItem))}\``,
+            "",
+            "These types encode differently and cannot be distinguished at runtime.",
+            "Remove one of the ambiguous items in the ABI."
+          ]
+        });
+        Object.defineProperty(this, "name", {
+          enumerable: true,
+          configurable: true,
+          writable: true,
+          value: "AbiItem.AmbiguityError"
+        });
+      }
+    };
+    NotFoundError = class extends BaseError3 {
+      constructor({ name, data, type = "item" }) {
+        const selector = (() => {
+          if (name)
+            return ` with name "${name}"`;
+          if (data)
+            return ` with data "${data}"`;
+          return "";
+        })();
+        super(`ABI ${type}${selector} not found.`);
+        Object.defineProperty(this, "name", {
+          enumerable: true,
+          configurable: true,
+          writable: true,
+          value: "AbiItem.NotFoundError"
+        });
+      }
+    };
   }
-};
-var NotFoundError = class extends BaseError3 {
-  constructor({ name, data, type = "item" }) {
-    const selector = (() => {
-      if (name)
-        return ` with name "${name}"`;
-      if (data)
-        return ` with data "${data}"`;
-      return "";
-    })();
-    super(`ABI ${type}${selector} not found.`);
-    Object.defineProperty(this, "name", {
-      enumerable: true,
-      configurable: true,
-      writable: true,
-      value: "AbiItem.NotFoundError"
-    });
-  }
-};
+});
 
 // node_modules/.pnpm/ox@0.14.67_typescript@5.9.3_zod@3.25.76/node_modules/ox/_esm/core/AbiConstructor.js
-init_Hex();
-function encode3(...parameters) {
+function encode4(...parameters) {
   const [abiConstructor, options] = (() => {
     if (Array.isArray(parameters[0])) {
       const [abi2, options2] = parameters;
@@ -17984,7 +25766,7 @@ function encode3(...parameters) {
     return parameters;
   })();
   const { bytecode, args } = options;
-  return concat2(bytecode, abiConstructor.inputs?.length && args?.length ? encode2(abiConstructor.inputs, args) : "0x");
+  return concat2(bytecode, abiConstructor.inputs?.length && args?.length ? encode3(abiConstructor.inputs, args) : "0x");
 }
 function from12(abiConstructor) {
   return from11(abiConstructor);
@@ -17995,6 +25777,13 @@ function fromAbi2(abi2) {
     throw new NotFoundError({ name: "constructor" });
   return item;
 }
+var init_AbiConstructor = __esm({
+  "node_modules/.pnpm/ox@0.14.67_typescript@5.9.3_zod@3.25.76/node_modules/ox/_esm/core/AbiConstructor.js"() {
+    init_AbiItem();
+    init_AbiParameters();
+    init_Hex();
+  }
+});
 
 // node_modules/.pnpm/ox@0.14.67_typescript@5.9.3_zod@3.25.76/node_modules/ox/_esm/core/AbiEvent.js
 function from13(abiEvent, options = {}) {
@@ -18003,9 +25792,13 @@ function from13(abiEvent, options = {}) {
 function getSelector2(abiItem) {
   return getSignatureHash(abiItem);
 }
+var init_AbiEvent = __esm({
+  "node_modules/.pnpm/ox@0.14.67_typescript@5.9.3_zod@3.25.76/node_modules/ox/_esm/core/AbiEvent.js"() {
+    init_AbiItem();
+  }
+});
 
 // node_modules/.pnpm/ox@0.14.67_typescript@5.9.3_zod@3.25.76/node_modules/ox/_esm/core/AbiFunction.js
-init_Hex();
 function decodeResult(...parameters) {
   const [abiFunction, data, options = {}] = (() => {
     if (Array.isArray(parameters[0])) {
@@ -18038,7 +25831,7 @@ function encodeData2(...parameters) {
     args
   }) : abiFunction;
   const selector = getSelector3(item);
-  const data = args.length > 0 ? encode2(item.inputs, args) : void 0;
+  const data = args.length > 0 ? encode3(item.inputs, args) : void 0;
   return data ? concat2(selector, data) : selector;
 }
 function from14(abiFunction, options = {}) {
@@ -18053,58 +25846,50 @@ function fromAbi3(abi2, name, options) {
 function getSelector3(abiItem) {
   return getSelector(abiItem);
 }
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/simulateCalls.js
-init_parseAccount();
+var init_AbiFunction = __esm({
+  "node_modules/.pnpm/ox@0.14.67_typescript@5.9.3_zod@3.25.76/node_modules/ox/_esm/core/AbiFunction.js"() {
+    init_AbiItem();
+    init_AbiParameters();
+    init_Hex();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/constants/address.js
-var ethAddress = "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
-var zeroAddress = "0x0000000000000000000000000000000000000000";
+var ethAddress, zeroAddress;
+var init_address2 = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/constants/address.js"() {
+    ethAddress = "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
+    zeroAddress = "0x0000000000000000000000000000000000000000";
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/simulateCalls.js
-init_contracts();
-init_base();
-init_contract();
-init_node();
-init_pad();
-init_fromHex();
-init_call();
-var getBalanceCode = "0x6080604052348015600e575f80fd5b5061016d8061001c5f395ff3fe608060405234801561000f575f80fd5b5060043610610029575f3560e01c8063f8b2cb4f1461002d575b5f80fd5b610047600480360381019061004291906100db565b61005d565b604051610054919061011e565b60405180910390f35b5f8173ffffffffffffffffffffffffffffffffffffffff16319050919050565b5f80fd5b5f73ffffffffffffffffffffffffffffffffffffffff82169050919050565b5f6100aa82610081565b9050919050565b6100ba816100a0565b81146100c4575f80fd5b50565b5f813590506100d5816100b1565b92915050565b5f602082840312156100f0576100ef61007d565b5b5f6100fd848285016100c7565b91505092915050565b5f819050919050565b61011881610106565b82525050565b5f6020820190506101315f83018461010f565b9291505056fea26469706673582212203b9fe929fe995c7cf9887f0bdba8a36dd78e8b73f149b17d2d9ad7cd09d2dc6264736f6c634300081a0033";
-var staticCallCode = "0x608060405234801561000f575f5ffd5b5060043610610029575f3560e01c8063fd00430c1461002d575b5f5ffd5b6100476004803603810190610042919061012b565b610049565b005b80825f375f5f825f865afa610060573d5f5f3e3d5ffd5b3d5f5f3e3d5ff35b5f5ffd5b5f5ffd5b5f73ffffffffffffffffffffffffffffffffffffffff82169050919050565b5f61009982610070565b9050919050565b6100a98161008f565b81146100b3575f5ffd5b50565b5f813590506100c4816100a0565b92915050565b5f5ffd5b5f5ffd5b5f5ffd5b5f5f83601f8401126100eb576100ea6100ca565b5b8235905067ffffffffffffffff811115610108576101076100ce565b5b602083019150836001820283011115610124576101236100d2565b5b9250929050565b5f5f5f6040848603121561014257610141610068565b5b5f61014f868287016100b6565b935050602084013567ffffffffffffffff8111156101705761016f61006c565b5b61017c868287016100d6565b9250925050925092509256fea2646970667358221220635ed99185cacf3f2acba6921f23687c969cec2bbaf5f9ad599f507e6e105e6964736f6c63430008230033";
-var assetProbeGas = 1000000n;
-var staticCallAddressBase = 0x00000000000000000000000000000000deadbeefn;
-var transferEventSelector = getSelector2(from13("event Transfer(address indexed from, address indexed to, uint256 value)"));
-var balanceOfFunction = from14("function balanceOf(address) returns (uint256)");
-var decimalsFunction = from14("function decimals() returns (uint256)");
-var tokenUriFunction = from14("function tokenURI(uint256) returns (string)");
-var symbolFunction = from14("function symbol() returns (string)");
-var staticCallFunction = from14("function query(address target, bytes data)");
-async function simulateCalls(client, parameters) {
+async function simulateCalls(client2, parameters) {
   const { blockNumber, blockTag, calls, stateOverrides, traceAssetChanges, traceTransfers, validation } = parameters;
   const account = parameters.account ? parseAccount(parameters.account) : void 0;
   if (traceAssetChanges && !account)
     throw new BaseError2("`account` is required when `traceAssetChanges` is true");
-  const getBalanceData = account ? encode3(from12("constructor(bytes, bytes)"), {
+  const getBalanceData = account ? encode4(from12("constructor(bytes, bytes)"), {
     bytecode: deploylessCallViaBytecodeBytecode,
     args: [
       getBalanceCode,
       encodeData2(from14("function getBalance(address)"), [account.address])
     ]
   }) : void 0;
-  const blockTag_ = blockTag ?? client.experimental_blockTag ?? "latest";
+  const blockTag_ = blockTag ?? client2.experimental_blockTag ?? "latest";
   let baseBlockNumber = blockNumber;
   if (traceAssetChanges && typeof baseBlockNumber !== "bigint" && blockTag_ !== "earliest" && blockTag_ !== "pending") {
     if (blockTag_ === "latest")
-      baseBlockNumber = await getBlockNumber(client, { cacheTime: 0 });
+      baseBlockNumber = await getBlockNumber(client2, { cacheTime: 0 });
     else {
-      const block2 = await getBlock(client, { blockTag: blockTag_ });
+      const block2 = await getBlock(client2, { blockTag: blockTag_ });
       if (typeof block2.number !== "bigint")
         throw new BaseError2(`Block tag \`${blockTag_}\` did not resolve to a number.`);
       baseBlockNumber = block2.number;
     }
   }
   const block_ = typeof baseBlockNumber === "bigint" ? { blockNumber: baseBlockNumber } : { blockTag: blockTag_ };
-  const discovery = traceAssetChanges ? await simulateBlocks(client, {
+  const discovery = traceAssetChanges ? await simulateBlocks(client2, {
     ...block_,
     blocks: [
       {
@@ -18137,13 +25922,13 @@ async function simulateCalls(client, parameters) {
   ];
   const [balanceCallsPre, blocks] = await Promise.all([
     traceAssetChanges ? Promise.all([
-      readBalance(client, {
+      readBalance(client2, {
         account: account.address,
         ...block_,
         data: getBalanceData,
         stateOverride: stateOverrides
       }),
-      ...assetAddresses.map((address) => readBalance(client, {
+      ...assetAddresses.map((address) => readBalance(client2, {
         account: account.address,
         address,
         ...block_,
@@ -18154,7 +25939,7 @@ async function simulateCalls(client, parameters) {
         stateOverride: stateOverrides
       }))
     ]) : [],
-    simulateBlocks(client, {
+    simulateBlocks(client2, {
       ...block_,
       blocks: [
         {
@@ -18290,10 +26075,10 @@ function decodeAssetResult(call2, abiFunction) {
     return null;
   }
 }
-async function readBalance(client, parameters) {
+async function readBalance(client2, parameters) {
   const { account, address, blockNumber, blockTag, data, staticCallAddress, stateOverride } = parameters;
   try {
-    const result = await call({ ...client, ccipRead: false }, {
+    const result = await call({ ...client2, ccipRead: false }, {
       account: address ? zeroAddress : account,
       data: address ? encodeStaticCall(address, data) : data,
       stateOverride: address && staticCallAddress ? [
@@ -18317,6 +26102,36 @@ function getStaticCallAddress(addresses) {
     value++;
   return `0x${value.toString(16).padStart(40, "0")}`;
 }
+var getBalanceCode, staticCallCode, assetProbeGas, staticCallAddressBase, transferEventSelector, balanceOfFunction, decimalsFunction, tokenUriFunction, symbolFunction, staticCallFunction;
+var init_simulateCalls = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/simulateCalls.js"() {
+    init_AbiConstructor();
+    init_AbiEvent();
+    init_AbiFunction();
+    init_parseAccount();
+    init_address2();
+    init_contracts();
+    init_base();
+    init_contract();
+    init_node();
+    init_pad();
+    init_fromHex();
+    init_call();
+    init_getBlock();
+    init_getBlockNumber();
+    init_simulateBlocks();
+    getBalanceCode = "0x6080604052348015600e575f80fd5b5061016d8061001c5f395ff3fe608060405234801561000f575f80fd5b5060043610610029575f3560e01c8063f8b2cb4f1461002d575b5f80fd5b610047600480360381019061004291906100db565b61005d565b604051610054919061011e565b60405180910390f35b5f8173ffffffffffffffffffffffffffffffffffffffff16319050919050565b5f80fd5b5f73ffffffffffffffffffffffffffffffffffffffff82169050919050565b5f6100aa82610081565b9050919050565b6100ba816100a0565b81146100c4575f80fd5b50565b5f813590506100d5816100b1565b92915050565b5f602082840312156100f0576100ef61007d565b5b5f6100fd848285016100c7565b91505092915050565b5f819050919050565b61011881610106565b82525050565b5f6020820190506101315f83018461010f565b9291505056fea26469706673582212203b9fe929fe995c7cf9887f0bdba8a36dd78e8b73f149b17d2d9ad7cd09d2dc6264736f6c634300081a0033";
+    staticCallCode = "0x608060405234801561000f575f5ffd5b5060043610610029575f3560e01c8063fd00430c1461002d575b5f5ffd5b6100476004803603810190610042919061012b565b610049565b005b80825f375f5f825f865afa610060573d5f5f3e3d5ffd5b3d5f5f3e3d5ff35b5f5ffd5b5f5ffd5b5f73ffffffffffffffffffffffffffffffffffffffff82169050919050565b5f61009982610070565b9050919050565b6100a98161008f565b81146100b3575f5ffd5b50565b5f813590506100c4816100a0565b92915050565b5f5ffd5b5f5ffd5b5f5ffd5b5f5f83601f8401126100eb576100ea6100ca565b5b8235905067ffffffffffffffff811115610108576101076100ce565b5b602083019150836001820283011115610124576101236100d2565b5b9250929050565b5f5f5f6040848603121561014257610141610068565b5b5f61014f868287016100b6565b935050602084013567ffffffffffffffff8111156101705761016f61006c565b5b61017c868287016100d6565b9250925050925092509256fea2646970667358221220635ed99185cacf3f2acba6921f23687c969cec2bbaf5f9ad599f507e6e105e6964736f6c63430008230033";
+    assetProbeGas = 1000000n;
+    staticCallAddressBase = 0x00000000000000000000000000000000deadbeefn;
+    transferEventSelector = getSelector2(from13("event Transfer(address indexed from, address indexed to, uint256 value)"));
+    balanceOfFunction = from14("function balanceOf(address) returns (uint256)");
+    decimalsFunction = from14("function decimals() returns (uint256)");
+    tokenUriFunction = from14("function tokenURI(uint256) returns (string)");
+    symbolFunction = from14("function symbol() returns (string)");
+    staticCallFunction = from14("function query(address target, bytes data)");
+  }
+});
 
 // node_modules/.pnpm/ox@0.14.67_typescript@5.9.3_zod@3.25.76/node_modules/ox/_esm/erc6492/SignatureErc6492.js
 var SignatureErc6492_exports = {};
@@ -18331,54 +26146,6 @@ __export(SignatureErc6492_exports, {
   validate: () => validate5,
   wrap: () => wrap2
 });
-init_Errors();
-init_Hex();
-var magicBytes2 = "0x6492649264926492649264926492649264926492649264926492649264926492";
-var universalSignatureValidatorBytecode = "0x608060405234801561001057600080fd5b5060405161069438038061069483398101604081905261002f9161051e565b600061003c848484610048565b9050806000526001601ff35b60007f64926492649264926492649264926492649264926492649264926492649264926100748361040c565b036101e7576000606080848060200190518101906100929190610577565b60405192955090935091506000906001600160a01b038516906100b69085906105dd565b6000604051808303816000865af19150503d80600081146100f3576040519150601f19603f3d011682016040523d82523d6000602084013e6100f8565b606091505b50509050876001600160a01b03163b60000361016057806101605760405162461bcd60e51b815260206004820152601e60248201527f5369676e617475726556616c696461746f723a206465706c6f796d656e74000060448201526064015b60405180910390fd5b604051630b135d3f60e11b808252906001600160a01b038a1690631626ba7e90610190908b9087906004016105f9565b602060405180830381865afa1580156101ad573d6000803e3d6000fd5b505050506040513d601f19601f820116820180604052508101906101d19190610633565b6001600160e01b03191614945050505050610405565b6001600160a01b0384163b1561027a57604051630b135d3f60e11b808252906001600160a01b03861690631626ba7e9061022790879087906004016105f9565b602060405180830381865afa158015610244573d6000803e3d6000fd5b505050506040513d601f19601f820116820180604052508101906102689190610633565b6001600160e01b031916149050610405565b81516041146102df5760405162461bcd60e51b815260206004820152603a602482015260008051602061067483398151915260448201527f3a20696e76616c6964207369676e6174757265206c656e6774680000000000006064820152608401610157565b6102e7610425565b5060208201516040808401518451859392600091859190811061030c5761030c61065d565b016020015160f81c9050601b811480159061032b57508060ff16601c14155b1561038c5760405162461bcd60e51b815260206004820152603b602482015260008051602061067483398151915260448201527f3a20696e76616c6964207369676e617475726520762076616c756500000000006064820152608401610157565b60408051600081526020810180835289905260ff83169181019190915260608101849052608081018390526001600160a01b0389169060019060a0016020604051602081039080840390855afa1580156103ea573d6000803e3d6000fd5b505050602060405103516001600160a01b0316149450505050505b9392505050565b600060208251101561041d57600080fd5b508051015190565b60405180606001604052806003906020820280368337509192915050565b6001600160a01b038116811461045857600080fd5b50565b634e487b7160e01b600052604160045260246000fd5b60005b8381101561048c578181015183820152602001610474565b50506000910152565b600082601f8301126104a657600080fd5b81516001600160401b038111156104bf576104bf61045b565b604051601f8201601f19908116603f011681016001600160401b03811182821017156104ed576104ed61045b565b60405281815283820160200185101561050557600080fd5b610516826020830160208701610471565b949350505050565b60008060006060848603121561053357600080fd5b835161053e81610443565b6020850151604086015191945092506001600160401b0381111561056157600080fd5b61056d86828701610495565b9150509250925092565b60008060006060848603121561058c57600080fd5b835161059781610443565b60208501519093506001600160401b038111156105b357600080fd5b6105bf86828701610495565b604086015190935090506001600160401b0381111561056157600080fd5b600082516105ef818460208701610471565b9190910192915050565b828152604060208201526000825180604084015261061e816060850160208701610471565b601f01601f1916919091016060019392505050565b60006020828403121561064557600080fd5b81516001600160e01b03198116811461040557600080fd5b634e487b7160e01b600052603260045260246000fdfe5369676e617475726556616c696461746f72237265636f7665725369676e6572";
-var universalSignatureValidatorAbi = [
-  {
-    inputs: [
-      {
-        name: "_signer",
-        type: "address"
-      },
-      {
-        name: "_hash",
-        type: "bytes32"
-      },
-      {
-        name: "_signature",
-        type: "bytes"
-      }
-    ],
-    stateMutability: "nonpayable",
-    type: "constructor"
-  },
-  {
-    inputs: [
-      {
-        name: "_signer",
-        type: "address"
-      },
-      {
-        name: "_hash",
-        type: "bytes32"
-      },
-      {
-        name: "_signature",
-        type: "bytes"
-      }
-    ],
-    outputs: [
-      {
-        type: "bool"
-      }
-    ],
-    stateMutability: "nonpayable",
-    type: "function",
-    name: "isValidSig"
-  }
-];
 function assert7(wrapped) {
   if (slice3(wrapped, -32) !== magicBytes2)
     throw new InvalidWrappedSignatureError2(wrapped);
@@ -18395,7 +26162,7 @@ function unwrap2(wrapped) {
 }
 function wrap2(value) {
   const { data, signature, to } = value;
-  return concat2(encode2(from6("address, bytes, bytes"), [
+  return concat2(encode3(from6("address, bytes, bytes"), [
     to,
     data,
     signature
@@ -18409,36 +26176,80 @@ function validate5(wrapped) {
     return false;
   }
 }
-var InvalidWrappedSignatureError2 = class extends BaseError3 {
-  constructor(wrapped) {
-    super(`Value \`${wrapped}\` is an invalid ERC-6492 wrapped signature.`);
-    Object.defineProperty(this, "name", {
-      enumerable: true,
-      configurable: true,
-      writable: true,
-      value: "SignatureErc6492.InvalidWrappedSignatureError"
-    });
+var magicBytes2, universalSignatureValidatorBytecode, universalSignatureValidatorAbi, InvalidWrappedSignatureError2;
+var init_SignatureErc6492 = __esm({
+  "node_modules/.pnpm/ox@0.14.67_typescript@5.9.3_zod@3.25.76/node_modules/ox/_esm/erc6492/SignatureErc6492.js"() {
+    init_AbiParameters();
+    init_Errors();
+    init_Hex();
+    magicBytes2 = "0x6492649264926492649264926492649264926492649264926492649264926492";
+    universalSignatureValidatorBytecode = "0x608060405234801561001057600080fd5b5060405161069438038061069483398101604081905261002f9161051e565b600061003c848484610048565b9050806000526001601ff35b60007f64926492649264926492649264926492649264926492649264926492649264926100748361040c565b036101e7576000606080848060200190518101906100929190610577565b60405192955090935091506000906001600160a01b038516906100b69085906105dd565b6000604051808303816000865af19150503d80600081146100f3576040519150601f19603f3d011682016040523d82523d6000602084013e6100f8565b606091505b50509050876001600160a01b03163b60000361016057806101605760405162461bcd60e51b815260206004820152601e60248201527f5369676e617475726556616c696461746f723a206465706c6f796d656e74000060448201526064015b60405180910390fd5b604051630b135d3f60e11b808252906001600160a01b038a1690631626ba7e90610190908b9087906004016105f9565b602060405180830381865afa1580156101ad573d6000803e3d6000fd5b505050506040513d601f19601f820116820180604052508101906101d19190610633565b6001600160e01b03191614945050505050610405565b6001600160a01b0384163b1561027a57604051630b135d3f60e11b808252906001600160a01b03861690631626ba7e9061022790879087906004016105f9565b602060405180830381865afa158015610244573d6000803e3d6000fd5b505050506040513d601f19601f820116820180604052508101906102689190610633565b6001600160e01b031916149050610405565b81516041146102df5760405162461bcd60e51b815260206004820152603a602482015260008051602061067483398151915260448201527f3a20696e76616c6964207369676e6174757265206c656e6774680000000000006064820152608401610157565b6102e7610425565b5060208201516040808401518451859392600091859190811061030c5761030c61065d565b016020015160f81c9050601b811480159061032b57508060ff16601c14155b1561038c5760405162461bcd60e51b815260206004820152603b602482015260008051602061067483398151915260448201527f3a20696e76616c6964207369676e617475726520762076616c756500000000006064820152608401610157565b60408051600081526020810180835289905260ff83169181019190915260608101849052608081018390526001600160a01b0389169060019060a0016020604051602081039080840390855afa1580156103ea573d6000803e3d6000fd5b505050602060405103516001600160a01b0316149450505050505b9392505050565b600060208251101561041d57600080fd5b508051015190565b60405180606001604052806003906020820280368337509192915050565b6001600160a01b038116811461045857600080fd5b50565b634e487b7160e01b600052604160045260246000fd5b60005b8381101561048c578181015183820152602001610474565b50506000910152565b600082601f8301126104a657600080fd5b81516001600160401b038111156104bf576104bf61045b565b604051601f8201601f19908116603f011681016001600160401b03811182821017156104ed576104ed61045b565b60405281815283820160200185101561050557600080fd5b610516826020830160208701610471565b949350505050565b60008060006060848603121561053357600080fd5b835161053e81610443565b6020850151604086015191945092506001600160401b0381111561056157600080fd5b61056d86828701610495565b9150509250925092565b60008060006060848603121561058c57600080fd5b835161059781610443565b60208501519093506001600160401b038111156105b357600080fd5b6105bf86828701610495565b604086015190935090506001600160401b0381111561056157600080fd5b600082516105ef818460208701610471565b9190910192915050565b828152604060208201526000825180604084015261061e816060850160208701610471565b601f01601f1916919091016060019392505050565b60006020828403121561064557600080fd5b81516001600160e01b03198116811461040557600080fd5b634e487b7160e01b600052603260045260246000fdfe5369676e617475726556616c696461746f72237265636f7665725369676e6572";
+    universalSignatureValidatorAbi = [
+      {
+        inputs: [
+          {
+            name: "_signer",
+            type: "address"
+          },
+          {
+            name: "_hash",
+            type: "bytes32"
+          },
+          {
+            name: "_signature",
+            type: "bytes"
+          }
+        ],
+        stateMutability: "nonpayable",
+        type: "constructor"
+      },
+      {
+        inputs: [
+          {
+            name: "_signer",
+            type: "address"
+          },
+          {
+            name: "_hash",
+            type: "bytes32"
+          },
+          {
+            name: "_signature",
+            type: "bytes"
+          }
+        ],
+        outputs: [
+          {
+            type: "bool"
+          }
+        ],
+        stateMutability: "nonpayable",
+        type: "function",
+        name: "isValidSig"
+      }
+    ];
+    InvalidWrappedSignatureError2 = class extends BaseError3 {
+      constructor(wrapped) {
+        super(`Value \`${wrapped}\` is an invalid ERC-6492 wrapped signature.`);
+        Object.defineProperty(this, "name", {
+          enumerable: true,
+          configurable: true,
+          writable: true,
+          value: "SignatureErc6492.InvalidWrappedSignatureError"
+        });
+      }
+    };
   }
-};
+});
 
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/verifyHash.js
-init_abis();
-init_contracts();
-init_contract();
-init_decodeFunctionResult();
-init_encodeDeployData();
-init_encodeFunctionData();
-init_getAddress();
-init_isAddressEqual();
-init_concat();
-init_isHex();
-init_fromHex();
-init_toHex();
+// node_modules/.pnpm/ox@0.14.67_typescript@5.9.3_zod@3.25.76/node_modules/ox/_esm/erc6492/index.js
+var init_erc6492 = __esm({
+  "node_modules/.pnpm/ox@0.14.67_typescript@5.9.3_zod@3.25.76/node_modules/ox/_esm/erc6492/index.js"() {
+    init_SignatureErc6492();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/signature/serializeSignature.js
-init_secp256k1();
-init_fromHex();
-init_toBytes();
 function serializeSignature({ r, s, to = "hex", v, yParity }) {
   const yParity_ = (() => {
     if (yParity === 0 || yParity === 1)
@@ -18452,11 +26263,17 @@ function serializeSignature({ r, s, to = "hex", v, yParity }) {
     return signature;
   return hexToBytes(signature);
 }
+var init_serializeSignature = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/signature/serializeSignature.js"() {
+    init_secp256k1();
+    init_fromHex();
+    init_toBytes();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/verifyHash.js
-init_call();
-async function verifyHash(client, parameters) {
-  const { address, chain: chain2 = client.chain, hash: hash3, erc6492VerifierAddress: verifierAddress = parameters.universalSignatureVerifierAddress ?? (() => {
+async function verifyHash2(client2, parameters) {
+  const { address, chain: chain2 = client2.chain, hash: hash3, erc6492VerifierAddress: verifierAddress = parameters.universalSignatureVerifierAddress ?? (() => {
     const { blockNumber } = parameters;
     const verifier = chain2?.contracts?.erc6492Verifier;
     if (blockNumber !== void 0 && verifier?.blockCreated && verifier.blockCreated > blockNumber)
@@ -18466,7 +26283,7 @@ async function verifyHash(client, parameters) {
   if (address === zeroAddress)
     return false;
   if (chain2?.verifyHash)
-    return await chain2.verifyHash(client, parameters);
+    return await chain2.verifyHash(client2, parameters);
   const signature = (() => {
     const signature2 = parameters.signature;
     if (isHex(signature2))
@@ -18485,12 +26302,12 @@ async function verifyHash(client, parameters) {
       }
     }
     if (SignatureErc8010_exports.validate(signature))
-      return await verifyErc8010(client, {
+      return await verifyErc8010(client2, {
         ...parameters,
         multicallAddress,
         signature
       });
-    return await verifyErc6492(client, {
+    return await verifyErc6492(client2, {
       ...parameters,
       verifierAddress,
       signature
@@ -18510,10 +26327,10 @@ async function verifyHash(client, parameters) {
     throw error;
   }
 }
-async function verifyErc8010(client, parameters) {
+async function verifyErc8010(client2, parameters) {
   const { address, blockHash, blockNumber, blockTag, hash: hash3, multicallAddress, requireCanonical } = parameters;
   const { authorization: authorization_ox, data: initData, signature, to } = SignatureErc8010_exports.unwrap(parameters.signature);
-  const code = await getCode(client, {
+  const code = await getCode(client2, {
     address,
     blockHash,
     blockNumber,
@@ -18521,7 +26338,7 @@ async function verifyErc8010(client, parameters) {
     requireCanonical
   });
   if (code === concatHex(["0xef0100", authorization_ox.address]))
-    return await verifyErc1271(client, {
+    return await verifyErc1271(client2, {
       ...parameters,
       signature
     });
@@ -18539,7 +26356,7 @@ async function verifyErc8010(client, parameters) {
   });
   if (!valid)
     throw new VerificationError();
-  const { data: aggregate3Data } = await call({ ...client, ccipRead: false }, {
+  const { data: aggregate3Data } = await call({ ...client2, ccipRead: false }, {
     ...multicallAddress ? { to: multicallAddress } : { code: multicall3Bytecode },
     authorizationList: [authorization],
     blockHash,
@@ -18581,7 +26398,7 @@ async function verifyErc8010(client, parameters) {
     return true;
   throw new VerificationError();
 }
-async function verifyErc6492(client, parameters) {
+async function verifyErc6492(client2, parameters) {
   const { address, factory, factoryData, hash: hash3, signature, verifierAddress, ...rest } = parameters;
   const wrappedSignature = await (async () => {
     if (!factory && !factoryData)
@@ -18611,7 +26428,7 @@ async function verifyErc6492(client, parameters) {
     }),
     ...rest
   };
-  const { data } = await call({ ...client, ccipRead: false }, args).catch((error) => {
+  const { data } = await call({ ...client2, ccipRead: false }, args).catch((error) => {
     if (error instanceof CallExecutionError)
       throw new VerificationError();
     throw error;
@@ -18620,9 +26437,9 @@ async function verifyErc6492(client, parameters) {
     return true;
   throw new VerificationError();
 }
-async function verifyErc1271(client, parameters) {
+async function verifyErc1271(client2, parameters) {
   const { address, blockHash, blockNumber, blockTag, hash: hash3, requireCanonical, signature } = parameters;
-  const { data } = await call({ ...client, ccipRead: false }, {
+  const { data } = await call({ ...client2, ccipRead: false }, {
     batch: false,
     blockHash,
     blockNumber,
@@ -18654,13 +26471,38 @@ async function verifyErc1271(client, parameters) {
     return true;
   throw new VerificationError();
 }
-var VerificationError = class extends Error {
-};
+var VerificationError;
+var init_verifyHash2 = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/verifyHash.js"() {
+    init_erc6492();
+    init_erc8010();
+    init_abis();
+    init_address2();
+    init_contracts();
+    init_contract();
+    init_decodeFunctionResult();
+    init_encodeDeployData();
+    init_encodeFunctionData();
+    init_getAddress();
+    init_isAddressEqual();
+    init_verifyAuthorization();
+    init_concat();
+    init_isHex();
+    init_fromHex();
+    init_toHex();
+    init_recoverAddress();
+    init_serializeSignature();
+    init_call();
+    init_getCode();
+    VerificationError = class extends Error {
+    };
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/verifyMessage.js
-async function verifyMessage(client, { address, message, factory, factoryData, signature, ...callRequest }) {
+async function verifyMessage2(client2, { address, message, factory, factoryData, signature, ...callRequest }) {
   const hash3 = hashMessage(message);
-  return getAction(client, verifyHash, "verifyHash")({
+  return getAction(client2, verifyHash2, "verifyHash")({
     address,
     factory,
     factoryData,
@@ -18669,12 +26511,19 @@ async function verifyMessage(client, { address, message, factory, factoryData, s
     ...callRequest
   });
 }
+var init_verifyMessage2 = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/verifyMessage.js"() {
+    init_getAction();
+    init_hashMessage();
+    init_verifyHash2();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/verifyTypedData.js
-async function verifyTypedData(client, parameters) {
+async function verifyTypedData2(client2, parameters) {
   const { address, factory, factoryData, signature, message, primaryType, types, domain, ...callRequest } = parameters;
   const hash3 = hashTypedData({ message, primaryType, types, domain });
-  return getAction(client, verifyHash, "verifyHash")({
+  return getAction(client2, verifyHash2, "verifyHash")({
     address,
     factory,
     factoryData,
@@ -18683,38 +26532,35 @@ async function verifyTypedData(client, parameters) {
     ...callRequest
   });
 }
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/waitForTransactionReceipt.js
-init_rpc();
-init_transaction();
-init_utils3();
-init_isAddressEqual();
-init_withResolvers();
-init_stringify();
+var init_verifyTypedData2 = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/verifyTypedData.js"() {
+    init_getAction();
+    init_hashTypedData();
+    init_verifyHash2();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/watchBlockNumber.js
-init_fromHex();
-init_stringify();
-function watchBlockNumber(client, { emitOnBegin = false, emitMissed: emitMissed_, onBlockNumber, onError, poll: poll_, pollingInterval = client.pollingInterval }) {
+function watchBlockNumber(client2, { emitOnBegin = false, emitMissed: emitMissed_, onBlockNumber, onError, poll: poll_, pollingInterval = client2.pollingInterval }) {
   const enablePolling = (() => {
     if (typeof poll_ !== "undefined")
       return poll_;
-    return shouldPoll(client);
+    return shouldPoll(client2);
   })();
-  const blockTime = client.chain?.blockTime;
+  const blockTime = client2.chain?.blockTime;
   const emitMissed = emitMissed_ ?? (blockTime !== void 0 && pollingInterval > blockTime / 2);
   let prevBlockNumber;
   const pollBlockNumber = () => {
     const observerId = stringify([
       "watchBlockNumber",
-      client.uid,
+      client2.uid,
       emitOnBegin,
       emitMissed,
       pollingInterval
     ]);
     return observe(observerId, { onBlockNumber, onError }, (emit) => poll(async () => {
       try {
-        const blockNumber = await getAction(client, getBlockNumber, "getBlockNumber")({ cacheTime: 0 });
+        const blockNumber = await getAction(client2, getBlockNumber, "getBlockNumber")({ cacheTime: 0 });
         if (prevBlockNumber !== void 0) {
           if (blockNumber === prevBlockNumber)
             return;
@@ -18740,7 +26586,7 @@ function watchBlockNumber(client, { emitOnBegin = false, emitMissed: emitMissed_
   const subscribeBlockNumber = () => {
     const observerId = stringify([
       "watchBlockNumber",
-      client.uid,
+      client2.uid,
       emitOnBegin,
       emitMissed
     ]);
@@ -18749,7 +26595,7 @@ function watchBlockNumber(client, { emitOnBegin = false, emitMissed: emitMissed_
       let unsubscribe = () => active = false;
       (async () => {
         try {
-          const transport = getSubscriptionTransport(client);
+          const transport = getSubscriptionTransport(client2);
           const { unsubscribe: unsubscribe_ } = await transport.subscribe({
             params: ["newHeads"],
             onData(data) {
@@ -18775,11 +26621,22 @@ function watchBlockNumber(client, { emitOnBegin = false, emitMissed: emitMissed_
   };
   return enablePolling ? pollBlockNumber() : subscribeBlockNumber();
 }
+var init_watchBlockNumber = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/watchBlockNumber.js"() {
+    init_fromHex();
+    init_getAction();
+    init_observe();
+    init_poll();
+    init_stringify();
+    init_getBlockNumber();
+    init_watchTransport();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/waitForTransactionReceipt.js
-async function waitForTransactionReceipt(client, parameters) {
+async function waitForTransactionReceipt(client2, parameters) {
   const {
-    checkReplacement = client.chain?.supportsTransactionReplacementDetection ?? true,
+    checkReplacement = client2.chain?.supportsTransactionReplacementDetection ?? true,
     confirmations = 1,
     hash: hash3,
     onReplaced,
@@ -18791,18 +26648,18 @@ async function waitForTransactionReceipt(client, parameters) {
   } = parameters;
   if (signal?.aborted)
     throw getAbortError(signal);
-  const replacement = client.chain?.transactionReplacement?.getKey ? void 0 : parameters.replacement;
-  const getReplacementKey = (transaction2) => client.chain?.transactionReplacement?.getKey?.(transaction2) ?? String(transaction2.nonce);
+  const replacement = client2.chain?.transactionReplacement?.getKey ? void 0 : parameters.replacement;
+  const getReplacementKey = (transaction2) => client2.chain?.transactionReplacement?.getKey?.(transaction2) ?? String(transaction2.nonce);
   const pollingInterval = (() => {
     if (parameters.pollingInterval)
       return parameters.pollingInterval;
-    if (client.chain?.experimental_preconfirmationTime)
-      return client.chain.experimental_preconfirmationTime;
-    return client.pollingInterval;
+    if (client2.chain?.experimental_preconfirmationTime)
+      return client2.chain.experimental_preconfirmationTime;
+    return client2.pollingInterval;
   })();
   const observerId = stringify([
     "waitForTransactionReceipt",
-    client.uid,
+    client2.uid,
     hash3,
     // Concurrent calls with different behavior-defining options must not
     // share an observer: the first call's polling closure decides timeout,
@@ -18841,7 +26698,7 @@ async function waitForTransactionReceipt(client, parameters) {
   };
   signal?.addEventListener("abort", onAbort, { once: true });
   _unobserve = observe(observerId, { onReplaced, resolve, reject }, async (emit) => {
-    receipt = await getAction(client, getTransactionReceipt, "getTransactionReceipt")({ hash: hash3 }).catch(() => void 0);
+    receipt = await getAction(client2, getTransactionReceipt, "getTransactionReceipt")({ hash: hash3 }).catch(() => void 0);
     if (signal?.aborted)
       return;
     if (receipt && confirmations <= 1) {
@@ -18863,7 +26720,7 @@ async function waitForTransactionReceipt(client, parameters) {
         if (receipt) {
           if (confirmations > 1 && (!receipt.blockNumber || blockNumber - receipt.blockNumber + 1n < confirmations))
             return;
-          const receipt_ = await getAction(client, getTransactionReceipt, "getTransactionReceipt")({ hash: receipt.transactionHash }).catch((error) => error instanceof TransactionReceiptNotFoundError ? null : void 0);
+          const receipt_ = await getAction(client2, getTransactionReceipt, "getTransactionReceipt")({ hash: receipt.transactionHash }).catch((error) => error instanceof TransactionReceiptNotFoundError ? null : void 0);
           if (receipt_ === void 0)
             return;
           if (!receipt_) {
@@ -18879,7 +26736,7 @@ async function waitForTransactionReceipt(client, parameters) {
           const replacement2 = replacementResponse;
           if (replacement2) {
             if (replacement2.transaction.blockHash !== receipt_.blockHash)
-              replacement2.transaction = await getAction(client, getTransaction, "getTransaction")({ hash: receipt_.transactionHash });
+              replacement2.transaction = await getAction(client2, getTransaction, "getTransaction")({ hash: receipt_.transactionHash });
             replacement2.transactionReceipt = receipt_;
           }
           done(() => {
@@ -18892,7 +26749,7 @@ async function waitForTransactionReceipt(client, parameters) {
         if (checkReplacement && !transaction) {
           retrying = true;
           await withRetry(async () => {
-            transaction = await getAction(client, getTransaction, "getTransaction")({ hash: hash3 });
+            transaction = await getAction(client2, getTransaction, "getTransaction")({ hash: hash3 });
             if (transaction.blockNumber)
               blockNumber = transaction.blockNumber;
           }, {
@@ -18905,7 +26762,7 @@ async function waitForTransactionReceipt(client, parameters) {
           });
           retrying = false;
         }
-        receipt = await getAction(client, getTransactionReceipt, "getTransactionReceipt")({ hash: hash3 });
+        receipt = await getAction(client2, getTransactionReceipt, "getTransactionReceipt")({ hash: hash3 });
         if (confirmations > 1 && (!receipt.blockNumber || blockNumber - receipt.blockNumber + 1n < confirmations))
           return;
         done(() => emit.resolve(receipt));
@@ -18923,7 +26780,7 @@ async function waitForTransactionReceipt(client, parameters) {
           try {
             if (!transaction) {
               retrying = true;
-              const found = await getAction(client, getTransaction, "getTransaction")({
+              const found = await getAction(client2, getTransaction, "getTransaction")({
                 nonce: replaced.nonce,
                 sender: replaced.from
               }).catch((error) => {
@@ -18937,7 +26794,7 @@ async function waitForTransactionReceipt(client, parameters) {
                 return;
               }
               if (found) {
-                const replacementReceipt = await getAction(client, getTransactionReceipt, "getTransactionReceipt")({ hash: found.hash }).catch((error) => {
+                const replacementReceipt = await getAction(client2, getTransactionReceipt, "getTransactionReceipt")({ hash: found.hash }).catch((error) => {
                   if (error instanceof TransactionReceiptNotFoundError)
                     return void 0;
                   throw error;
@@ -18946,7 +26803,7 @@ async function waitForTransactionReceipt(client, parameters) {
                   return;
                 receipt = replacementReceipt;
                 replacementResponse = {
-                  reason: client.chain?.transactionReplacement?.getReason?.({
+                  reason: client2.chain?.transactionReplacement?.getReason?.({
                     replaced,
                     replacement: found
                   }) ?? getReplacementReason(replaced, found),
@@ -18964,7 +26821,7 @@ async function waitForTransactionReceipt(client, parameters) {
               }
             }
             retrying = true;
-            const block = await withRetry(() => getAction(client, getBlock, "getBlock")({
+            const block = await withRetry(() => getAction(client2, getBlock, "getBlock")({
               blockNumber,
               includeTransactions: true
             }), {
@@ -18978,11 +26835,11 @@ async function waitForTransactionReceipt(client, parameters) {
             const replacementTransaction = block.transactions.find((candidate) => isAddressEqual(candidate.from, replaced.from) && candidate.hash !== replaced.hash && getReplacementKey(candidate) === replacedKey);
             if (!replacementTransaction)
               return;
-            receipt = await getAction(client, getTransactionReceipt, "getTransactionReceipt")({
+            receipt = await getAction(client2, getTransactionReceipt, "getTransactionReceipt")({
               hash: replacementTransaction.hash
             });
             replacementResponse = {
-              reason: client.chain?.transactionReplacement?.getReason?.({
+              reason: client2.chain?.transactionReplacement?.getReason?.({
                 replaced,
                 replacement: replacementTransaction
               }) ?? getReplacementReason(replaced, replacementTransaction),
@@ -19004,7 +26861,7 @@ async function waitForTransactionReceipt(client, parameters) {
         }
       }
     };
-    _unwatch = getAction(client, watchBlockNumber, "watchBlockNumber")({
+    _unwatch = getAction(client2, watchBlockNumber, "watchBlockNumber")({
       emitMissed: true,
       emitOnBegin: true,
       poll: true,
@@ -19032,32 +26889,43 @@ function getReplacementReason(replaced, replacement) {
     return "cancelled";
   return "replaced";
 }
+var init_waitForTransactionReceipt = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/waitForTransactionReceipt.js"() {
+    init_block();
+    init_rpc();
+    init_transaction();
+    init_utils3();
+    init_isAddressEqual();
+    init_getAction();
+    init_observe();
+    init_withResolvers();
+    init_withRetry();
+    init_stringify();
+    init_uid();
+    init_getBlock();
+    init_getTransaction();
+    init_getTransactionReceipt();
+    init_watchBlockNumber();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/watchBlockHeaders.js
-init_stringify();
-var blockFields = [
-  "size",
-  "totalDifficulty",
-  "transactions",
-  "uncles",
-  "withdrawals"
-];
-function watchBlockHeaders(client, { onBlockHeader, onError }) {
+function watchBlockHeaders(client2, { onBlockHeader, onError }) {
   let prevBlockHeader;
-  const observerId = stringify(["watchBlockHeaders", client.uid]);
+  const observerId = stringify(["watchBlockHeaders", client2.uid]);
   return observe(observerId, { onBlockHeader, onError }, (emit) => {
     let active = true;
     let subscribed = false;
     let unsubscribe = () => active = false;
     (async () => {
       try {
-        const transport = getSubscriptionTransport(client);
+        const transport = getSubscriptionTransport(client2);
         const { unsubscribe: unsubscribe_ } = await transport.subscribe({
           params: ["newHeads"],
           onData(data) {
             if (!active)
               return;
-            const blockHeader = (client.chain?.formatters?.block?.format || formatBlock)(data.result, "watchBlockHeaders");
+            const blockHeader = (client2.chain?.formatters?.block?.format || formatBlock)(data.result, "watchBlockHeaders");
             for (const field of blockFields)
               delete blockHeader[field];
             emit.onBlockHeader(blockHeader, prevBlockHeader);
@@ -19079,24 +26947,39 @@ function watchBlockHeaders(client, { onBlockHeader, onError }) {
     return () => unsubscribe();
   });
 }
+var blockFields;
+var init_watchBlockHeaders = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/watchBlockHeaders.js"() {
+    init_block2();
+    init_observe();
+    init_stringify();
+    init_watchTransport();
+    blockFields = [
+      "size",
+      "totalDifficulty",
+      "transactions",
+      "uncles",
+      "withdrawals"
+    ];
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/watchBlocks.js
-init_stringify();
-function watchBlocks(client, { blockTag = client.experimental_blockTag ?? "latest", emitMissed: emitMissed_, emitOnBegin = false, onBlock, onError, includeTransactions: includeTransactions_, poll: poll_, pollingInterval = client.pollingInterval }) {
+function watchBlocks(client2, { blockTag = client2.experimental_blockTag ?? "latest", emitMissed: emitMissed_, emitOnBegin = false, onBlock, onError, includeTransactions: includeTransactions_, poll: poll_, pollingInterval = client2.pollingInterval }) {
   const enablePolling = (() => {
     if (typeof poll_ !== "undefined")
       return poll_;
-    return shouldPoll(client);
+    return shouldPoll(client2);
   })();
   const includeTransactions = includeTransactions_ ?? false;
-  const blockTime = client.chain?.blockTime;
+  const blockTime = client2.chain?.blockTime;
   const emitMissed = emitMissed_ ?? ((blockTag === "latest" || blockTag === "pending") && blockTime !== void 0 && pollingInterval > blockTime / 2);
   const maxMissed = emitMissed_ === void 0 ? 100 : Number.POSITIVE_INFINITY;
   let prevBlock;
   const pollBlocks = () => {
     const observerId = stringify([
       "watchBlocks",
-      client.uid,
+      client2.uid,
       blockTag,
       emitMissed,
       emitOnBegin,
@@ -19106,7 +26989,7 @@ function watchBlocks(client, { blockTag = client.experimental_blockTag ?? "lates
     ]);
     return observe(observerId, { onBlock, onError }, (emit) => poll(async () => {
       try {
-        const block = await getAction(client, getBlock, "getBlock")({
+        const block = await getAction(client2, getBlock, "getBlock")({
           blockTag,
           includeTransactions
         });
@@ -19118,7 +27001,7 @@ function watchBlocks(client, { blockTag = client.experimental_blockTag ?? "lates
             const batchSize = 10;
             const start = prevBlock.number + 1n;
             for (let i = 0; i < missed; i += batchSize) {
-              const blocks = await Promise.all(Array.from({ length: Math.min(batchSize, missed - i) }, (_, j) => getAction(client, getBlock, "getBlock")({
+              const blocks = await Promise.all(Array.from({ length: Math.min(batchSize, missed - i) }, (_, j) => getAction(client2, getBlock, "getBlock")({
                 blockNumber: start + BigInt(i + j),
                 includeTransactions
               })));
@@ -19154,7 +27037,7 @@ function watchBlocks(client, { blockTag = client.experimental_blockTag ?? "lates
     (async () => {
       try {
         if (emitOnBegin) {
-          getAction(client, getBlock, "getBlock")({
+          getAction(client2, getBlock, "getBlock")({
             blockTag,
             includeTransactions
           }).then((block) => {
@@ -19166,13 +27049,13 @@ function watchBlocks(client, { blockTag = client.experimental_blockTag ?? "lates
             emitFetched = false;
           }).catch(onError);
         }
-        const transport = getSubscriptionTransport(client);
+        const transport = getSubscriptionTransport(client2);
         const { unsubscribe: unsubscribe_ } = await transport.subscribe({
           params: ["newHeads"],
           async onData(data) {
             if (!active)
               return;
-            const block = await getAction(client, getBlock, "getBlock")({
+            const block = await getAction(client2, getBlock, "getBlock")({
               blockNumber: data.result?.number,
               includeTransactions
             }).catch(() => {
@@ -19198,18 +27081,25 @@ function watchBlocks(client, { blockTag = client.experimental_blockTag ?? "lates
   };
   return enablePolling ? pollBlocks() : subscribeBlocks();
 }
+var init_watchBlocks = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/watchBlocks.js"() {
+    init_getAction();
+    init_observe();
+    init_poll();
+    init_stringify();
+    init_getBlock();
+    init_watchTransport();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/watchEvent.js
-init_abi();
-init_rpc();
-init_stringify();
-function watchEvent(client, { address, args, batch = true, event, events, fromBlock, onError, onLogs, poll: poll_, pollingInterval = client.pollingInterval, strict: strict_ }) {
+function watchEvent(client2, { address, args, batch = true, event, events, fromBlock, onError, onLogs, poll: poll_, pollingInterval = client2.pollingInterval, strict: strict_ }) {
   const enablePolling = (() => {
     if (typeof poll_ !== "undefined")
       return poll_;
     if (typeof fromBlock === "bigint")
       return true;
-    return shouldPoll(client);
+    return shouldPoll(client2);
   })();
   const strict = strict_ ?? false;
   const pollEvent = () => {
@@ -19218,7 +27108,7 @@ function watchEvent(client, { address, args, batch = true, event, events, fromBl
       address,
       args,
       batch,
-      client.uid,
+      client2.uid,
       event,
       events,
       pollingInterval,
@@ -19239,7 +27129,7 @@ function watchEvent(client, { address, args, batch = true, event, events, fromBl
           for (const log of logs)
             emit.onLogs([log]);
       };
-      const getLogsInRange = (from16, to) => getAction(client, getLogs, "getLogs")({
+      const getLogsInRange = (from16, to) => getAction(client2, getLogs, "getLogs")({
         address,
         args,
         event,
@@ -19251,7 +27141,7 @@ function watchEvent(client, { address, args, batch = true, event, events, fromBl
       const unwatch = poll(async () => {
         if (!initialized) {
           try {
-            filter = await getAction(client, createEventFilter, "createEventFilter")({
+            filter = await getAction(client2, createEventFilter, "createEventFilter")({
               address,
               args,
               event,
@@ -19267,11 +27157,11 @@ function watchEvent(client, { address, args, batch = true, event, events, fromBl
         }
         try {
           if (filter) {
-            const logs = await getAction(client, getFilterChanges, "getFilterChanges")({ filter });
+            const logs = await getAction(client2, getFilterChanges, "getFilterChanges")({ filter });
             emitLogs(logs);
             return;
           }
-          const blockNumber = await getAction(client, getBlockNumber, "getBlockNumber")({});
+          const blockNumber = await getAction(client2, getBlockNumber, "getBlockNumber")({});
           previousBlockNumber ??= blockNumber;
           let size5 = blockNumber - previousBlockNumber;
           while (previousBlockNumber < blockNumber) {
@@ -19303,7 +27193,7 @@ function watchEvent(client, { address, args, batch = true, event, events, fromBl
       return async () => {
         active = false;
         if (filter)
-          await getAction(client, uninstallFilter, "uninstallFilter")({ filter });
+          await getAction(client2, uninstallFilter, "uninstallFilter")({ filter });
         unwatch();
       };
     });
@@ -19313,7 +27203,7 @@ function watchEvent(client, { address, args, batch = true, event, events, fromBl
     let unsubscribe = () => active = false;
     (async () => {
       try {
-        const transport = getSubscriptionTransport(client);
+        const transport = getSubscriptionTransport(client2);
         const events_ = events ?? (event ? [event] : void 0);
         let topics = [];
         if (events_) {
@@ -19374,15 +27264,34 @@ function watchEvent(client, { address, args, batch = true, event, events, fromBl
   };
   return enablePolling ? pollEvent() : subscribeEvent();
 }
+var init_watchEvent = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/watchEvent.js"() {
+    init_abi();
+    init_rpc();
+    init_decodeEventLog();
+    init_encodeEventTopics();
+    init_log2();
+    init_getAction();
+    init_observe();
+    init_poll();
+    init_stringify();
+    init_createEventFilter();
+    init_getBlockNumber();
+    init_getFilterChanges();
+    init_getLogs();
+    init_isRangeError();
+    init_watchTransport();
+    init_uninstallFilter();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/watchPendingTransactions.js
-init_stringify();
-function watchPendingTransactions(client, { batch = true, onError, onTransactions, poll: poll_, pollingInterval = client.pollingInterval }) {
-  const enablePolling = typeof poll_ !== "undefined" ? poll_ : client.transport.type !== "webSocket" && client.transport.type !== "ipc";
+function watchPendingTransactions(client2, { batch = true, onError, onTransactions, poll: poll_, pollingInterval = client2.pollingInterval }) {
+  const enablePolling = typeof poll_ !== "undefined" ? poll_ : client2.transport.type !== "webSocket" && client2.transport.type !== "ipc";
   const pollPendingTransactions = () => {
     const observerId = stringify([
       "watchPendingTransactions",
-      client.uid,
+      client2.uid,
       batch,
       pollingInterval
     ]);
@@ -19392,14 +27301,14 @@ function watchPendingTransactions(client, { batch = true, onError, onTransaction
         try {
           if (!filter) {
             try {
-              filter = await getAction(client, createPendingTransactionFilter, "createPendingTransactionFilter")({});
+              filter = await getAction(client2, createPendingTransactionFilter, "createPendingTransactionFilter")({});
               return;
             } catch (err) {
               unwatch();
               throw err;
             }
           }
-          const hashes = await getAction(client, getFilterChanges, "getFilterChanges")({ filter });
+          const hashes = await getAction(client2, getFilterChanges, "getFilterChanges")({ filter });
           if (hashes.length === 0)
             return;
           if (batch)
@@ -19416,7 +27325,7 @@ function watchPendingTransactions(client, { batch = true, onError, onTransaction
       });
       return async () => {
         if (filter)
-          await getAction(client, uninstallFilter, "uninstallFilter")({ filter });
+          await getAction(client2, uninstallFilter, "uninstallFilter")({ filter });
         unwatch();
       };
     });
@@ -19426,7 +27335,7 @@ function watchPendingTransactions(client, { batch = true, onError, onTransaction
     let unsubscribe = () => active = false;
     (async () => {
       try {
-        const { unsubscribe: unsubscribe_ } = await client.transport.subscribe({
+        const { unsubscribe: unsubscribe_ } = await client2.transport.subscribe({
           params: ["newPendingTransactions"],
           onData(data) {
             if (!active)
@@ -19449,9 +27358,19 @@ function watchPendingTransactions(client, { batch = true, onError, onTransaction
   };
   return enablePolling ? pollPendingTransactions() : subscribePendingTransactions();
 }
+var init_watchPendingTransactions = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/public/watchPendingTransactions.js"() {
+    init_getAction();
+    init_observe();
+    init_poll();
+    init_stringify();
+    init_createPendingTransactionFilter();
+    init_getFilterChanges();
+    init_uninstallFilter();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/siwe/parseSiweMessage.js
-var siweDateTimeRegex = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
 function isValidSiweDateTime(value) {
   if (!siweDateTimeRegex.test(value))
     return false;
@@ -19479,12 +27398,16 @@ function parseSiweMessage(message) {
     ...statement ? { statement } : {}
   };
 }
-var prefixRegex = /^(?:(?<scheme>[a-zA-Z][a-zA-Z0-9+\-.]*):\/\/)?(?<domain>[a-zA-Z0-9+-.]*(?::[0-9]{1,5})?) (?:wants you to sign in with your Ethereum account:\n)(?<address>0x[a-fA-F0-9]{40})\n\n(?:(?<statement>.*)\n\n)?/;
-var suffixRegex = /(?:URI: (?<uri>.+))\n(?:Version: (?<version>.+))\n(?:Chain ID: (?<chainId>\d+))\n(?:Nonce: (?<nonce>[a-zA-Z0-9]+))\n(?:Issued At: (?<issuedAt>.+))(?:\nExpiration Time: (?<expirationTime>.+))?(?:\nNot Before: (?<notBefore>.+))?(?:\nRequest ID: (?<requestId>.*))?(?:\nResources:(?<resources>(?:\n- .+)*))?/;
+var siweDateTimeRegex, prefixRegex, suffixRegex;
+var init_parseSiweMessage = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/siwe/parseSiweMessage.js"() {
+    siweDateTimeRegex = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
+    prefixRegex = /^(?:(?<scheme>[a-zA-Z][a-zA-Z0-9+\-.]*):\/\/)?(?<domain>[a-zA-Z0-9+-.]*(?::[0-9]{1,5})?) (?:wants you to sign in with your Ethereum account:\n)(?<address>0x[a-fA-F0-9]{40})\n\n(?:(?<statement>.*)\n\n)?/;
+    suffixRegex = /(?:URI: (?<uri>.+))\n(?:Version: (?<version>.+))\n(?:Chain ID: (?<chainId>\d+))\n(?:Nonce: (?<nonce>[a-zA-Z0-9]+))\n(?:Issued At: (?<issuedAt>.+))(?:\nExpiration Time: (?<expirationTime>.+))?(?:\nNot Before: (?<notBefore>.+))?(?:\nRequest ID: (?<requestId>.*))?(?:\nResources:(?<resources>(?:\n- .+)*))?/;
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/siwe/validateSiweMessage.js
-init_isAddress();
-init_isAddressEqual();
 function validateSiweMessage(parameters) {
   const { address, domain, message, nonce, scheme, time = /* @__PURE__ */ new Date() } = parameters;
   if (domain && message.domain !== domain)
@@ -19523,10 +27446,17 @@ function validateSiweMessage(parameters) {
   }
   return true;
 }
-var nonceRegex = /^[a-zA-Z0-9]{8,}$/;
+var nonceRegex;
+var init_validateSiweMessage = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/siwe/validateSiweMessage.js"() {
+    init_isAddress();
+    init_isAddressEqual();
+    nonceRegex = /^[a-zA-Z0-9]{8,}$/;
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/siwe/verifySiweMessage.js
-async function verifySiweMessage(client, parameters) {
+async function verifySiweMessage(client2, parameters) {
   const { address, domain, message, nonce, scheme, signature, time = /* @__PURE__ */ new Date(), ...callRequest } = parameters;
   const parsed = parseSiweMessage(message);
   if (!parsed.address)
@@ -19542,21 +27472,23 @@ async function verifySiweMessage(client, parameters) {
   if (!isValid)
     return false;
   const hash3 = hashMessage(message);
-  return verifyHash(client, {
+  return verifyHash2(client2, {
     address: parsed.address,
     hash: hash3,
     signature,
     ...callRequest
   });
 }
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/token/approve.js
-init_abis();
+var init_verifySiweMessage = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/siwe/verifySiweMessage.js"() {
+    init_hashMessage();
+    init_parseSiweMessage();
+    init_validateSiweMessage();
+    init_verifyHash2();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/token/internal.js
-init_abis();
-init_isAddress();
-init_isAddressEqual();
 function toAmount(amount, decimals) {
   return { amount, decimals, formatted: formatUnits(amount, decimals) };
 }
@@ -19576,9 +27508,9 @@ function resolveAmountDecimals(amount, decimals) {
     return decimals;
   return amount.decimals ?? decimals;
 }
-function resolveToken(client, parameters) {
+function resolveToken(client2, parameters) {
   const { decimals, token } = parameters;
-  const declared = findDeclaredToken(client, token);
+  const declared = findDeclaredToken(client2, token);
   if (declared)
     return {
       address: declared.address,
@@ -19587,13 +27519,13 @@ function resolveToken(client, parameters) {
   if (isAddress(token, { strict: false }))
     return {
       address: token,
-      decimals: decimals ?? inferDecimals(client, token)
+      decimals: decimals ?? inferDecimals(client2, token)
     };
   throw new Error(`Token "${token}" is not a declared ERC-20 token on the client's \`tokens\` array (with an address for the client's chain), and is not a valid address.`);
 }
-function findDeclaredToken(client, token) {
-  const tokens = client.tokens;
-  const chainId2 = client.chain?.id;
+function findDeclaredToken(client2, token) {
+  const tokens = client2.tokens;
+  const chainId2 = client2.chain?.id;
   if (!tokens || chainId2 === void 0)
     return void 0;
   const bySymbol = findTokenBySymbol(tokens, token);
@@ -19620,9 +27552,9 @@ function findTokenBySymbol(tokens, symbol) {
   }
   return void 0;
 }
-function inferDecimals(client, address) {
-  const tokens = client.tokens;
-  const chainId2 = client.chain?.id;
+function inferDecimals(client2, address) {
+  const tokens = client2.tokens;
+  const chainId2 = client2.chain?.id;
   if (tokens && chainId2 !== void 0)
     for (const token of tokens) {
       const resolved = resolveTokenForChain(token, chainId2);
@@ -19631,13 +27563,13 @@ function inferDecimals(client, address) {
     }
   return void 0;
 }
-async function resolveTokenWithDecimals(client, parameters) {
-  const { address, decimals } = resolveToken(client, parameters);
+async function resolveTokenWithDecimals(client2, parameters) {
+  const { address, decimals } = resolveToken(client2, parameters);
   if (decimals !== void 0)
     return { address, decimals };
   return {
     address,
-    decimals: await readContract(client, {
+    decimals: await readContract(client2, {
       abi: erc20Abi,
       address,
       functionName: "decimals"
@@ -19655,53 +27587,25 @@ function defineCall(call2) {
     to: call2.address
   };
 }
+var init_internal = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/token/internal.js"() {
+    init_abis();
+    init_isAddress();
+    init_isAddressEqual();
+    init_utils7();
+    init_formatUnits();
+    init_parseUnits();
+    init_readContract();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/token/approve.js
-async function approve(client, parameters) {
-  return approve.inner(writeContract, client, parameters);
+async function approve(client2, parameters) {
+  return approve.inner(writeContract, client2, parameters);
 }
-(function(approve2) {
-  async function inner(action, client, parameters) {
-    return await action(client, {
-      ...parameters,
-      ...approve2.call(client, parameters)
-    });
-  }
-  approve2.inner = inner;
-  function call2(client, parameters) {
-    return defineCall(getCall(client, parameters));
-  }
-  Object.defineProperty(approve2, "call", { configurable: true, enumerable: true, value: call2, writable: true });
-  async function estimateGas2(client, parameters) {
-    return estimateContractGas(client, {
-      ...pickWriteParameters(parameters),
-      ...approve2.call(client, parameters)
-    });
-  }
-  approve2.estimateGas = estimateGas2;
-  async function simulate(client, parameters) {
-    return simulateContract(client, {
-      ...pickWriteParameters(parameters),
-      ...approve2.call(client, parameters)
-    });
-  }
-  approve2.simulate = simulate;
-  function extractEvent(logs) {
-    const [log] = parseEventLogs({
-      abi: erc20Abi,
-      logs,
-      eventName: "Approval",
-      strict: true
-    });
-    if (!log)
-      throw new Error("`Approval` event not found.");
-    return log;
-  }
-  approve2.extractEvent = extractEvent;
-})(approve || (approve = {}));
-function getCall(client, parameters) {
+function getCall(client2, parameters) {
   const { amount, spender, token } = parameters;
-  const { address, decimals } = resolveToken(client, { token });
+  const { address, decimals } = resolveToken(client2, { token });
   return {
     abi: erc20Abi,
     address,
@@ -19709,37 +27613,78 @@ function getCall(client, parameters) {
     functionName: "approve"
   };
 }
-
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/wallet/sendTransactionSync.js
-init_parseAccount();
-init_base();
-init_transaction();
-init_concat();
-init_slice();
-init_extract();
-init_transactionRequest();
-init_keccak256();
-init_lru();
-init_assertRequest();
+var init_approve = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/token/approve.js"() {
+    init_abis();
+    init_parseEventLogs();
+    init_estimateContractGas();
+    init_simulateContract();
+    init_writeContract();
+    init_internal();
+    (function(approve2) {
+      async function inner(action, client2, parameters) {
+        return await action(client2, {
+          ...parameters,
+          ...approve2.call(client2, parameters)
+        });
+      }
+      approve2.inner = inner;
+      function call2(client2, parameters) {
+        return defineCall(getCall(client2, parameters));
+      }
+      Object.defineProperty(approve2, "call", { configurable: true, enumerable: true, value: call2, writable: true });
+      async function estimateGas2(client2, parameters) {
+        return estimateContractGas(client2, {
+          ...pickWriteParameters(parameters),
+          ...approve2.call(client2, parameters)
+        });
+      }
+      approve2.estimateGas = estimateGas2;
+      async function simulate(client2, parameters) {
+        return simulateContract(client2, {
+          ...pickWriteParameters(parameters),
+          ...approve2.call(client2, parameters)
+        });
+      }
+      approve2.simulate = simulate;
+      function extractEvent(logs) {
+        const [log] = parseEventLogs({
+          abi: erc20Abi,
+          logs,
+          eventName: "Approval",
+          strict: true
+        });
+        if (!log)
+          throw new Error("`Approval` event not found.");
+        return log;
+      }
+      approve2.extractEvent = extractEvent;
+    })(approve || (approve = {}));
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/wallet/sendRawTransactionSync.js
-init_transaction();
-async function sendRawTransactionSync(client, { serializedTransaction, throwOnReceiptRevert, timeout }) {
-  const receipt = await client.request({
+async function sendRawTransactionSync(client2, { serializedTransaction, throwOnReceiptRevert, timeout }) {
+  const receipt = await client2.request({
     method: "eth_sendRawTransactionSync",
     params: timeout ? [serializedTransaction, timeout] : [serializedTransaction]
   }, { retryCount: 0 });
-  const format2 = client.chain?.formatters?.transactionReceipt?.format || formatTransactionReceipt;
+  const format2 = client2.chain?.formatters?.transactionReceipt?.format || formatTransactionReceipt;
   const formatted = format2(receipt);
   if (formatted.status === "reverted" && throwOnReceiptRevert)
     throw new TransactionReceiptRevertedError({ receipt: formatted });
   return formatted;
 }
+var init_sendRawTransactionSync = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/wallet/sendRawTransactionSync.js"() {
+    init_transaction();
+    init_transactionReceipt();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/wallet/sendTransactionSync.js
-var supportsWalletNamespace2 = new LruMap(128);
-async function sendTransactionSync(client, parameters) {
-  const { account: account_ = client.account, assertChainId = true, chain: chain2 = client.chain, accessList, authorizationList, blobs, data, dataSuffix = typeof client.dataSuffix === "string" ? client.dataSuffix : client.dataSuffix?.value, gas, gasPrice, maxFeePerBlobGas, maxFeePerGas, maxPriorityFeePerGas, nonce, pollingInterval, throwOnReceiptRevert, type, value, ...rest } = parameters;
+async function sendTransactionSync(client2, parameters) {
+  const { account: account_ = client2.account, assertChainId = true, chain: chain2 = client2.chain, accessList, authorizationList, blobs, data, dataSuffix = typeof client2.dataSuffix === "string" ? client2.dataSuffix : client2.dataSuffix?.value, gas, gasPrice, maxFeePerBlobGas, maxFeePerGas, maxPriorityFeePerGas, nonce, pollingInterval, throwOnReceiptRevert, type, value, ...rest } = parameters;
   const timeout = parameters.timeout ?? Math.max((chain2?.blockTime ?? 0) * 3, 5e3);
   if (typeof account_ === "undefined")
     throw new AccountNotFoundError({
@@ -19765,14 +27710,14 @@ async function sendTransactionSync(client, parameters) {
     if (account?.type === "json-rpc" || account === null) {
       let chainId2;
       if (chain2 !== null) {
-        chainId2 = await getAction(client, getChainId, "getChainId")({});
+        chainId2 = await getAction(client2, getChainId, "getChainId")({});
         if (assertChainId)
           assertCurrentChain({
             currentChainId: chainId2,
             chain: chain2
           });
       }
-      const chainFormat = client.chain?.formatters?.transactionRequest?.format;
+      const chainFormat = client2.chain?.formatters?.transactionRequest?.format;
       const format2 = chainFormat || formatTransactionRequest;
       const request = format2({
         // Pick out extra data that might exist on the chain's transaction request type.
@@ -19793,11 +27738,11 @@ async function sendTransactionSync(client, parameters) {
         type,
         value
       }, "sendTransaction");
-      const isWalletNamespaceSupported = supportsWalletNamespace2.get(client.uid);
+      const isWalletNamespaceSupported = supportsWalletNamespace2.get(client2.uid);
       const method = isWalletNamespaceSupported ? "wallet_sendTransaction" : "eth_sendTransaction";
       const hash3 = await (async () => {
         try {
-          return await client.request({
+          return await client2.request({
             method,
             params: [request]
           }, { retryCount: 0 });
@@ -19806,16 +27751,16 @@ async function sendTransactionSync(client, parameters) {
             throw e;
           const error = e;
           if (error.name === "InvalidInputRpcError" || error.name === "InvalidParamsRpcError" || error.name === "MethodNotFoundRpcError" || error.name === "MethodNotSupportedRpcError") {
-            return await client.request({
+            return await client2.request({
               method: "wallet_sendTransaction",
               params: [request]
             }, { retryCount: 0 }).then((hash4) => {
-              supportsWalletNamespace2.set(client.uid, true);
+              supportsWalletNamespace2.set(client2.uid, true);
               return hash4;
             }).catch((e2) => {
               const walletNamespaceError = e2;
               if (walletNamespaceError.name === "MethodNotFoundRpcError" || walletNamespaceError.name === "MethodNotSupportedRpcError") {
-                supportsWalletNamespace2.set(client.uid, false);
+                supportsWalletNamespace2.set(client2.uid, false);
                 throw error;
               }
               throw walletNamespaceError;
@@ -19824,7 +27769,7 @@ async function sendTransactionSync(client, parameters) {
           throw error;
         }
       })();
-      const receipt = await getAction(client, waitForTransactionReceipt, "waitForTransactionReceipt")({
+      const receipt = await getAction(client2, waitForTransactionReceipt, "waitForTransactionReceipt")({
         checkReplacement: false,
         hash: hash3,
         pollingInterval,
@@ -19835,32 +27780,32 @@ async function sendTransactionSync(client, parameters) {
       return receipt;
     }
     if (account?.type === "local") {
-      const nonceManager = (() => {
+      const nonceManager2 = (() => {
         if (!account.nonceManager || typeof nonce !== "undefined")
           return account.nonceManager;
-        const nonceManager2 = account.nonceManager;
+        const nonceManager3 = account.nonceManager;
         return {
           async consume(parameters2) {
             nonceManagerParameters = {
               address: parameters2.address,
               chainId: parameters2.chainId
             };
-            const nonce2 = await nonceManager2.consume(parameters2);
+            const nonce2 = await nonceManager3.consume(parameters2);
             nonceManagerParameters = { ...nonceManagerParameters, nonce: nonce2 };
             return nonce2;
           },
           get(parameters2) {
-            return nonceManager2.get(parameters2);
+            return nonceManager3.get(parameters2);
           },
           increment(parameters2) {
-            return nonceManager2.increment(parameters2);
+            return nonceManager3.increment(parameters2);
           },
           reset(parameters2) {
-            return nonceManager2.reset(parameters2);
+            return nonceManager3.reset(parameters2);
           }
         };
       })();
-      const request = await getAction(client, prepareTransactionRequest, "prepareTransactionRequest")({
+      const request = await getAction(client2, prepareTransactionRequest, "prepareTransactionRequest")({
         account,
         accessList,
         authorizationList,
@@ -19873,7 +27818,7 @@ async function sendTransactionSync(client, parameters) {
         maxFeePerGas,
         maxPriorityFeePerGas,
         nonce,
-        nonceManager,
+        nonceManager: nonceManager2,
         parameters: [...defaultParameters, "sidecars"],
         type,
         value,
@@ -19884,14 +27829,14 @@ async function sendTransactionSync(client, parameters) {
       const signedTransaction = await account.signTransaction(request, {
         serializer
       });
-      const transactionEnvelope = (chain2 ?? client.chain)?.serializers?.transactionEnvelope;
+      const transactionEnvelope = (chain2 ?? client2.chain)?.serializers?.transactionEnvelope;
       const serializedTransaction = transactionEnvelope ? await transactionEnvelope({
         serializedTransaction: signedTransaction,
         transaction: request
       }) : signedTransaction;
       const start = Date.now();
       try {
-        return await getAction(client, sendRawTransactionSync, "sendRawTransactionSync")({
+        return await getAction(client2, sendRawTransactionSync, "sendRawTransactionSync")({
           serializedTransaction,
           throwOnReceiptRevert,
           timeout: parameters.timeout
@@ -19915,7 +27860,7 @@ async function sendTransactionSync(client, parameters) {
         const remaining = timeout - (Date.now() - start);
         if (remaining <= 0)
           throw new WaitForTransactionReceiptTimeoutError({ hash: hash3 });
-        const receipt = await getAction(client, waitForTransactionReceipt, "waitForTransactionReceipt")({
+        const receipt = await getAction(client2, waitForTransactionReceipt, "waitForTransactionReceipt")({
           checkReplacement: false,
           hash: hash3,
           pollingInterval,
@@ -19950,18 +27895,52 @@ async function sendTransactionSync(client, parameters) {
     });
   }
 }
+var supportsWalletNamespace2;
+var init_sendTransactionSync = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/wallet/sendTransactionSync.js"() {
+    init_parseAccount();
+    init_account();
+    init_base();
+    init_transaction();
+    init_recoverAuthorizationAddress();
+    init_assertCurrentChain();
+    init_concat();
+    init_slice();
+    init_fromRlp();
+    init_toRlp();
+    init_getTransactionError();
+    init_extract();
+    init_transactionRequest();
+    init_getAction();
+    init_isHash();
+    init_keccak256();
+    init_lru();
+    init_assertRequest();
+    init_getChainId();
+    init_waitForTransactionReceipt();
+    init_prepareTransactionRequest();
+    init_sendRawTransactionSync();
+    supportsWalletNamespace2 = new LruMap(128);
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/wallet/writeContractSync.js
-async function writeContractSync(client, parameters) {
-  return writeContract.internal(client, sendTransactionSync, "sendTransactionSync", parameters);
+async function writeContractSync(client2, parameters) {
+  return writeContract.internal(client2, sendTransactionSync, "sendTransactionSync", parameters);
 }
+var init_writeContractSync = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/wallet/writeContractSync.js"() {
+    init_sendTransactionSync();
+    init_writeContract();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/token/approveSync.js
-async function approveSync(client, parameters) {
+async function approveSync(client2, parameters) {
   const { amount, token, throwOnReceiptRevert = true } = parameters;
-  const { decimals } = resolveToken(client, { token });
+  const { decimals } = resolveToken(client2, { token });
   const resolved = resolveAmountDecimals(amount, decimals);
-  const receipt = await approve.inner(writeContractSync, client, {
+  const receipt = await approve.inner(writeContractSync, client2, {
     ...parameters,
     throwOnReceiptRevert
   });
@@ -19972,91 +27951,111 @@ async function approveSync(client, parameters) {
     receipt
   };
 }
+var init_approveSync = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/token/approveSync.js"() {
+    init_formatUnits();
+    init_writeContractSync();
+    init_approve();
+    init_internal();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/token/getAllowance.js
-init_abis();
-async function getAllowance(client, parameters) {
+async function getAllowance(client2, parameters) {
   const { account, decimals, spender, token, ...rest } = parameters;
   const [amount, { decimals: resolved }] = await Promise.all([
-    readContract(client, {
+    readContract(client2, {
       ...rest,
-      ...getAllowance.call(client, { account, spender, token })
+      ...getAllowance.call(client2, { account, spender, token })
     }),
-    resolveTokenWithDecimals(client, {
+    resolveTokenWithDecimals(client2, {
       decimals,
       token
     })
   ]);
   return toAmount(amount, resolved);
 }
-(function(getAllowance2) {
-  function call2(client, args) {
-    return defineCall({
-      address: resolveToken(client, args).address,
-      abi: erc20Abi,
-      functionName: "allowance",
-      args: [args.account, args.spender]
-    });
+var init_getAllowance = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/token/getAllowance.js"() {
+    init_abis();
+    init_readContract();
+    init_internal();
+    (function(getAllowance2) {
+      function call2(client2, args) {
+        return defineCall({
+          address: resolveToken(client2, args).address,
+          abi: erc20Abi,
+          functionName: "allowance",
+          args: [args.account, args.spender]
+        });
+      }
+      Object.defineProperty(getAllowance2, "call", { configurable: true, enumerable: true, value: call2, writable: true });
+    })(getAllowance || (getAllowance = {}));
   }
-  Object.defineProperty(getAllowance2, "call", { configurable: true, enumerable: true, value: call2, writable: true });
-})(getAllowance || (getAllowance = {}));
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/token/getBalance.js
-init_parseAccount();
-init_abis();
-async function getBalance2(client, parameters) {
-  const { account: account_ = client.account, decimals, token, ...rest } = parameters;
+async function getBalance2(client2, parameters) {
+  const { account: account_ = client2.account, decimals, token, ...rest } = parameters;
   if (!account_)
     throw new AccountNotFoundError();
   const account = parseAccount(account_).address;
   const [amount, { decimals: resolved }] = await Promise.all([
-    readContract(client, {
+    readContract(client2, {
       ...rest,
-      ...getBalance2.call(client, { account, token })
+      ...getBalance2.call(client2, { account, token })
     }),
-    resolveTokenWithDecimals(client, {
+    resolveTokenWithDecimals(client2, {
       decimals,
       token
     })
   ]);
   return toAmount(amount, resolved);
 }
-(function(getBalance3) {
-  function call2(client, args) {
-    const account_ = args.account ?? client.account;
-    if (!account_)
-      throw new AccountNotFoundError();
-    const account = parseAccount(account_).address;
-    return defineCall({
-      address: resolveToken(client, args).address,
-      abi: erc20Abi,
-      functionName: "balanceOf",
-      args: [account]
-    });
+var init_getBalance2 = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/token/getBalance.js"() {
+    init_parseAccount();
+    init_abis();
+    init_account();
+    init_readContract();
+    init_internal();
+    (function(getBalance3) {
+      function call2(client2, args) {
+        const account_ = args.account ?? client2.account;
+        if (!account_)
+          throw new AccountNotFoundError();
+        const account = parseAccount(account_).address;
+        return defineCall({
+          address: resolveToken(client2, args).address,
+          abi: erc20Abi,
+          functionName: "balanceOf",
+          args: [account]
+        });
+      }
+      Object.defineProperty(getBalance3, "call", { configurable: true, enumerable: true, value: call2, writable: true });
+    })(getBalance2 || (getBalance2 = {}));
   }
-  Object.defineProperty(getBalance3, "call", { configurable: true, enumerable: true, value: call2, writable: true });
-})(getBalance2 || (getBalance2 = {}));
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/token/getMetadata.js
-init_abis();
-async function getMetadata(client, parameters) {
+async function getMetadata(client2, parameters) {
   const { token, ...rest } = parameters;
-  const { address } = resolveToken(client, { token });
-  const declared = findDeclaredToken(client, token);
+  const { address } = resolveToken(client2, { token });
+  const declared = findDeclaredToken(client2, token);
   const [decimals_, name, symbol] = await Promise.all([
-    declared?.decimals ?? readContract(client, {
+    declared?.decimals ?? readContract(client2, {
       ...rest,
       abi: erc20Abi,
       address,
       functionName: "decimals"
     }),
-    declared?.name ?? readContract(client, {
+    declared?.name ?? readContract(client2, {
       ...rest,
       abi: erc20Abi,
       address,
       functionName: "name"
     }),
-    declared?.symbol ?? readContract(client, {
+    declared?.symbol ?? readContract(client2, {
       ...rest,
       abi: erc20Abi,
       address,
@@ -20069,82 +28068,55 @@ async function getMetadata(client, parameters) {
     symbol
   };
 }
+var init_getMetadata = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/token/getMetadata.js"() {
+    init_abis();
+    init_readContract();
+    init_internal();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/token/getTotalSupply.js
-init_abis();
-async function getTotalSupply(client, parameters) {
+async function getTotalSupply(client2, parameters) {
   const { decimals, token, ...rest } = parameters;
   const [amount, { decimals: resolved }] = await Promise.all([
-    readContract(client, {
+    readContract(client2, {
       ...rest,
-      ...getTotalSupply.call(client, { token })
+      ...getTotalSupply.call(client2, { token })
     }),
-    resolveTokenWithDecimals(client, {
+    resolveTokenWithDecimals(client2, {
       decimals,
       token
     })
   ]);
   return toAmount(amount, resolved);
 }
-(function(getTotalSupply2) {
-  function call2(client, args) {
-    return defineCall({
-      address: resolveToken(client, args).address,
-      abi: erc20Abi,
-      args: [],
-      functionName: "totalSupply"
-    });
+var init_getTotalSupply = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/token/getTotalSupply.js"() {
+    init_abis();
+    init_readContract();
+    init_internal();
+    (function(getTotalSupply2) {
+      function call2(client2, args) {
+        return defineCall({
+          address: resolveToken(client2, args).address,
+          abi: erc20Abi,
+          args: [],
+          functionName: "totalSupply"
+        });
+      }
+      Object.defineProperty(getTotalSupply2, "call", { configurable: true, enumerable: true, value: call2, writable: true });
+    })(getTotalSupply || (getTotalSupply = {}));
   }
-  Object.defineProperty(getTotalSupply2, "call", { configurable: true, enumerable: true, value: call2, writable: true });
-})(getTotalSupply || (getTotalSupply = {}));
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/token/transfer.js
-init_abis();
-async function transfer(client, parameters) {
-  return transfer.inner(writeContract, client, parameters);
+async function transfer(client2, parameters) {
+  return transfer.inner(writeContract, client2, parameters);
 }
-(function(transfer2) {
-  async function inner(action, client, parameters) {
-    return await action(client, {
-      ...parameters,
-      ...transfer2.call(client, parameters)
-    });
-  }
-  transfer2.inner = inner;
-  function call2(client, parameters) {
-    return defineCall(getCall2(client, parameters));
-  }
-  Object.defineProperty(transfer2, "call", { configurable: true, enumerable: true, value: call2, writable: true });
-  async function estimateGas2(client, parameters) {
-    return estimateContractGas(client, {
-      ...pickWriteParameters(parameters),
-      ...transfer2.call(client, parameters)
-    });
-  }
-  transfer2.estimateGas = estimateGas2;
-  async function simulate(client, parameters) {
-    return simulateContract(client, {
-      ...pickWriteParameters(parameters),
-      ...transfer2.call(client, parameters)
-    });
-  }
-  transfer2.simulate = simulate;
-  function extractEvent(logs) {
-    const [log] = parseEventLogs({
-      abi: erc20Abi,
-      logs,
-      eventName: "Transfer",
-      strict: true
-    });
-    if (!log)
-      throw new Error("`Transfer` event not found.");
-    return log;
-  }
-  transfer2.extractEvent = extractEvent;
-})(transfer || (transfer = {}));
-function getCall2(client, parameters) {
+function getCall2(client2, parameters) {
   const { amount, from: from16, to, token } = parameters;
-  const { address, decimals } = resolveToken(client, { token });
+  const { address, decimals } = resolveToken(client2, { token });
   const value = toBaseUnits(amount, decimals);
   if (from16)
     return {
@@ -20160,13 +28132,62 @@ function getCall2(client, parameters) {
     functionName: "transfer"
   };
 }
+var init_transfer = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/token/transfer.js"() {
+    init_abis();
+    init_parseEventLogs();
+    init_estimateContractGas();
+    init_simulateContract();
+    init_writeContract();
+    init_internal();
+    (function(transfer2) {
+      async function inner(action, client2, parameters) {
+        return await action(client2, {
+          ...parameters,
+          ...transfer2.call(client2, parameters)
+        });
+      }
+      transfer2.inner = inner;
+      function call2(client2, parameters) {
+        return defineCall(getCall2(client2, parameters));
+      }
+      Object.defineProperty(transfer2, "call", { configurable: true, enumerable: true, value: call2, writable: true });
+      async function estimateGas2(client2, parameters) {
+        return estimateContractGas(client2, {
+          ...pickWriteParameters(parameters),
+          ...transfer2.call(client2, parameters)
+        });
+      }
+      transfer2.estimateGas = estimateGas2;
+      async function simulate(client2, parameters) {
+        return simulateContract(client2, {
+          ...pickWriteParameters(parameters),
+          ...transfer2.call(client2, parameters)
+        });
+      }
+      transfer2.simulate = simulate;
+      function extractEvent(logs) {
+        const [log] = parseEventLogs({
+          abi: erc20Abi,
+          logs,
+          eventName: "Transfer",
+          strict: true
+        });
+        if (!log)
+          throw new Error("`Transfer` event not found.");
+        return log;
+      }
+      transfer2.extractEvent = extractEvent;
+    })(transfer || (transfer = {}));
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/token/transferSync.js
-async function transferSync(client, parameters) {
+async function transferSync(client2, parameters) {
   const { amount, token, throwOnReceiptRevert = true } = parameters;
-  const { decimals } = resolveToken(client, { token });
+  const { decimals } = resolveToken(client2, { token });
   const resolved = resolveAmountDecimals(amount, decimals);
-  const receipt = await transfer.inner(writeContractSync, client, {
+  const receipt = await transfer.inner(writeContractSync, client2, {
     ...parameters,
     throwOnReceiptRevert
   });
@@ -20177,102 +28198,721 @@ async function transferSync(client, parameters) {
     receipt
   };
 }
+var init_transferSync = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/token/transferSync.js"() {
+    init_formatUnits();
+    init_writeContractSync();
+    init_internal();
+    init_transfer();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/token/index.js
+var init_token = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/token/index.js"() {
+    init_approve();
+    init_approveSync();
+    init_getAllowance();
+    init_getBalance2();
+    init_getMetadata();
+    init_getTotalSupply();
+    init_transfer();
+    init_transferSync();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/clients/decorators/public.js
-function publicActions(client) {
+function publicActions(client2) {
   return {
-    call: (args) => call(client, args),
-    createAccessList: (args) => createAccessList(client, args),
-    createBlockFilter: () => createBlockFilter(client),
-    createContractEventFilter: (args) => createContractEventFilter(client, args),
-    createEventFilter: (args) => createEventFilter(client, args),
-    createPendingTransactionFilter: () => createPendingTransactionFilter(client),
-    estimateContractGas: (args) => estimateContractGas(client, args),
-    estimateGas: (args) => estimateGas(client, args),
-    getBalance: (args) => getBalance(client, args),
-    getBlobBaseFee: () => getBlobBaseFee(client),
-    getBlock: (args) => getBlock(client, args),
-    getBlockNumber: (args) => getBlockNumber(client, args),
-    getBlockReceipts: (args) => getBlockReceipts(client, args),
-    getBlockTransactionCount: (args) => getBlockTransactionCount(client, args),
-    getBytecode: (args) => getCode(client, args),
-    getChainId: () => getChainId(client),
-    getCode: (args) => getCode(client, args),
-    getContractEvents: (args) => getContractEvents(client, args),
-    getDelegation: (args) => getDelegation(client, args),
-    getEip712Domain: (args) => getEip712Domain(client, args),
-    getEnsAddress: (args) => getEnsAddress(client, args),
-    getEnsAvatar: (args) => getEnsAvatar(client, args),
-    getEnsName: (args) => getEnsName(client, args),
-    getEnsResolver: (args) => getEnsResolver(client, args),
-    getEnsText: (args) => getEnsText(client, args),
-    getFeeHistory: (args) => getFeeHistory(client, args),
-    estimateFeesPerGas: (args) => estimateFeesPerGas(client, args),
-    getFilterChanges: (args) => getFilterChanges(client, args),
-    getFilterLogs: (args) => getFilterLogs(client, args),
-    getGasPrice: () => getGasPrice(client),
-    getLogs: (args) => getLogs(client, args),
-    getProof: (args) => getProof(client, args),
-    estimateMaxPriorityFeePerGas: (args) => estimateMaxPriorityFeePerGas(client, args),
-    fillTransaction: (args) => fillTransaction(client, args),
-    getRawTransaction: (args) => getRawTransaction(client, args),
-    getStorageAt: (args) => getStorageAt(client, args),
-    getStorageValues: (args) => getStorageValues(client, args),
-    getTransaction: (args) => getTransaction(client, args),
-    getTransactionConfirmations: (args) => getTransactionConfirmations(client, args),
-    getTransactionCount: (args) => getTransactionCount(client, args),
-    getTransactionReceipt: (args) => getTransactionReceipt(client, args),
-    iterateLogs: (args) => iterateLogs(client, args),
-    multicall: (args) => multicall(client, args),
-    prepareTransactionRequest: (args) => prepareTransactionRequest(client, args),
-    readContract: (args) => readContract(client, args),
-    sendRawTransaction: (args) => sendRawTransaction(client, args),
-    sendRawTransactionSync: (args) => sendRawTransactionSync(client, args),
-    simulate: (args) => simulateBlocks(client, args),
-    simulateBlocks: (args) => simulateBlocks(client, args),
-    simulateCalls: (args) => simulateCalls(client, args),
-    simulateContract: (args) => simulateContract(client, args),
-    verifyHash: (args) => verifyHash(client, args),
-    verifyMessage: (args) => verifyMessage(client, args),
-    verifySiweMessage: (args) => verifySiweMessage(client, args),
-    verifyTypedData: (args) => verifyTypedData(client, args),
-    uninstallFilter: (args) => uninstallFilter(client, args),
-    waitForTransactionReceipt: (args) => waitForTransactionReceipt(client, args),
-    watchBlockHeaders: (args) => watchBlockHeaders(client, args),
-    watchBlocks: (args) => watchBlocks(client, args),
-    watchBlockNumber: (args) => watchBlockNumber(client, args),
-    watchContractEvent: (args) => watchContractEvent(client, args),
-    watchEvent: (args) => watchEvent(client, args),
-    watchPendingTransactions: (args) => watchPendingTransactions(client, args),
-    token: bindPublicToken(client)
+    call: (args) => call(client2, args),
+    createAccessList: (args) => createAccessList(client2, args),
+    createBlockFilter: () => createBlockFilter(client2),
+    createContractEventFilter: (args) => createContractEventFilter(client2, args),
+    createEventFilter: (args) => createEventFilter(client2, args),
+    createPendingTransactionFilter: () => createPendingTransactionFilter(client2),
+    estimateContractGas: (args) => estimateContractGas(client2, args),
+    estimateGas: (args) => estimateGas(client2, args),
+    getBalance: (args) => getBalance(client2, args),
+    getBlobBaseFee: () => getBlobBaseFee(client2),
+    getBlock: (args) => getBlock(client2, args),
+    getBlockNumber: (args) => getBlockNumber(client2, args),
+    getBlockReceipts: (args) => getBlockReceipts(client2, args),
+    getBlockTransactionCount: (args) => getBlockTransactionCount(client2, args),
+    getBytecode: (args) => getCode(client2, args),
+    getChainId: () => getChainId(client2),
+    getCode: (args) => getCode(client2, args),
+    getContractEvents: (args) => getContractEvents(client2, args),
+    getDelegation: (args) => getDelegation(client2, args),
+    getEip712Domain: (args) => getEip712Domain(client2, args),
+    getEnsAddress: (args) => getEnsAddress(client2, args),
+    getEnsAvatar: (args) => getEnsAvatar(client2, args),
+    getEnsName: (args) => getEnsName(client2, args),
+    getEnsResolver: (args) => getEnsResolver(client2, args),
+    getEnsText: (args) => getEnsText(client2, args),
+    getFeeHistory: (args) => getFeeHistory(client2, args),
+    estimateFeesPerGas: (args) => estimateFeesPerGas(client2, args),
+    getFilterChanges: (args) => getFilterChanges(client2, args),
+    getFilterLogs: (args) => getFilterLogs(client2, args),
+    getGasPrice: () => getGasPrice(client2),
+    getLogs: (args) => getLogs(client2, args),
+    getProof: (args) => getProof(client2, args),
+    estimateMaxPriorityFeePerGas: (args) => estimateMaxPriorityFeePerGas(client2, args),
+    fillTransaction: (args) => fillTransaction(client2, args),
+    getRawTransaction: (args) => getRawTransaction(client2, args),
+    getStorageAt: (args) => getStorageAt(client2, args),
+    getStorageValues: (args) => getStorageValues(client2, args),
+    getTransaction: (args) => getTransaction(client2, args),
+    getTransactionConfirmations: (args) => getTransactionConfirmations(client2, args),
+    getTransactionCount: (args) => getTransactionCount(client2, args),
+    getTransactionReceipt: (args) => getTransactionReceipt(client2, args),
+    iterateLogs: (args) => iterateLogs(client2, args),
+    multicall: (args) => multicall(client2, args),
+    prepareTransactionRequest: (args) => prepareTransactionRequest(client2, args),
+    readContract: (args) => readContract(client2, args),
+    sendRawTransaction: (args) => sendRawTransaction(client2, args),
+    sendRawTransactionSync: (args) => sendRawTransactionSync(client2, args),
+    simulate: (args) => simulateBlocks(client2, args),
+    simulateBlocks: (args) => simulateBlocks(client2, args),
+    simulateCalls: (args) => simulateCalls(client2, args),
+    simulateContract: (args) => simulateContract(client2, args),
+    verifyHash: (args) => verifyHash2(client2, args),
+    verifyMessage: (args) => verifyMessage2(client2, args),
+    verifySiweMessage: (args) => verifySiweMessage(client2, args),
+    verifyTypedData: (args) => verifyTypedData2(client2, args),
+    uninstallFilter: (args) => uninstallFilter(client2, args),
+    waitForTransactionReceipt: (args) => waitForTransactionReceipt(client2, args),
+    watchBlockHeaders: (args) => watchBlockHeaders(client2, args),
+    watchBlocks: (args) => watchBlocks(client2, args),
+    watchBlockNumber: (args) => watchBlockNumber(client2, args),
+    watchContractEvent: (args) => watchContractEvent(client2, args),
+    watchEvent: (args) => watchEvent(client2, args),
+    watchPendingTransactions: (args) => watchPendingTransactions(client2, args),
+    token: bindPublicToken(client2)
   };
 }
-function bindPublicToken(client) {
+function bindPublicToken(client2) {
   return {
-    getAllowance: bindActionDecorators(client, getAllowance),
-    getBalance: bindActionDecorators(client, getBalance2),
-    getMetadata: bindActionDecorators(client, getMetadata),
-    getTotalSupply: bindActionDecorators(client, getTotalSupply)
+    getAllowance: bindActionDecorators(client2, getAllowance),
+    getBalance: bindActionDecorators(client2, getBalance2),
+    getMetadata: bindActionDecorators(client2, getMetadata),
+    getTotalSupply: bindActionDecorators(client2, getTotalSupply)
   };
 }
+var init_public = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/clients/decorators/public.js"() {
+    init_getEnsAddress();
+    init_getEnsAvatar();
+    init_getEnsName();
+    init_getEnsResolver();
+    init_getEnsText();
+    init_call();
+    init_createAccessList();
+    init_createBlockFilter();
+    init_createContractEventFilter();
+    init_createEventFilter();
+    init_createPendingTransactionFilter();
+    init_estimateContractGas();
+    init_estimateFeesPerGas();
+    init_estimateGas2();
+    init_estimateMaxPriorityFeePerGas();
+    init_fillTransaction();
+    init_getBalance();
+    init_getBlobBaseFee();
+    init_getBlock();
+    init_getBlockNumber();
+    init_getBlockReceipts();
+    init_getBlockTransactionCount();
+    init_getChainId();
+    init_getCode();
+    init_getContractEvents();
+    init_getDelegation();
+    init_getEip712Domain();
+    init_getFeeHistory();
+    init_getFilterChanges();
+    init_getFilterLogs();
+    init_getGasPrice();
+    init_getLogs();
+    init_getProof();
+    init_getRawTransaction();
+    init_getStorageAt();
+    init_getStorageValues();
+    init_getTransaction();
+    init_getTransactionConfirmations();
+    init_getTransactionCount();
+    init_getTransactionReceipt();
+    init_iterateLogs();
+    init_multicall();
+    init_readContract();
+    init_simulateBlocks();
+    init_simulateCalls();
+    init_simulateContract();
+    init_uninstallFilter();
+    init_verifyHash2();
+    init_verifyMessage2();
+    init_verifyTypedData2();
+    init_waitForTransactionReceipt();
+    init_watchBlockHeaders();
+    init_watchBlockNumber();
+    init_watchBlocks();
+    init_watchContractEvent();
+    init_watchEvent();
+    init_watchPendingTransactions();
+    init_verifySiweMessage();
+    init_token();
+    init_prepareTransactionRequest();
+    init_sendRawTransaction();
+    init_sendRawTransactionSync();
+    init_createClient();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/clients/createPublicClient.js
 function createPublicClient(parameters) {
   const { key = "public", name = "Public Client" } = parameters;
-  const client = createClient({
+  const client2 = createClient({
     ...parameters,
     key,
     name,
     type: "publicClient"
   });
-  return client.extend(publicActions);
+  return client2.extend(publicActions);
 }
+var init_createPublicClient = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/clients/createPublicClient.js"() {
+    init_createClient();
+    init_public();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/test/dropTransaction.js
+async function dropTransaction(client2, { hash: hash3 }) {
+  await client2.request({
+    method: `${client2.mode}_dropTransaction`,
+    params: [hash3]
+  });
+}
+var init_dropTransaction = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/test/dropTransaction.js"() {
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/test/dumpState.js
+async function dumpState(client2) {
+  return client2.request({
+    method: `${client2.mode}_dumpState`
+  });
+}
+var init_dumpState = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/test/dumpState.js"() {
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/test/getAutomine.js
+async function getAutomine(client2) {
+  if (client2.mode === "ganache")
+    return await client2.request({
+      method: "eth_mining"
+    });
+  return await client2.request({
+    method: `${client2.mode}_getAutomine`
+  });
+}
+var init_getAutomine = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/test/getAutomine.js"() {
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/test/getTxpoolContent.js
+async function getTxpoolContent(client2) {
+  return await client2.request({
+    method: "txpool_content"
+  });
+}
+var init_getTxpoolContent = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/test/getTxpoolContent.js"() {
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/test/getTxpoolStatus.js
+async function getTxpoolStatus(client2) {
+  const { pending, queued } = await client2.request({
+    method: "txpool_status"
+  });
+  return {
+    pending: hexToNumber(pending),
+    queued: hexToNumber(queued)
+  };
+}
+var init_getTxpoolStatus = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/test/getTxpoolStatus.js"() {
+    init_fromHex();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/test/impersonateAccount.js
+async function impersonateAccount(client2, { address }) {
+  await client2.request({
+    method: `${client2.mode}_impersonateAccount`,
+    params: [address]
+  });
+}
+var init_impersonateAccount = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/test/impersonateAccount.js"() {
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/test/increaseTime.js
+async function increaseTime(client2, { seconds }) {
+  return await client2.request({
+    method: "evm_increaseTime",
+    params: [numberToHex(seconds)]
+  });
+}
+var init_increaseTime = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/test/increaseTime.js"() {
+    init_toHex();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/test/inspectTxpool.js
+async function inspectTxpool(client2) {
+  return await client2.request({
+    method: "txpool_inspect"
+  });
+}
+var init_inspectTxpool = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/test/inspectTxpool.js"() {
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/test/loadState.js
+async function loadState(client2, { state }) {
+  await client2.request({
+    method: `${client2.mode}_loadState`,
+    params: [state]
+  });
+}
+var init_loadState = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/test/loadState.js"() {
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/test/mine.js
+async function mine(client2, { blocks, interval }) {
+  if (client2.mode === "ganache")
+    await client2.request({
+      method: "evm_mine",
+      params: [{ blocks: numberToHex(blocks) }]
+    });
+  else
+    await client2.request({
+      method: `${client2.mode}_mine`,
+      params: [numberToHex(blocks), numberToHex(interval || 0)]
+    });
+}
+var init_mine = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/test/mine.js"() {
+    init_toHex();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/test/removeBlockTimestampInterval.js
+async function removeBlockTimestampInterval(client2) {
+  await client2.request({
+    method: `${client2.mode}_removeBlockTimestampInterval`
+  });
+}
+var init_removeBlockTimestampInterval = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/test/removeBlockTimestampInterval.js"() {
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/test/reset.js
+async function reset(client2, { blockNumber, jsonRpcUrl } = {}) {
+  await client2.request({
+    method: `${client2.mode}_reset`,
+    params: [{ forking: { blockNumber: Number(blockNumber), jsonRpcUrl } }]
+  });
+}
+var init_reset = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/test/reset.js"() {
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/test/revert.js
+async function revert(client2, { id }) {
+  await client2.request({
+    method: "evm_revert",
+    params: [id]
+  });
+}
+var init_revert = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/test/revert.js"() {
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/test/sendUnsignedTransaction.js
+async function sendUnsignedTransaction(client2, args) {
+  const { accessList, data, from: from16, gas, gasPrice, maxFeePerGas, maxPriorityFeePerGas, nonce, to, value, ...rest } = args;
+  const chainFormat = client2.chain?.formatters?.transactionRequest?.format;
+  const format2 = chainFormat || formatTransactionRequest;
+  const request = format2({
+    // Pick out extra data that might exist on the chain's transaction request type.
+    ...extract(rest, { format: chainFormat }),
+    accessList,
+    data,
+    from: from16,
+    gas,
+    gasPrice,
+    maxFeePerGas,
+    maxPriorityFeePerGas,
+    nonce,
+    to,
+    value
+  }, "sendUnsignedTransaction");
+  const hash3 = await client2.request({
+    method: "eth_sendUnsignedTransaction",
+    params: [request]
+  });
+  return hash3;
+}
+var init_sendUnsignedTransaction = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/test/sendUnsignedTransaction.js"() {
+    init_extract();
+    init_transactionRequest();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/test/setAutomine.js
+async function setAutomine(client2, enabled) {
+  if (client2.mode === "ganache") {
+    if (enabled)
+      await client2.request({ method: "miner_start" });
+    else
+      await client2.request({ method: "miner_stop" });
+  } else
+    await client2.request({
+      method: "evm_setAutomine",
+      params: [enabled]
+    });
+}
+var init_setAutomine = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/test/setAutomine.js"() {
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/test/setBalance.js
+async function setBalance(client2, { address, value }) {
+  if (client2.mode === "ganache")
+    await client2.request({
+      method: "evm_setAccountBalance",
+      params: [address, numberToHex(value)]
+    });
+  else
+    await client2.request({
+      method: `${client2.mode}_setBalance`,
+      params: [address, numberToHex(value)]
+    });
+}
+var init_setBalance = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/test/setBalance.js"() {
+    init_toHex();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/test/setBlockGasLimit.js
+async function setBlockGasLimit(client2, { gasLimit }) {
+  await client2.request({
+    method: "evm_setBlockGasLimit",
+    params: [numberToHex(gasLimit)]
+  });
+}
+var init_setBlockGasLimit = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/test/setBlockGasLimit.js"() {
+    init_toHex();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/test/setBlockTimestampInterval.js
+async function setBlockTimestampInterval(client2, { interval }) {
+  const interval_ = (() => {
+    if (client2.mode === "hardhat")
+      return interval * 1e3;
+    return interval;
+  })();
+  await client2.request({
+    method: `${client2.mode}_setBlockTimestampInterval`,
+    params: [interval_]
+  });
+}
+var init_setBlockTimestampInterval = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/test/setBlockTimestampInterval.js"() {
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/test/setCode.js
+async function setCode(client2, { address, bytecode }) {
+  if (client2.mode === "ganache")
+    await client2.request({
+      method: "evm_setAccountCode",
+      params: [address, bytecode]
+    });
+  else
+    await client2.request({
+      method: `${client2.mode}_setCode`,
+      params: [address, bytecode]
+    });
+}
+var init_setCode = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/test/setCode.js"() {
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/test/setCoinbase.js
+async function setCoinbase(client2, { address }) {
+  await client2.request({
+    method: `${client2.mode}_setCoinbase`,
+    params: [address]
+  });
+}
+var init_setCoinbase = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/test/setCoinbase.js"() {
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/test/setIntervalMining.js
+async function setIntervalMining(client2, { interval }) {
+  const interval_ = (() => {
+    if (client2.mode === "hardhat")
+      return interval * 1e3;
+    return interval;
+  })();
+  await client2.request({
+    method: "evm_setIntervalMining",
+    params: [interval_]
+  });
+}
+var init_setIntervalMining = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/test/setIntervalMining.js"() {
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/test/setLoggingEnabled.js
+async function setLoggingEnabled(client2, enabled) {
+  await client2.request({
+    method: `${client2.mode}_setLoggingEnabled`,
+    params: [enabled]
+  });
+}
+var init_setLoggingEnabled = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/test/setLoggingEnabled.js"() {
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/test/setMinGasPrice.js
+async function setMinGasPrice(client2, { gasPrice }) {
+  await client2.request({
+    method: `${client2.mode}_setMinGasPrice`,
+    params: [numberToHex(gasPrice)]
+  });
+}
+var init_setMinGasPrice = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/test/setMinGasPrice.js"() {
+    init_toHex();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/test/setNextBlockBaseFeePerGas.js
+async function setNextBlockBaseFeePerGas(client2, { baseFeePerGas }) {
+  await client2.request({
+    method: `${client2.mode}_setNextBlockBaseFeePerGas`,
+    params: [numberToHex(baseFeePerGas)]
+  });
+}
+var init_setNextBlockBaseFeePerGas = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/test/setNextBlockBaseFeePerGas.js"() {
+    init_toHex();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/test/setNextBlockTimestamp.js
+async function setNextBlockTimestamp(client2, { timestamp }) {
+  await client2.request({
+    method: "evm_setNextBlockTimestamp",
+    params: [numberToHex(timestamp)]
+  });
+}
+var init_setNextBlockTimestamp = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/test/setNextBlockTimestamp.js"() {
+    init_toHex();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/test/setNonce.js
+async function setNonce(client2, { address, nonce }) {
+  await client2.request({
+    method: `${client2.mode}_setNonce`,
+    params: [address, numberToHex(nonce)]
+  });
+}
+var init_setNonce = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/test/setNonce.js"() {
+    init_toHex();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/test/setRpcUrl.js
+async function setRpcUrl(client2, jsonRpcUrl) {
+  await client2.request({
+    method: `${client2.mode}_setRpcUrl`,
+    params: [jsonRpcUrl]
+  });
+}
+var init_setRpcUrl = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/test/setRpcUrl.js"() {
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/test/setStorageAt.js
+async function setStorageAt(client2, { address, index: index2, value }) {
+  await client2.request({
+    method: `${client2.mode}_setStorageAt`,
+    params: [
+      address,
+      typeof index2 === "number" ? numberToHex(index2) : index2,
+      value
+    ]
+  });
+}
+var init_setStorageAt = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/test/setStorageAt.js"() {
+    init_toHex();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/test/snapshot.js
+async function snapshot(client2) {
+  return await client2.request({
+    method: "evm_snapshot"
+  });
+}
+var init_snapshot = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/test/snapshot.js"() {
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/test/stopImpersonatingAccount.js
+async function stopImpersonatingAccount(client2, { address }) {
+  await client2.request({
+    method: `${client2.mode}_stopImpersonatingAccount`,
+    params: [address]
+  });
+}
+var init_stopImpersonatingAccount = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/test/stopImpersonatingAccount.js"() {
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/clients/decorators/test.js
+function testActions({ mode }) {
+  return (client_) => {
+    const client2 = client_.extend(() => ({
+      mode
+    }));
+    return {
+      dropTransaction: (args) => dropTransaction(client2, args),
+      dumpState: () => dumpState(client2),
+      getAutomine: () => getAutomine(client2),
+      getTxpoolContent: () => getTxpoolContent(client2),
+      getTxpoolStatus: () => getTxpoolStatus(client2),
+      impersonateAccount: (args) => impersonateAccount(client2, args),
+      increaseTime: (args) => increaseTime(client2, args),
+      inspectTxpool: () => inspectTxpool(client2),
+      loadState: (args) => loadState(client2, args),
+      mine: (args) => mine(client2, args),
+      removeBlockTimestampInterval: () => removeBlockTimestampInterval(client2),
+      reset: (args) => reset(client2, args),
+      revert: (args) => revert(client2, args),
+      sendUnsignedTransaction: (args) => sendUnsignedTransaction(client2, args),
+      setAutomine: (args) => setAutomine(client2, args),
+      setBalance: (args) => setBalance(client2, args),
+      setBlockGasLimit: (args) => setBlockGasLimit(client2, args),
+      setBlockTimestampInterval: (args) => setBlockTimestampInterval(client2, args),
+      setCode: (args) => setCode(client2, args),
+      setCoinbase: (args) => setCoinbase(client2, args),
+      setIntervalMining: (args) => setIntervalMining(client2, args),
+      setLoggingEnabled: (args) => setLoggingEnabled(client2, args),
+      setMinGasPrice: (args) => setMinGasPrice(client2, args),
+      setNextBlockBaseFeePerGas: (args) => setNextBlockBaseFeePerGas(client2, args),
+      setNextBlockTimestamp: (args) => setNextBlockTimestamp(client2, args),
+      setNonce: (args) => setNonce(client2, args),
+      setRpcUrl: (args) => setRpcUrl(client2, args),
+      setStorageAt: (args) => setStorageAt(client2, args),
+      snapshot: () => snapshot(client2),
+      stopImpersonatingAccount: (args) => stopImpersonatingAccount(client2, args)
+    };
+  };
+}
+var init_test = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/clients/decorators/test.js"() {
+    init_dropTransaction();
+    init_dumpState();
+    init_getAutomine();
+    init_getTxpoolContent();
+    init_getTxpoolStatus();
+    init_impersonateAccount();
+    init_increaseTime();
+    init_inspectTxpool();
+    init_loadState();
+    init_mine();
+    init_removeBlockTimestampInterval();
+    init_reset();
+    init_revert();
+    init_sendUnsignedTransaction();
+    init_setAutomine();
+    init_setBalance();
+    init_setBlockGasLimit();
+    init_setBlockTimestampInterval();
+    init_setCode();
+    init_setCoinbase();
+    init_setIntervalMining();
+    init_setLoggingEnabled();
+    init_setMinGasPrice();
+    init_setNextBlockBaseFeePerGas();
+    init_setNextBlockTimestamp();
+    init_setNonce();
+    init_setRpcUrl();
+    init_setStorageAt();
+    init_snapshot();
+    init_stopImpersonatingAccount();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/clients/createTestClient.js
+function createTestClient(parameters) {
+  const { key = "test", name = "Test Client", mode } = parameters;
+  const client2 = createClient({
+    ...parameters,
+    key,
+    name,
+    type: "testClient"
+  });
+  return client2.extend((config) => ({
+    mode,
+    ...testActions({ mode })(config)
+  }));
+}
+var init_createTestClient = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/clients/createTestClient.js"() {
+    init_createClient();
+    init_test();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/wallet/addChain.js
-init_toHex();
-async function addChain(client, { chain: chain2 }) {
+async function addChain(client2, { chain: chain2 }) {
   const { id, name, nativeCurrency, rpcUrls, blockExplorers } = chain2;
-  await client.request({
+  await client2.request({
     method: "wallet_addEthereumChain",
     params: [
       {
@@ -20285,9 +28925,13 @@ async function addChain(client, { chain: chain2 }) {
     ]
   }, { dedupe: true, retryCount: 0 });
 }
+var init_addChain = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/wallet/addChain.js"() {
+    init_toHex();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/wallet/deployContract.js
-init_encodeDeployData();
 function deployContract(walletClient, parameters) {
   const { abi: abi2, args, bytecode, ...request } = parameters;
   const calldata = encodeDeployData({ abi: abi2, args, bytecode });
@@ -20297,24 +28941,33 @@ function deployContract(walletClient, parameters) {
     data: calldata
   });
 }
+var init_deployContract = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/wallet/deployContract.js"() {
+    init_encodeDeployData();
+    init_getAction();
+    init_sendTransaction();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/wallet/getAddresses.js
-init_getAddress();
-async function getAddresses(client) {
-  if (client.account?.type === "local")
-    return [client.account.address];
-  const addresses = await client.request({ method: "eth_accounts" }, { dedupe: true });
+async function getAddresses(client2) {
+  if (client2.account?.type === "local")
+    return [client2.account.address];
+  const addresses = await client2.request({ method: "eth_accounts" }, { dedupe: true });
   return addresses.map((address) => checksumAddress(address));
 }
+var init_getAddresses = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/wallet/getAddresses.js"() {
+    init_getAddress();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/wallet/getCapabilities.js
-init_parseAccount();
-init_toHex();
-async function getCapabilities(client, parameters = {}) {
-  const { account = client.account, chainId: chainId2 } = parameters;
+async function getCapabilities(client2, parameters = {}) {
+  const { account = client2.account, chainId: chainId2 } = parameters;
   const account_ = account ? parseAccount(account) : void 0;
   const params = chainId2 ? [account_?.address, [numberToHex(chainId2)]] : [account_?.address];
-  const capabilities_raw = await client.request({
+  const capabilities_raw = await client2.request({
     method: "wallet_getCapabilities",
     params
   });
@@ -20329,18 +28982,26 @@ async function getCapabilities(client, parameters = {}) {
   }
   return typeof chainId2 === "number" ? capabilities[chainId2] : capabilities;
 }
+var init_getCapabilities = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/wallet/getCapabilities.js"() {
+    init_parseAccount();
+    init_toHex();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/wallet/getPermissions.js
-async function getPermissions(client) {
-  const permissions = await client.request({ method: "wallet_getPermissions" }, { dedupe: true });
+async function getPermissions(client2) {
+  const permissions = await client2.request({ method: "wallet_getPermissions" }, { dedupe: true });
   return permissions;
 }
+var init_getPermissions = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/wallet/getPermissions.js"() {
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/wallet/prepareAuthorization.js
-init_parseAccount();
-init_isAddressEqual();
-async function prepareAuthorization(client, parameters) {
-  const { account: account_ = client.account, chainId: chainId2, nonce } = parameters;
+async function prepareAuthorization(client2, parameters) {
+  const { account: account_ = client2.account, chainId: chainId2, nonce } = parameters;
   if (!account_)
     throw new AccountNotFoundError({
       docsPath: "/docs/eip7702/prepareAuthorization"
@@ -20359,9 +29020,9 @@ async function prepareAuthorization(client, parameters) {
     nonce
   };
   if (typeof authorization.chainId === "undefined")
-    authorization.chainId = client.chain?.id ?? await getAction(client, getChainId, "getChainId")({});
+    authorization.chainId = client2.chain?.id ?? await getAction(client2, getChainId, "getChainId")({});
   if (typeof authorization.nonce === "undefined") {
-    authorization.nonce = await getAction(client, getTransactionCount, "getTransactionCount")({
+    authorization.nonce = await getAction(client2, getTransactionCount, "getTransactionCount")({
       address: account.address,
       blockTag: "pending"
     });
@@ -20370,49 +29031,77 @@ async function prepareAuthorization(client, parameters) {
   }
   return authorization;
 }
+var init_prepareAuthorization = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/wallet/prepareAuthorization.js"() {
+    init_parseAccount();
+    init_account();
+    init_isAddressEqual();
+    init_getAction();
+    init_getChainId();
+    init_getTransactionCount();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/wallet/requestAddresses.js
-init_getAddress();
-async function requestAddresses(client) {
-  const addresses = await client.request({ method: "eth_requestAccounts" }, { dedupe: true, retryCount: 0 });
+async function requestAddresses(client2) {
+  const addresses = await client2.request({ method: "eth_requestAccounts" }, { dedupe: true, retryCount: 0 });
   return addresses.map((address) => getAddress(address));
 }
+var init_requestAddresses = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/wallet/requestAddresses.js"() {
+    init_getAddress();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/wallet/requestPermissions.js
-async function requestPermissions(client, permissions) {
-  return client.request({
+async function requestPermissions(client2, permissions) {
+  return client2.request({
     method: "wallet_requestPermissions",
     params: [permissions]
   }, { retryCount: 0 });
 }
+var init_requestPermissions = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/wallet/requestPermissions.js"() {
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/wallet/sendCallsSync.js
-async function sendCallsSync(client, parameters) {
-  const { chain: chain2 = client.chain } = parameters;
+async function sendCallsSync(client2, parameters) {
+  const { chain: chain2 = client2.chain } = parameters;
   const timeout = parameters.timeout ?? Math.max((chain2?.blockTime ?? 0) * 3, 5e3);
-  const result = await getAction(client, sendCalls, "sendCalls")(parameters);
-  const status = await getAction(client, waitForCallsStatus, "waitForCallsStatus")({
+  const result = await getAction(client2, sendCalls, "sendCalls")(parameters);
+  const status = await getAction(client2, waitForCallsStatus, "waitForCallsStatus")({
     ...parameters,
     id: result.id,
     timeout
   });
   return status;
 }
+var init_sendCallsSync = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/wallet/sendCallsSync.js"() {
+    init_getAction();
+    init_sendCalls();
+    init_waitForCallsStatus();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/wallet/showCallsStatus.js
-async function showCallsStatus(client, parameters) {
+async function showCallsStatus(client2, parameters) {
   const { id } = parameters;
-  await client.request({
+  await client2.request({
     method: "wallet_showCallsStatus",
     params: [id]
   });
   return;
 }
+var init_showCallsStatus = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/wallet/showCallsStatus.js"() {
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/wallet/signAuthorization.js
-init_parseAccount();
-async function signAuthorization(client, parameters) {
-  const { account: account_ = client.account } = parameters;
+async function signAuthorization(client2, parameters) {
+  const { account: account_ = client2.account } = parameters;
   if (!account_)
     throw new AccountNotFoundError({
       docsPath: "/docs/eip7702/signAuthorization"
@@ -20426,14 +29115,20 @@ async function signAuthorization(client, parameters) {
       ],
       type: account.type
     });
-  const authorization = await getAction(client, prepareAuthorization, "prepareAuthorization")(parameters);
+  const authorization = await getAction(client2, prepareAuthorization, "prepareAuthorization")(parameters);
   return account.signAuthorization(authorization);
 }
+var init_signAuthorization = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/wallet/signAuthorization.js"() {
+    init_parseAccount();
+    init_account();
+    init_getAction();
+    init_prepareAuthorization();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/wallet/signMessage.js
-init_parseAccount();
-init_toHex();
-async function signMessage(client, { account: account_ = client.account, message }) {
+async function signMessage(client2, { account: account_ = client2.account, message }) {
   if (!account_)
     throw new AccountNotFoundError({
       docsPath: "/docs/actions/wallet/signMessage"
@@ -20448,19 +29143,22 @@ async function signMessage(client, { account: account_ = client.account, message
       return toHex(message.raw);
     return message.raw;
   })();
-  return client.request({
+  return client2.request({
     method: "personal_sign",
     params: [message_, account.address]
   }, { retryCount: 0 });
 }
+var init_signMessage = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/wallet/signMessage.js"() {
+    init_parseAccount();
+    init_account();
+    init_toHex();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/wallet/signTransaction.js
-init_parseAccount();
-init_toHex();
-init_transactionRequest();
-init_assertRequest();
-async function signTransaction(client, parameters) {
-  const { account: account_ = client.account, chain: chain2 = client.chain, ...transaction } = parameters;
+async function signTransaction(client2, parameters) {
+  const { account: account_ = client2.account, chain: chain2 = client2.chain, ...transaction } = parameters;
   if (!account_)
     throw new AccountNotFoundError({
       docsPath: "/docs/actions/wallet/signTransaction"
@@ -20470,21 +29168,21 @@ async function signTransaction(client, parameters) {
     account,
     ...parameters
   });
-  const chainId2 = await getAction(client, getChainId, "getChainId")({});
+  const chainId2 = await getAction(client2, getChainId, "getChainId")({});
   if (chain2 !== null)
     assertCurrentChain({
       currentChainId: chainId2,
       chain: chain2
     });
-  const formatters = chain2?.formatters || client.chain?.formatters;
+  const formatters = chain2?.formatters || client2.chain?.formatters;
   const format2 = formatters?.transactionRequest?.format || formatTransactionRequest;
   if (account.signTransaction)
     return account.signTransaction({
       ...transaction,
       account,
       chainId: chainId2
-    }, { serializer: client.chain?.serializers?.transaction });
-  return await client.request({
+    }, { serializer: client2.chain?.serializers?.transaction });
+  return await client2.request({
     method: "eth_signTransaction",
     params: [
       {
@@ -20498,11 +29196,22 @@ async function signTransaction(client, parameters) {
     ]
   }, { retryCount: 0 });
 }
+var init_signTransaction = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/wallet/signTransaction.js"() {
+    init_parseAccount();
+    init_account();
+    init_assertCurrentChain();
+    init_toHex();
+    init_transactionRequest();
+    init_getAction();
+    init_assertRequest();
+    init_getChainId();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/wallet/signTypedData.js
-init_parseAccount();
-async function signTypedData(client, parameters) {
-  const { account: account_ = client.account, domain, message, primaryType } = parameters;
+async function signTypedData(client2, parameters) {
+  const { account: account_ = client2.account, domain, message, primaryType } = parameters;
   if (!account_)
     throw new AccountNotFoundError({
       docsPath: "/docs/actions/wallet/signTypedData"
@@ -20516,16 +29225,22 @@ async function signTypedData(client, parameters) {
   if (account.signTypedData)
     return account.signTypedData({ domain, message, primaryType, types });
   const typedData = serializeTypedData({ domain, message, primaryType, types });
-  return client.request({
+  return client2.request({
     method: "eth_signTypedData_v4",
     params: [account.address, typedData]
   }, { retryCount: 0 });
 }
+var init_signTypedData = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/wallet/signTypedData.js"() {
+    init_parseAccount();
+    init_account();
+    init_typedData2();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/wallet/switchChain.js
-init_toHex();
-async function switchChain(client, { id }) {
-  await client.request({
+async function switchChain(client2, { id }) {
+  await client2.request({
     method: "wallet_switchEthereumChain",
     params: [
       {
@@ -20534,68 +29249,117 @@ async function switchChain(client, { id }) {
     ]
   }, { retryCount: 0 });
 }
+var init_switchChain = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/wallet/switchChain.js"() {
+    init_toHex();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/wallet/watchAsset.js
-async function watchAsset(client, params) {
-  const added = await client.request({
+async function watchAsset(client2, params) {
+  const added = await client2.request({
     method: "wallet_watchAsset",
     params
   }, { retryCount: 0 });
   return added;
 }
+var init_watchAsset = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/actions/wallet/watchAsset.js"() {
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/clients/decorators/wallet.js
-function walletActions(client) {
+function walletActions(client2) {
   return {
-    addChain: (args) => addChain(client, args),
-    deployContract: (args) => deployContract(client, args),
-    fillTransaction: (args) => fillTransaction(client, args),
-    getAddresses: () => getAddresses(client),
-    getCallsStatus: (args) => getCallsStatus(client, args),
-    getCapabilities: (args) => getCapabilities(client, args),
-    getChainId: () => getChainId(client),
-    getPermissions: () => getPermissions(client),
-    prepareAuthorization: (args) => prepareAuthorization(client, args),
-    prepareTransactionRequest: (args) => prepareTransactionRequest(client, args),
-    requestAddresses: () => requestAddresses(client),
-    requestPermissions: (args) => requestPermissions(client, args),
-    sendCalls: (args) => sendCalls(client, args),
-    sendCallsSync: (args) => sendCallsSync(client, args),
-    sendRawTransaction: (args) => sendRawTransaction(client, args),
-    sendRawTransactionSync: (args) => sendRawTransactionSync(client, args),
-    sendTransaction: (args) => sendTransaction(client, args),
-    sendTransactionSync: (args) => sendTransactionSync(client, args),
-    showCallsStatus: (args) => showCallsStatus(client, args),
-    signAuthorization: (args) => signAuthorization(client, args),
-    signMessage: (args) => signMessage(client, args),
-    signTransaction: (args) => signTransaction(client, args),
-    signTypedData: (args) => signTypedData(client, args),
-    switchChain: (args) => switchChain(client, args),
-    waitForCallsStatus: (args) => waitForCallsStatus(client, args),
-    watchAsset: (args) => watchAsset(client, args),
-    writeContract: (args) => writeContract(client, args),
-    writeContractSync: (args) => writeContractSync(client, args),
+    addChain: (args) => addChain(client2, args),
+    deployContract: (args) => deployContract(client2, args),
+    fillTransaction: (args) => fillTransaction(client2, args),
+    getAddresses: () => getAddresses(client2),
+    getCallsStatus: (args) => getCallsStatus(client2, args),
+    getCapabilities: (args) => getCapabilities(client2, args),
+    getChainId: () => getChainId(client2),
+    getPermissions: () => getPermissions(client2),
+    prepareAuthorization: (args) => prepareAuthorization(client2, args),
+    prepareTransactionRequest: (args) => prepareTransactionRequest(client2, args),
+    requestAddresses: () => requestAddresses(client2),
+    requestPermissions: (args) => requestPermissions(client2, args),
+    sendCalls: (args) => sendCalls(client2, args),
+    sendCallsSync: (args) => sendCallsSync(client2, args),
+    sendRawTransaction: (args) => sendRawTransaction(client2, args),
+    sendRawTransactionSync: (args) => sendRawTransactionSync(client2, args),
+    sendTransaction: (args) => sendTransaction(client2, args),
+    sendTransactionSync: (args) => sendTransactionSync(client2, args),
+    showCallsStatus: (args) => showCallsStatus(client2, args),
+    signAuthorization: (args) => signAuthorization(client2, args),
+    signMessage: (args) => signMessage(client2, args),
+    signTransaction: (args) => signTransaction(client2, args),
+    signTypedData: (args) => signTypedData(client2, args),
+    switchChain: (args) => switchChain(client2, args),
+    waitForCallsStatus: (args) => waitForCallsStatus(client2, args),
+    watchAsset: (args) => watchAsset(client2, args),
+    writeContract: (args) => writeContract(client2, args),
+    writeContractSync: (args) => writeContractSync(client2, args),
     token: {
-      approve: bindActionDecorators(client, approve),
-      approveSync: bindActionDecorators(client, approveSync),
-      transfer: bindActionDecorators(client, transfer),
-      transferSync: bindActionDecorators(client, transferSync)
+      approve: bindActionDecorators(client2, approve),
+      approveSync: bindActionDecorators(client2, approveSync),
+      transfer: bindActionDecorators(client2, transfer),
+      transferSync: bindActionDecorators(client2, transferSync)
     }
   };
 }
+var init_wallet = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/clients/decorators/wallet.js"() {
+    init_fillTransaction();
+    init_getChainId();
+    init_token();
+    init_addChain();
+    init_deployContract();
+    init_getAddresses();
+    init_getCallsStatus();
+    init_getCapabilities();
+    init_getPermissions();
+    init_prepareAuthorization();
+    init_prepareTransactionRequest();
+    init_requestAddresses();
+    init_requestPermissions();
+    init_sendCalls();
+    init_sendCallsSync();
+    init_sendRawTransaction();
+    init_sendRawTransactionSync();
+    init_sendTransaction();
+    init_sendTransactionSync();
+    init_showCallsStatus();
+    init_signAuthorization();
+    init_signMessage();
+    init_signTransaction();
+    init_signTypedData();
+    init_switchChain();
+    init_waitForCallsStatus();
+    init_watchAsset();
+    init_writeContract();
+    init_writeContractSync();
+    init_createClient();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/clients/createWalletClient.js
 function createWalletClient(parameters) {
   const { key = "wallet", name = "Wallet Client", transport } = parameters;
-  const client = createClient({
+  const client2 = createClient({
     ...parameters,
     key,
     name,
     transport,
     type: "walletClient"
   });
-  return client.extend(walletActions);
+  return client2.extend(walletActions);
 }
+var init_createWalletClient = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/clients/createWalletClient.js"() {
+    init_createClient();
+    init_wallet();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/clients/transports/createTransport.js
 function createTransport({ key, methods, name, request, retryCount = 3, retryDelay = 150, timeout, type }, value) {
@@ -20615,25 +29379,193 @@ function createTransport({ key, methods, name, request, retryCount = 3, retryDel
     value
   };
 }
+var init_createTransport = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/clients/transports/createTransport.js"() {
+    init_buildRequest();
+    init_uid();
+  }
+});
 
-// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/clients/transports/http.js
-init_request();
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/clients/transports/custom.js
+function custom(provider, config = {}) {
+  const { key = "custom", methods, name = "Custom Provider", retryDelay } = config;
+  return ({ retryCount: defaultRetryCount }) => createTransport({
+    key,
+    methods,
+    name,
+    request: provider.request.bind(provider),
+    retryCount: config.retryCount ?? defaultRetryCount,
+    retryDelay,
+    type: "custom"
+  });
+}
+var init_custom = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/clients/transports/custom.js"() {
+    init_createTransport();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/clients/transports/fallback.js
+function fallback(transports_, config = {}) {
+  const { key = "fallback", name = "Fallback", rank = false, shouldThrow: shouldThrow_ = shouldThrow, retryCount, retryDelay } = config;
+  return (({ chain: chain2, pollingInterval = 4e3, timeout, ...rest }) => {
+    let transports = transports_;
+    let onResponse = () => {
+    };
+    const transport = createTransport({
+      key,
+      name,
+      async request({ method, params }, options) {
+        let includes;
+        const fetch2 = async (i = 0) => {
+          const transport2 = transports[i]({
+            ...rest,
+            chain: chain2,
+            retryCount: 0,
+            timeout
+          });
+          try {
+            const response = await transport2.request({
+              method,
+              params
+            }, options);
+            onResponse({
+              method,
+              params,
+              response,
+              transport: transport2,
+              status: "success"
+            });
+            return response;
+          } catch (err) {
+            onResponse({
+              error: err,
+              method,
+              params,
+              transport: transport2,
+              status: "error"
+            });
+            if (shouldThrow_(err))
+              throw err;
+            if (method === "eth_sendRawTransactionSync" && err instanceof BaseError2 && err.walk((e) => e?.code === 4))
+              throw err;
+            if (i === transports.length - 1)
+              throw err;
+            includes ??= transports.slice(i + 1).some((transport3) => {
+              const { include, exclude } = transport3({ chain: chain2 }).config.methods || {};
+              if (include)
+                return include.includes(method);
+              if (exclude)
+                return !exclude.includes(method);
+              return true;
+            });
+            if (!includes)
+              throw err;
+            return fetch2(i + 1);
+          }
+        };
+        return fetch2();
+      },
+      retryCount,
+      retryDelay,
+      type: "fallback"
+    }, {
+      onResponse: (fn) => onResponse = fn,
+      transports: transports.map((fn) => fn({ chain: chain2, retryCount: 0 }))
+    });
+    if (rank) {
+      const rankOptions = typeof rank === "object" ? rank : {};
+      rankTransports({
+        chain: chain2,
+        interval: rankOptions.interval ?? pollingInterval,
+        onTransports: (transports_2) => transports = transports_2,
+        ping: rankOptions.ping,
+        sampleCount: rankOptions.sampleCount,
+        timeout: rankOptions.timeout,
+        transports,
+        weights: rankOptions.weights
+      });
+    }
+    return transport;
+  });
+}
+function shouldThrow(error) {
+  if ("code" in error && typeof error.code === "number") {
+    if (error.code === TransactionRejectedRpcError.code || error.code === UserRejectedRequestError.code || error.code === WalletConnectSessionSettlementError.code || ExecutionRevertedError.nodeMessage.test(error.message) || error.code === 5e3)
+      return true;
+  }
+  return false;
+}
+function rankTransports({ chain: chain2, interval = 4e3, onTransports, ping, sampleCount = 10, timeout = 1e3, transports, weights = {} }) {
+  const { stability: stabilityWeight = 0.7, latency: latencyWeight = 0.3 } = weights;
+  const samples = [];
+  const rankTransports_ = async () => {
+    const sample = await Promise.all(transports.map(async (transport) => {
+      const transport_ = transport({ chain: chain2, retryCount: 0, timeout });
+      const start = Date.now();
+      let end;
+      let success;
+      try {
+        await (ping ? ping({ transport: transport_ }) : transport_.request({ method: "net_listening" }));
+        success = 1;
+      } catch {
+        success = 0;
+      } finally {
+        end = Date.now();
+      }
+      const latency = end - start;
+      return { latency, success };
+    }));
+    samples.push(sample);
+    if (samples.length > sampleCount)
+      samples.shift();
+    const maxLatency = Math.max(...samples.map((sample2) => Math.max(...sample2.map(({ latency }) => latency))));
+    const scores = transports.map((_, i) => {
+      const latencies = samples.map((sample2) => sample2[i].latency);
+      const meanLatency = latencies.reduce((acc, latency) => acc + latency, 0) / latencies.length;
+      const latencyScore = 1 - meanLatency / maxLatency;
+      const successes = samples.map((sample2) => sample2[i].success);
+      const stabilityScore = successes.reduce((acc, success) => acc + success, 0) / successes.length;
+      if (stabilityScore === 0)
+        return [0, i];
+      return [
+        latencyWeight * latencyScore + stabilityWeight * stabilityScore,
+        i
+      ];
+    }).sort((a, b) => b[0] - a[0]);
+    onTransports(scores.map(([, i]) => transports[i]));
+    await wait(interval);
+    rankTransports_();
+  };
+  rankTransports_();
+}
+var init_fallback = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/clients/transports/fallback.js"() {
+    init_base();
+    init_node();
+    init_rpc();
+    init_wait();
+    init_createTransport();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/errors/transport.js
-init_base();
-var UrlRequiredError = class extends BaseError2 {
-  constructor() {
-    super("No URL was provided to the Transport. Please provide a valid RPC URL to the Transport.", {
-      docsPath: "/docs/clients/intro",
-      name: "UrlRequiredError"
-    });
+var UrlRequiredError;
+var init_transport = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/errors/transport.js"() {
+    init_base();
+    UrlRequiredError = class extends BaseError2 {
+      constructor() {
+        super("No URL was provided to the Transport. Please provide a valid RPC URL to the Transport.", {
+          docsPath: "/docs/clients/intro",
+          name: "UrlRequiredError"
+        });
+      }
+    };
   }
-};
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/clients/transports/http.js
-init_createBatchScheduler();
-var signalId = 0;
-var signalIds = /* @__PURE__ */ new WeakMap();
 function getSignalId(signal) {
   if (!signal)
     return "default";
@@ -20712,10 +29644,1058 @@ function http(url, config = {}) {
     });
   };
 }
+var signalId, signalIds;
+var init_http3 = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/clients/transports/http.js"() {
+    init_request();
+    init_transport();
+    init_createBatchScheduler();
+    init_http2();
+    init_uid();
+    init_createTransport();
+    signalId = 0;
+    signalIds = /* @__PURE__ */ new WeakMap();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/clients/transports/webSocket.js
+function webSocket(url, config = {}) {
+  const { keepAlive, key = "webSocket", methods, name = "WebSocket JSON-RPC", reconnect, retryDelay } = config;
+  return ({ chain: chain2, retryCount: retryCount_, timeout: timeout_ }) => {
+    const retryCount = config.retryCount ?? retryCount_;
+    const timeout = timeout_ ?? config.timeout ?? 1e4;
+    const url_ = url || chain2?.rpcUrls.default.webSocket?.[0];
+    const wsRpcClientOpts = { keepAlive, reconnect };
+    if (!url_)
+      throw new UrlRequiredError();
+    return createTransport({
+      key,
+      methods,
+      name,
+      async request({ method, params }) {
+        const body = { method, params };
+        const rpcClient = await getWebSocketRpcClient(url_, wsRpcClientOpts);
+        const { error, result } = await rpcClient.requestAsync({
+          body,
+          timeout
+        });
+        if (error)
+          throw new RpcRequestError({
+            body,
+            error,
+            url: url_
+          });
+        return result;
+      },
+      retryCount,
+      retryDelay,
+      timeout,
+      type: "webSocket"
+    }, {
+      getSocket() {
+        return getSocket(url_);
+      },
+      getRpcClient() {
+        return getWebSocketRpcClient(url_, wsRpcClientOpts);
+      },
+      async subscribe({ params, onData, onError }) {
+        const rpcClient = await getWebSocketRpcClient(url_, wsRpcClientOpts);
+        let subscriptionId;
+        let unsubscribed = false;
+        function unsubscribe() {
+          unsubscribed = true;
+          return new Promise((resolve) => rpcClient.request({
+            body: {
+              method: "eth_unsubscribe",
+              params: [subscriptionId]
+            },
+            onResponse: resolve
+          }));
+        }
+        await new Promise((resolve, reject) => rpcClient.request({
+          body: {
+            method: "eth_subscribe",
+            params
+          },
+          onError(error) {
+            reject(error);
+            onError?.(error);
+            return;
+          },
+          onResponse(response) {
+            if (response.error) {
+              reject(response.error);
+              onError?.(response.error);
+              return;
+            }
+            if (typeof response.id === "number") {
+              subscriptionId = response.result;
+              if (unsubscribed)
+                unsubscribe();
+              resolve(response);
+              return;
+            }
+            if (response.method !== "eth_subscription")
+              return;
+            onData(response.params);
+          }
+        }));
+        return {
+          get subscriptionId() {
+            return subscriptionId;
+          },
+          unsubscribe
+        };
+      }
+    });
+  };
+}
+var init_webSocket2 = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/clients/transports/webSocket.js"() {
+    init_request();
+    init_transport();
+    init_compat();
+    init_webSocket();
+    init_createTransport();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/constants/unit.js
+var etherUnits, gweiUnits, weiUnits;
+var init_unit = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/constants/unit.js"() {
+    etherUnits = {
+      gwei: 9,
+      wei: 18
+    };
+    gweiUnits = {
+      ether: -9,
+      wei: 9
+    };
+    weiUnits = {
+      ether: -18,
+      gwei: -9
+    };
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/errors/unit.js
+var InvalidDecimalNumberError2;
+var init_unit2 = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/errors/unit.js"() {
+    init_base();
+    InvalidDecimalNumberError2 = class extends BaseError2 {
+      constructor({ value }) {
+        super(`Number \`${value}\` is not a valid decimal number.`, {
+          name: "InvalidDecimalNumberError"
+        });
+      }
+    };
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/types/eip1193.js
+var ProviderRpcError2;
+var init_eip1193 = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/types/eip1193.js"() {
+    ProviderRpcError2 = class extends Error {
+      constructor(code, message) {
+        super(message);
+        Object.defineProperty(this, "code", {
+          enumerable: true,
+          configurable: true,
+          writable: true,
+          value: void 0
+        });
+        Object.defineProperty(this, "details", {
+          enumerable: true,
+          configurable: true,
+          writable: true,
+          value: void 0
+        });
+        this.code = code;
+        this.details = message;
+      }
+    };
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/abi/decodeDeployData.js
+function decodeDeployData(parameters) {
+  const { abi: abi2, bytecode, data } = parameters;
+  if (data === bytecode)
+    return { bytecode };
+  const description = abi2.find((x) => "type" in x && x.type === "constructor");
+  if (!description)
+    throw new AbiConstructorNotFoundError({ docsPath: docsPath8 });
+  if (!("inputs" in description))
+    throw new AbiConstructorParamsNotFoundError({ docsPath: docsPath8 });
+  if (!description.inputs || description.inputs.length === 0)
+    throw new AbiConstructorParamsNotFoundError({ docsPath: docsPath8 });
+  const args = decodeAbiParameters(description.inputs, `0x${data.replace(bytecode, "")}`);
+  return { args, bytecode };
+}
+var docsPath8;
+var init_decodeDeployData = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/abi/decodeDeployData.js"() {
+    init_abi();
+    init_decodeAbiParameters();
+    docsPath8 = "/docs/contract/decodeDeployData";
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/blob/fromBlobs.js
+function fromBlobs(parameters) {
+  const to = parameters.to ?? (typeof parameters.blobs[0] === "string" ? "hex" : "bytes");
+  const blobs = typeof parameters.blobs[0] === "string" ? parameters.blobs.map((x) => hexToBytes(x)) : parameters.blobs;
+  const length = blobs.reduce((length2, blob) => length2 + blob.length, 0);
+  const data = createCursor(new Uint8Array(length));
+  let active = true;
+  for (const [index2, blob] of blobs.entries()) {
+    const cursor = createCursor(blob);
+    const isLastBlob = index2 === blobs.length - 1;
+    while (active && cursor.position < blob.length) {
+      cursor.incrementPosition(1);
+      let consume = 31;
+      if (blob.length - cursor.position < 31)
+        consume = blob.length - cursor.position;
+      for (const _ in Array.from({ length: consume })) {
+        const byte = cursor.readByte();
+        const isTerminator = isLastBlob && byte === 128 && !cursor.inspectBytes(cursor.remaining).includes(128);
+        if (isTerminator) {
+          active = false;
+          break;
+        }
+        data.pushByte(byte);
+      }
+    }
+  }
+  const trimmedData = data.bytes.slice(0, data.position);
+  return to === "hex" ? bytesToHex(trimmedData) : trimmedData;
+}
+var init_fromBlobs = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/blob/fromBlobs.js"() {
+    init_cursor2();
+    init_toBytes();
+    init_toHex();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/blob/sidecarsToVersionedHashes.js
+function sidecarsToVersionedHashes(parameters) {
+  const { sidecars, version: version4 } = parameters;
+  const to = parameters.to ?? (typeof sidecars[0].blob === "string" ? "hex" : "bytes");
+  const hashes = [];
+  for (const { commitment } of sidecars) {
+    hashes.push(commitmentToVersionedHash({
+      commitment,
+      to,
+      version: version4
+    }));
+  }
+  return hashes;
+}
+var init_sidecarsToVersionedHashes = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/blob/sidecarsToVersionedHashes.js"() {
+    init_commitmentToVersionedHash();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/ens/toCoinType.js
+function toCoinType(chainId2) {
+  if (chainId2 === 1)
+    return 60n;
+  if (chainId2 >= SLIP44_MSB || chainId2 < 0)
+    throw new EnsInvalidChainIdError({ chainId: chainId2 });
+  return BigInt((2147483648 | chainId2) >>> 0);
+}
+var SLIP44_MSB;
+var init_toCoinType = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/ens/toCoinType.js"() {
+    init_ens();
+    SLIP44_MSB = 2147483648;
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/kzg/defineKzg.js
+function defineKzg({ blobToKzgCommitment, computeBlobKzgProof }) {
+  return {
+    blobToKzgCommitment,
+    computeBlobKzgProof
+  };
+}
+var init_defineKzg = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/kzg/defineKzg.js"() {
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/kzg/setupKzg.js
+function setupKzg(parameters, path3) {
+  try {
+    parameters.loadTrustedSetup(path3);
+  } catch (e) {
+    const error = e;
+    if (!error.message.includes("trusted setup is already loaded"))
+      throw error;
+  }
+  return defineKzg(parameters);
+}
+var init_setupKzg = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/kzg/setupKzg.js"() {
+    init_defineKzg();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/signature/compactSignatureToSignature.js
+function compactSignatureToSignature({ r, yParityAndS }) {
+  const yParityAndS_bytes = hexToBytes(pad(yParityAndS));
+  const yParity = yParityAndS_bytes[0] & 128 ? 1 : 0;
+  const s = yParityAndS_bytes;
+  if (yParity === 1)
+    s[0] &= 127;
+  return { r: pad(r), s: bytesToHex(s), yParity };
+}
+var init_compactSignatureToSignature = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/signature/compactSignatureToSignature.js"() {
+    init_pad();
+    init_toBytes();
+    init_toHex();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/signature/parseCompactSignature.js
+function parseCompactSignature(signatureHex) {
+  const { r, s } = secp256k1.Signature.fromCompact(signatureHex.slice(2, 130));
+  return {
+    r: numberToHex(r, { size: 32 }),
+    yParityAndS: numberToHex(s, { size: 32 })
+  };
+}
+var init_parseCompactSignature = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/signature/parseCompactSignature.js"() {
+    init_secp256k1();
+    init_toHex();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/signature/parseSignature.js
+function parseSignature2(signatureHex) {
+  const { r, s } = secp256k1.Signature.fromCompact(signatureHex.slice(2, 130));
+  const yParityOrV = Number(`0x${signatureHex.slice(130)}`);
+  const [v, yParity] = (() => {
+    if (yParityOrV === 0 || yParityOrV === 1)
+      return [void 0, yParityOrV];
+    if (yParityOrV === 27)
+      return [BigInt(yParityOrV), 0];
+    if (yParityOrV === 28)
+      return [BigInt(yParityOrV), 1];
+    throw new Error("Invalid yParityOrV value");
+  })();
+  if (typeof v !== "undefined")
+    return {
+      r: numberToHex(r, { size: 32 }),
+      s: numberToHex(s, { size: 32 }),
+      v,
+      yParity
+    };
+  return {
+    r: numberToHex(r, { size: 32 }),
+    s: numberToHex(s, { size: 32 }),
+    yParity
+  };
+}
+var init_parseSignature = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/signature/parseSignature.js"() {
+    init_secp256k1();
+    init_toHex();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/signature/recoverTransactionAddress.js
+async function recoverTransactionAddress(parameters) {
+  const { serializedTransaction, signature: signature_ } = parameters;
+  const transaction = parseTransaction(serializedTransaction);
+  const signature = signature_ ?? {
+    r: transaction.r,
+    s: transaction.s,
+    v: transaction.v,
+    yParity: transaction.yParity
+  };
+  const serialized = serializeTransaction({
+    ...transaction,
+    r: void 0,
+    s: void 0,
+    v: void 0,
+    yParity: void 0,
+    sidecars: void 0
+  });
+  return await recoverAddress({
+    hash: keccak256(serialized),
+    signature
+  });
+}
+var init_recoverTransactionAddress = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/signature/recoverTransactionAddress.js"() {
+    init_keccak256();
+    init_parseTransaction();
+    init_serializeTransaction();
+    init_recoverAddress();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/signature/serializeCompactSignature.js
+function serializeCompactSignature({ r, yParityAndS }) {
+  return `0x${new secp256k1.Signature(hexToBigInt(r), hexToBigInt(yParityAndS)).toCompactHex()}`;
+}
+var init_serializeCompactSignature = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/signature/serializeCompactSignature.js"() {
+    init_secp256k1();
+    init_fromHex();
+  }
+});
+
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/signature/signatureToCompactSignature.js
+function signatureToCompactSignature(signature) {
+  const { r, s, v, yParity } = signature;
+  const yParity_ = (() => {
+    if (yParity === 0 || yParity === 1)
+      return yParity;
+    if (v === 0n || v === 1n)
+      return Number(v);
+    if (v && (v === 27n || v === 28n || v >= 35n))
+      return v % 2n === 0n ? 1 : 0;
+    throw new Error("Invalid `v` or `yParity` value");
+  })();
+  const bytes = hexToBytes(pad(s));
+  if (bytes[0] & 128)
+    throw new Error("Invalid `s` value");
+  if (yParity_ === 1)
+    bytes[0] |= 128;
+  return { r: pad(r), yParityAndS: bytesToHex(bytes) };
+}
+var init_signatureToCompactSignature = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/utils/signature/signatureToCompactSignature.js"() {
+    init_pad();
+    init_toBytes();
+    init_toHex();
+  }
+});
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/index.js
-init_isHex();
-init_toFunctionSelector();
+var esm_exports2 = {};
+__export(esm_exports2, {
+  AbiConstructorNotFoundError: () => AbiConstructorNotFoundError,
+  AbiConstructorParamsNotFoundError: () => AbiConstructorParamsNotFoundError,
+  AbiDecodingDataSizeInvalidError: () => AbiDecodingDataSizeInvalidError,
+  AbiDecodingDataSizeTooSmallError: () => AbiDecodingDataSizeTooSmallError,
+  AbiDecodingSizeLimitExceededError: () => AbiDecodingSizeLimitExceededError,
+  AbiDecodingZeroDataError: () => AbiDecodingZeroDataError,
+  AbiEncodingArrayLengthMismatchError: () => AbiEncodingArrayLengthMismatchError,
+  AbiEncodingBytesSizeMismatchError: () => AbiEncodingBytesSizeMismatchError,
+  AbiEncodingLengthMismatchError: () => AbiEncodingLengthMismatchError,
+  AbiErrorInputsNotFoundError: () => AbiErrorInputsNotFoundError,
+  AbiErrorNotFoundError: () => AbiErrorNotFoundError,
+  AbiErrorSignatureNotFoundError: () => AbiErrorSignatureNotFoundError,
+  AbiEventAmbiguityError: () => AbiEventAmbiguityError,
+  AbiEventNotFoundError: () => AbiEventNotFoundError,
+  AbiEventSignatureEmptyTopicsError: () => AbiEventSignatureEmptyTopicsError,
+  AbiEventSignatureNotFoundError: () => AbiEventSignatureNotFoundError,
+  AbiFunctionNotFoundError: () => AbiFunctionNotFoundError,
+  AbiFunctionOutputsNotFoundError: () => AbiFunctionOutputsNotFoundError,
+  AbiFunctionSignatureNotFoundError: () => AbiFunctionSignatureNotFoundError,
+  AccountStateConflictError: () => AccountStateConflictError,
+  AtomicReadyWalletRejectedUpgradeError: () => AtomicReadyWalletRejectedUpgradeError,
+  AtomicityNotSupportedError: () => AtomicityNotSupportedError,
+  BaseError: () => BaseError2,
+  BaseFeeScalarError: () => BaseFeeScalarError,
+  BlockNotFoundError: () => BlockNotFoundError,
+  BundleFailedError: () => BundleFailedError,
+  BundleTooLargeError: () => BundleTooLargeError,
+  BytesSizeMismatchError: () => BytesSizeMismatchError,
+  CallExecutionError: () => CallExecutionError,
+  ChainDisconnectedError: () => ChainDisconnectedError,
+  ChainDoesNotSupportContract: () => ChainDoesNotSupportContract,
+  ChainMismatchError: () => ChainMismatchError,
+  ChainNotConfiguredError: () => ChainNotConfiguredError,
+  ChainNotFoundError: () => ChainNotFoundError,
+  CircularReferenceError: () => CircularReferenceError,
+  ClientChainNotConfiguredError: () => ClientChainNotConfiguredError,
+  ContractFunctionExecutionError: () => ContractFunctionExecutionError,
+  ContractFunctionRevertedError: () => ContractFunctionRevertedError,
+  ContractFunctionZeroDataError: () => ContractFunctionZeroDataError,
+  CounterfactualDeploymentFailedError: () => CounterfactualDeploymentFailedError,
+  DecodeLogDataMismatch: () => DecodeLogDataMismatch,
+  DecodeLogTopicsMismatch: () => DecodeLogTopicsMismatch,
+  DuplicateIdError: () => DuplicateIdError,
+  EIP1193ProviderRpcError: () => ProviderRpcError2,
+  Eip1559FeesNotSupportedError: () => Eip1559FeesNotSupportedError,
+  EnsAvatarInvalidNftUriError: () => EnsAvatarInvalidNftUriError,
+  EnsAvatarUnsupportedNamespaceError: () => EnsAvatarUnsupportedNamespaceError,
+  EnsAvatarUriResolutionError: () => EnsAvatarUriResolutionError,
+  EnsInvalidChainIdError: () => EnsInvalidChainIdError,
+  EstimateGasExecutionError: () => EstimateGasExecutionError,
+  ExecutionRevertedError: () => ExecutionRevertedError,
+  FeeCapTooHighError: () => FeeCapTooHighError,
+  FeeCapTooLowError: () => FeeCapTooLowError,
+  FeeConflictError: () => FeeConflictError,
+  FeePayerNonceMismatchError: () => FeePayerNonceMismatchError,
+  FilterTypeNotSupportedError: () => FilterTypeNotSupportedError,
+  HttpRequestError: () => HttpRequestError,
+  InsufficientFundsError: () => InsufficientFundsError,
+  IntegerOutOfRangeError: () => IntegerOutOfRangeError,
+  InternalRpcError: () => InternalRpcError,
+  IntrinsicGasTooHighError: () => IntrinsicGasTooHighError,
+  IntrinsicGasTooLowError: () => IntrinsicGasTooLowError,
+  InvalidAbiDecodingTypeError: () => InvalidAbiDecodingTypeError,
+  InvalidAbiEncodingTypeError: () => InvalidAbiEncodingTypeError,
+  InvalidAbiItemError: () => InvalidAbiItemError,
+  InvalidAbiParameterError: () => InvalidAbiParameterError,
+  InvalidAbiParametersError: () => InvalidAbiParametersError,
+  InvalidAbiTypeParameterError: () => InvalidAbiTypeParameterError,
+  InvalidAddressError: () => InvalidAddressError,
+  InvalidArrayError: () => InvalidArrayError,
+  InvalidBytesBooleanError: () => InvalidBytesBooleanError,
+  InvalidChainIdError: () => InvalidChainIdError,
+  InvalidDecimalNumberError: () => InvalidDecimalNumberError2,
+  InvalidDefinitionTypeError: () => InvalidDefinitionTypeError,
+  InvalidDomainError: () => InvalidDomainError,
+  InvalidFunctionModifierError: () => InvalidFunctionModifierError,
+  InvalidHexBooleanError: () => InvalidHexBooleanError,
+  InvalidHexValueError: () => InvalidHexValueError,
+  InvalidInputRpcError: () => InvalidInputRpcError,
+  InvalidLegacyVError: () => InvalidLegacyVError,
+  InvalidModifierError: () => InvalidModifierError,
+  InvalidParameterError: () => InvalidParameterError,
+  InvalidParamsRpcError: () => InvalidParamsRpcError,
+  InvalidParenthesisError: () => InvalidParenthesisError,
+  InvalidPrimaryTypeError: () => InvalidPrimaryTypeError,
+  InvalidRequestRpcError: () => InvalidRequestRpcError,
+  InvalidSerializableTransactionError: () => InvalidSerializableTransactionError,
+  InvalidSerializedTransactionError: () => InvalidSerializedTransactionError,
+  InvalidSerializedTransactionTypeError: () => InvalidSerializedTransactionTypeError,
+  InvalidSignatureError: () => InvalidSignatureError,
+  InvalidStorageKeySizeError: () => InvalidStorageKeySizeError,
+  InvalidStructSignatureError: () => InvalidStructSignatureError,
+  InvalidStructTypeError: () => InvalidStructTypeError,
+  InvalidTypedDataTypeError: () => InvalidTypedDataTypeError,
+  InvalidYParityError: () => InvalidYParityError,
+  JsonRpcVersionUnsupportedError: () => JsonRpcVersionUnsupportedError,
+  LimitExceededRpcError: () => LimitExceededRpcError,
+  MaxFeePerGasTooLowError: () => MaxFeePerGasTooLowError,
+  MethodNotFoundRpcError: () => MethodNotFoundRpcError,
+  MethodNotSupportedRpcError: () => MethodNotSupportedRpcError,
+  NonceMaxValueError: () => NonceMaxValueError,
+  NonceTooHighError: () => NonceTooHighError,
+  NonceTooLowError: () => NonceTooLowError,
+  ParseRpcError: () => ParseRpcError,
+  ProviderDisconnectedError: () => ProviderDisconnectedError,
+  ProviderRpcError: () => ProviderRpcError,
+  RawContractError: () => RawContractError,
+  ResourceNotFoundRpcError: () => ResourceNotFoundRpcError,
+  ResourceUnavailableRpcError: () => ResourceUnavailableRpcError,
+  ResponseBodyTooLargeError: () => ResponseBodyTooLargeError,
+  RlpDepthLimitExceededError: () => RlpDepthLimitExceededError,
+  RlpListBoundaryExceededError: () => RlpListBoundaryExceededError,
+  RlpNonCanonicalError: () => RlpNonCanonicalError,
+  RlpTrailingBytesError: () => RlpTrailingBytesError,
+  RpcError: () => RpcError,
+  RpcRequestError: () => RpcRequestError,
+  SizeExceedsPaddingSizeError: () => SizeExceedsPaddingSizeError,
+  SizeOverflowError: () => SizeOverflowError,
+  SliceOffsetOutOfBoundsError: () => SliceOffsetOutOfBoundsError,
+  SocketClosedError: () => SocketClosedError,
+  SolidityProtectedKeywordError: () => SolidityProtectedKeywordError,
+  StateAssignmentConflictError: () => StateAssignmentConflictError,
+  SwitchChainError: () => SwitchChainError,
+  TimeoutError: () => TimeoutError,
+  TipAboveFeeCapError: () => TipAboveFeeCapError,
+  TransactionExecutionError: () => TransactionExecutionError,
+  TransactionNotFoundError: () => TransactionNotFoundError,
+  TransactionReceiptNotFoundError: () => TransactionReceiptNotFoundError,
+  TransactionRejectedRpcError: () => TransactionRejectedRpcError,
+  TransactionTypeNotSupportedError: () => TransactionTypeNotSupportedError,
+  TransportNotConfiguredError: () => TransportNotConfiguredError,
+  UnauthorizedProviderError: () => UnauthorizedProviderError,
+  UnknownBundleIdError: () => UnknownBundleIdError,
+  UnknownNodeError: () => UnknownNodeError,
+  UnknownRpcError: () => UnknownRpcError,
+  UnknownSignatureError: () => UnknownSignatureError,
+  UnknownTypeError: () => UnknownTypeError,
+  UnsupportedChainIdError: () => UnsupportedChainIdError,
+  UnsupportedNonOptionalCapabilityError: () => UnsupportedNonOptionalCapabilityError,
+  UnsupportedPackedAbiType: () => UnsupportedPackedAbiType,
+  UnsupportedProviderMethodError: () => UnsupportedProviderMethodError,
+  UrlRequiredError: () => UrlRequiredError,
+  UserRejectedRequestError: () => UserRejectedRequestError,
+  WaitForCallsStatusTimeoutError: () => WaitForCallsStatusTimeoutError,
+  WaitForTransactionReceiptTimeoutError: () => WaitForTransactionReceiptTimeoutError,
+  WebSocketRequestError: () => WebSocketRequestError,
+  assertCurrentChain: () => assertCurrentChain,
+  assertRequest: () => assertRequest,
+  assertTransactionEIP1559: () => assertTransactionEIP1559,
+  assertTransactionEIP2930: () => assertTransactionEIP2930,
+  assertTransactionLegacy: () => assertTransactionLegacy,
+  blobsToCommitments: () => blobsToCommitments,
+  blobsToProofs: () => blobsToProofs,
+  boolToBytes: () => boolToBytes,
+  boolToHex: () => boolToHex,
+  bytesToBigInt: () => bytesToBigInt,
+  bytesToBool: () => bytesToBool,
+  bytesToHex: () => bytesToHex,
+  bytesToNumber: () => bytesToNumber,
+  bytesToRlp: () => bytesToRlp,
+  bytesToString: () => bytesToString,
+  ccipFetch: () => ccipRequest,
+  ccipReadTunnel: () => ccipReadTunnel,
+  ccipRequest: () => ccipRequest,
+  checksumAddress: () => checksumAddress,
+  commitmentToVersionedHash: () => commitmentToVersionedHash,
+  commitmentsToVersionedHashes: () => commitmentsToVersionedHashes,
+  compactSignatureToHex: () => serializeCompactSignature,
+  compactSignatureToSignature: () => compactSignatureToSignature,
+  concat: () => concat,
+  concatBytes: () => concatBytes2,
+  concatHex: () => concatHex,
+  createClient: () => createClient,
+  createClientResolver: () => createClientResolver,
+  createNonceManager: () => createNonceManager,
+  createPublicClient: () => createPublicClient,
+  createTestClient: () => createTestClient,
+  createTransport: () => createTransport,
+  createWalletClient: () => createWalletClient,
+  custom: () => custom,
+  decodeAbiParameters: () => decodeAbiParameters,
+  decodeDeployData: () => decodeDeployData,
+  decodeErrorResult: () => decodeErrorResult,
+  decodeEventLog: () => decodeEventLog,
+  decodeFunctionData: () => decodeFunctionData,
+  decodeFunctionResult: () => decodeFunctionResult,
+  defineBlock: () => defineBlock,
+  defineChain: () => defineChain,
+  defineKzg: () => defineKzg,
+  defineTransaction: () => defineTransaction,
+  defineTransactionReceipt: () => defineTransactionReceipt,
+  defineTransactionRequest: () => defineTransactionRequest,
+  deploylessCallViaBytecodeBytecode: () => deploylessCallViaBytecodeBytecode,
+  deploylessCallViaFactoryBytecode: () => deploylessCallViaFactoryBytecode,
+  domainSeparator: () => domainSeparator,
+  encodeAbiParameters: () => encodeAbiParameters,
+  encodeDeployData: () => encodeDeployData,
+  encodeErrorResult: () => encodeErrorResult,
+  encodeEventTopics: () => encodeEventTopics,
+  encodeFunctionData: () => encodeFunctionData,
+  encodeFunctionResult: () => encodeFunctionResult,
+  encodePacked: () => encodePacked,
+  erc1155Abi: () => erc1155Abi,
+  erc20Abi: () => erc20Abi,
+  erc20Abi_bytes32: () => erc20Abi_bytes32,
+  erc4626Abi: () => erc4626Abi,
+  erc6492SignatureValidatorAbi: () => erc6492SignatureValidatorAbi,
+  erc6492SignatureValidatorByteCode: () => erc6492SignatureValidatorByteCode,
+  erc721Abi: () => erc721Abi,
+  ethAddress: () => ethAddress,
+  etherUnits: () => etherUnits,
+  extendSchema: () => extendSchema,
+  extractChain: () => extractChain,
+  fallback: () => fallback,
+  formatBlock: () => formatBlock,
+  formatEther: () => formatEther2,
+  formatGwei: () => formatGwei2,
+  formatLog: () => formatLog,
+  formatTransaction: () => formatTransaction,
+  formatTransactionReceipt: () => formatTransactionReceipt,
+  formatTransactionRequest: () => formatTransactionRequest,
+  formatUnits: () => formatUnits,
+  fromBlobs: () => fromBlobs,
+  fromBytes: () => fromBytes,
+  fromHex: () => fromHex,
+  fromRlp: () => fromRlp,
+  getAbiItem: () => getAbiItem,
+  getAddress: () => getAddress,
+  getChainContractAddress: () => getChainContractAddress,
+  getContract: () => getContract,
+  getContractAddress: () => getContractAddress2,
+  getContractError: () => getContractError,
+  getCreate2Address: () => getCreate2Address,
+  getCreateAddress: () => getCreateAddress,
+  getEventSelector: () => toEventSelector,
+  getEventSignature: () => toSignature,
+  getFunctionSelector: () => toFunctionSelector,
+  getFunctionSignature: () => toSignature,
+  getSerializedTransactionType: () => getSerializedTransactionType,
+  getTransactionType: () => getTransactionType,
+  getTypesForEIP712Domain: () => getTypesForEIP712Domain,
+  gweiUnits: () => gweiUnits,
+  hashDomain: () => hashDomain,
+  hashMessage: () => hashMessage,
+  hashStruct: () => hashStruct,
+  hashTypedData: () => hashTypedData,
+  hexToBigInt: () => hexToBigInt,
+  hexToBool: () => hexToBool,
+  hexToBytes: () => hexToBytes,
+  hexToCompactSignature: () => parseCompactSignature,
+  hexToNumber: () => hexToNumber,
+  hexToRlp: () => hexToRlp,
+  hexToSignature: () => parseSignature2,
+  hexToString: () => hexToString,
+  http: () => http,
+  isAddress: () => isAddress,
+  isAddressEqual: () => isAddressEqual,
+  isBytes: () => isBytes3,
+  isErc6492Signature: () => isErc6492Signature,
+  isErc8010Signature: () => isErc8010Signature,
+  isHash: () => isHash,
+  isHex: () => isHex,
+  keccak256: () => keccak256,
+  labelhash: () => labelhash,
+  maxInt104: () => maxInt104,
+  maxInt112: () => maxInt112,
+  maxInt120: () => maxInt120,
+  maxInt128: () => maxInt128,
+  maxInt136: () => maxInt136,
+  maxInt144: () => maxInt144,
+  maxInt152: () => maxInt152,
+  maxInt16: () => maxInt16,
+  maxInt160: () => maxInt160,
+  maxInt168: () => maxInt168,
+  maxInt176: () => maxInt176,
+  maxInt184: () => maxInt184,
+  maxInt192: () => maxInt192,
+  maxInt200: () => maxInt200,
+  maxInt208: () => maxInt208,
+  maxInt216: () => maxInt216,
+  maxInt224: () => maxInt224,
+  maxInt232: () => maxInt232,
+  maxInt24: () => maxInt24,
+  maxInt240: () => maxInt240,
+  maxInt248: () => maxInt248,
+  maxInt256: () => maxInt256,
+  maxInt32: () => maxInt32,
+  maxInt40: () => maxInt40,
+  maxInt48: () => maxInt48,
+  maxInt56: () => maxInt56,
+  maxInt64: () => maxInt64,
+  maxInt72: () => maxInt72,
+  maxInt8: () => maxInt8,
+  maxInt80: () => maxInt80,
+  maxInt88: () => maxInt88,
+  maxInt96: () => maxInt96,
+  maxUint104: () => maxUint104,
+  maxUint112: () => maxUint112,
+  maxUint120: () => maxUint120,
+  maxUint128: () => maxUint128,
+  maxUint136: () => maxUint136,
+  maxUint144: () => maxUint144,
+  maxUint152: () => maxUint152,
+  maxUint16: () => maxUint16,
+  maxUint160: () => maxUint160,
+  maxUint168: () => maxUint168,
+  maxUint176: () => maxUint176,
+  maxUint184: () => maxUint184,
+  maxUint192: () => maxUint192,
+  maxUint200: () => maxUint200,
+  maxUint208: () => maxUint208,
+  maxUint216: () => maxUint216,
+  maxUint224: () => maxUint224,
+  maxUint232: () => maxUint232,
+  maxUint24: () => maxUint24,
+  maxUint240: () => maxUint240,
+  maxUint248: () => maxUint248,
+  maxUint256: () => maxUint256,
+  maxUint32: () => maxUint32,
+  maxUint40: () => maxUint40,
+  maxUint48: () => maxUint48,
+  maxUint56: () => maxUint56,
+  maxUint64: () => maxUint64,
+  maxUint72: () => maxUint72,
+  maxUint8: () => maxUint8,
+  maxUint80: () => maxUint80,
+  maxUint88: () => maxUint88,
+  maxUint96: () => maxUint96,
+  minInt104: () => minInt104,
+  minInt112: () => minInt112,
+  minInt120: () => minInt120,
+  minInt128: () => minInt128,
+  minInt136: () => minInt136,
+  minInt144: () => minInt144,
+  minInt152: () => minInt152,
+  minInt16: () => minInt16,
+  minInt160: () => minInt160,
+  minInt168: () => minInt168,
+  minInt176: () => minInt176,
+  minInt184: () => minInt184,
+  minInt192: () => minInt192,
+  minInt200: () => minInt200,
+  minInt208: () => minInt208,
+  minInt216: () => minInt216,
+  minInt224: () => minInt224,
+  minInt232: () => minInt232,
+  minInt24: () => minInt24,
+  minInt240: () => minInt240,
+  minInt248: () => minInt248,
+  minInt256: () => minInt256,
+  minInt32: () => minInt32,
+  minInt40: () => minInt40,
+  minInt48: () => minInt48,
+  minInt56: () => minInt56,
+  minInt64: () => minInt64,
+  minInt72: () => minInt72,
+  minInt8: () => minInt8,
+  minInt80: () => minInt80,
+  minInt88: () => minInt88,
+  minInt96: () => minInt96,
+  multicall3Abi: () => multicall3Abi,
+  namehash: () => namehash,
+  nonceManager: () => nonceManager,
+  numberToBytes: () => numberToBytes,
+  numberToHex: () => numberToHex,
+  offchainLookup: () => offchainLookup,
+  offchainLookupAbiItem: () => offchainLookupAbiItem,
+  offchainLookupSignature: () => offchainLookupSignature,
+  pad: () => pad,
+  padBytes: () => padBytes,
+  padHex: () => padHex,
+  parseAbi: () => parseAbi,
+  parseAbiItem: () => parseAbiItem,
+  parseAbiParameter: () => parseAbiParameter2,
+  parseAbiParameters: () => parseAbiParameters,
+  parseCompactSignature: () => parseCompactSignature,
+  parseErc6492Signature: () => parseErc6492Signature,
+  parseErc8010Signature: () => parseErc8010Signature,
+  parseEther: () => parseEther,
+  parseEventLogs: () => parseEventLogs,
+  parseGwei: () => parseGwei,
+  parseSignature: () => parseSignature2,
+  parseTransaction: () => parseTransaction,
+  parseUnits: () => parseUnits,
+  prepareEncodeFunctionData: () => prepareEncodeFunctionData,
+  presignMessagePrefix: () => presignMessagePrefix,
+  publicActions: () => publicActions,
+  recoverAddress: () => recoverAddress,
+  recoverMessageAddress: () => recoverMessageAddress,
+  recoverPublicKey: () => recoverPublicKey,
+  recoverTransactionAddress: () => recoverTransactionAddress,
+  recoverTypedDataAddress: () => recoverTypedDataAddress,
+  ripemd160: () => ripemd1603,
+  rpcSchema: () => rpcSchema,
+  rpcTransactionType: () => rpcTransactionType,
+  serializeAccessList: () => serializeAccessList,
+  serializeCompactSignature: () => serializeCompactSignature,
+  serializeErc6492Signature: () => serializeErc6492Signature,
+  serializeErc8010Signature: () => serializeErc8010Signature,
+  serializeSignature: () => serializeSignature,
+  serializeTransaction: () => serializeTransaction,
+  serializeTypedData: () => serializeTypedData,
+  setErrorConfig: () => setErrorConfig,
+  setupKzg: () => setupKzg,
+  sha256: () => sha2563,
+  shouldThrow: () => shouldThrow,
+  sidecarsToVersionedHashes: () => sidecarsToVersionedHashes,
+  signatureToCompactSignature: () => signatureToCompactSignature,
+  signatureToHex: () => serializeSignature,
+  size: () => size,
+  slice: () => slice,
+  sliceBytes: () => sliceBytes,
+  sliceHex: () => sliceHex,
+  stringToBytes: () => stringToBytes,
+  stringToHex: () => stringToHex,
+  stringify: () => stringify,
+  testActions: () => testActions,
+  toBlobSidecars: () => toBlobSidecars,
+  toBlobs: () => toBlobs,
+  toBytes: () => toBytes,
+  toCoinType: () => toCoinType,
+  toEventHash: () => toSignatureHash,
+  toEventSelector: () => toEventSelector,
+  toEventSignature: () => toSignature,
+  toFunctionHash: () => toSignatureHash,
+  toFunctionSelector: () => toFunctionSelector,
+  toFunctionSignature: () => toSignature,
+  toHex: () => toHex,
+  toPrefixedMessage: () => toPrefixedMessage,
+  toRlp: () => toRlp,
+  transactionType: () => transactionType,
+  trim: () => trim,
+  universalSignatureValidatorAbi: () => erc6492SignatureValidatorAbi,
+  universalSignatureValidatorByteCode: () => erc6492SignatureValidatorByteCode,
+  validateTypedData: () => validateTypedData,
+  verifyHash: () => verifyHash,
+  verifyMessage: () => verifyMessage,
+  verifyTypedData: () => verifyTypedData,
+  walletActions: () => walletActions,
+  webSocket: () => webSocket,
+  weiUnits: () => weiUnits,
+  withCache: () => withCache,
+  withRetry: () => withRetry,
+  withTimeout: () => withTimeout,
+  zeroAddress: () => zeroAddress,
+  zeroHash: () => zeroHash
+});
+var init_esm2 = __esm({
+  "node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/index.js"() {
+    init_exports();
+    init_getContract();
+    init_waitForCallsStatus();
+    init_createClient();
+    init_createClientResolver();
+    init_createPublicClient();
+    init_createTestClient();
+    init_createWalletClient();
+    init_public();
+    init_test();
+    init_wallet();
+    init_createTransport();
+    init_custom();
+    init_fallback();
+    init_http3();
+    init_webSocket2();
+    init_abis();
+    init_address2();
+    init_bytes2();
+    init_contracts();
+    init_number();
+    init_strings();
+    init_unit();
+    init_abi();
+    init_address();
+    init_base();
+    init_block();
+    init_calls();
+    init_chain();
+    init_contract();
+    init_data();
+    init_encoding();
+    init_ens();
+    init_estimateGas();
+    init_fee();
+    init_log();
+    init_node();
+    init_request();
+    init_rpc();
+    init_stateOverride();
+    init_transaction();
+    init_transport();
+    init_typedData();
+    init_unit2();
+    init_eip1193();
+    init_decodeAbiParameters();
+    init_decodeDeployData();
+    init_decodeErrorResult();
+    init_decodeEventLog();
+    init_decodeFunctionData();
+    init_decodeFunctionResult();
+    init_encodeAbiParameters();
+    init_encodeDeployData();
+    init_encodeErrorResult();
+    init_encodeEventTopics();
+    init_encodeFunctionData();
+    init_encodeFunctionResult();
+    init_encodePacked();
+    init_getAbiItem();
+    init_parseEventLogs();
+    init_prepareEncodeFunctionData();
+    init_getAddress();
+    init_getContractAddress();
+    init_isAddress();
+    init_isAddressEqual();
+    init_blobsToCommitments();
+    init_blobsToProofs();
+    init_commitmentsToVersionedHashes();
+    init_commitmentToVersionedHash();
+    init_fromBlobs();
+    init_sidecarsToVersionedHashes();
+    init_toBlobSidecars();
+    init_toBlobs();
+    init_ccip2();
+    init_ccipTunnel();
+    init_assertCurrentChain();
+    init_defineChain();
+    init_extractChain();
+    init_getChainContractAddress();
+    init_concat();
+    init_isBytes();
+    init_isHex();
+    init_pad();
+    init_size();
+    init_slice();
+    init_trim();
+    init_fromBytes();
+    init_fromHex();
+    init_fromRlp();
+    init_toBytes();
+    init_toHex();
+    init_toRlp();
+    init_labelhash();
+    init_namehash();
+    init_toCoinType();
+    init_getContractError();
+    init_block2();
+    init_log2();
+    init_transaction2();
+    init_transactionReceipt();
+    init_transactionRequest();
+    init_isHash();
+    init_keccak256();
+    init_ripemd1602();
+    init_sha2562();
+    init_toEventHash();
+    init_toEventSelector();
+    init_toEventSignature();
+    init_toFunctionHash();
+    init_toFunctionSelector();
+    init_toFunctionSignature();
+    init_defineKzg();
+    init_setupKzg();
+    init_nonceManager();
+    init_withCache();
+    init_withRetry();
+    init_withTimeout();
+    init_compactSignatureToSignature();
+    init_hashMessage();
+    init_hashTypedData();
+    init_isErc6492Signature();
+    init_isErc8010Signature();
+    init_parseCompactSignature();
+    init_parseErc6492Signature();
+    init_parseErc8010Signature();
+    init_parseSignature();
+    init_recoverAddress();
+    init_recoverMessageAddress();
+    init_recoverPublicKey();
+    init_recoverTransactionAddress();
+    init_recoverTypedDataAddress();
+    init_serializeCompactSignature();
+    init_serializeErc6492Signature();
+    init_serializeErc8010Signature();
+    init_serializeSignature();
+    init_signatureToCompactSignature();
+    init_toPrefixedMessage();
+    init_verifyHash();
+    init_verifyMessage();
+    init_verifyTypedData();
+    init_stringify();
+    init_assertRequest();
+    init_assertTransaction();
+    init_getSerializedTransactionType();
+    init_getTransactionType();
+    init_parseTransaction();
+    init_serializeAccessList();
+    init_serializeTransaction();
+    init_typedData2();
+    init_formatEther();
+    init_formatGwei();
+    init_formatUnits();
+    init_parseEther();
+    init_parseGwei();
+    init_parseUnits();
+  }
+});
+
+// server/timed-tx-middleware.ts
+init_esm2();
+
+// server/timed-tx.ts
+init_esm2();
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/accounts/privateKeyToAccount.js
 init_secp256k1();
@@ -20748,11 +30728,15 @@ function toAccount(source) {
   };
 }
 
+// node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/accounts/privateKeyToAccount.js
+init_publicKeyToAddress();
+
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/accounts/utils/sign.js
 init_secp256k1();
 init_isHex();
 init_toBytes();
 init_toHex();
+init_serializeSignature();
 var extraEntropy = false;
 async function sign({ hash: hash3, privateKey, to = "object" }) {
   const { r, s, recovery } = secp256k1.sign(hash3.slice(2), privateKey.slice(2), {
@@ -20773,6 +30757,7 @@ async function sign({ hash: hash3, privateKey, to = "object" }) {
 }
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/accounts/utils/signAuthorization.js
+init_hashAuthorization();
 async function signAuthorization2(parameters) {
   const { chainId: chainId2, nonce, privateKey, to = "object" } = parameters;
   const address = parameters.contractAddress ?? parameters.address;
@@ -20792,12 +30777,14 @@ async function signAuthorization2(parameters) {
 }
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/accounts/utils/signMessage.js
+init_hashMessage();
 async function signMessage2({ message, privateKey }) {
   return await sign({ hash: hashMessage(message), privateKey, to: "hex" });
 }
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/accounts/utils/signTransaction.js
 init_keccak256();
+init_serializeTransaction();
 async function signTransaction2(parameters) {
   const { privateKey, transaction, serializer = serializeTransaction } = parameters;
   const signableTransaction = (() => {
@@ -20816,6 +30803,7 @@ async function signTransaction2(parameters) {
 }
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/accounts/utils/signTypedData.js
+init_hashTypedData();
 async function signTypedData2(parameters) {
   const { privateKey, ...typedData } = parameters;
   return await sign({
@@ -20827,12 +30815,12 @@ async function signTypedData2(parameters) {
 
 // node_modules/.pnpm/viem@2.57.20_typescript@5.9.3_zod@3.25.76/node_modules/viem/_esm/accounts/privateKeyToAccount.js
 function privateKeyToAccount(privateKey, options = {}) {
-  const { nonceManager } = options;
+  const { nonceManager: nonceManager2 } = options;
   const publicKey = toHex(secp256k1.getPublicKey(privateKey.slice(2), false));
   const address = publicKeyToAddress(publicKey);
   const account = toAccount({
     address,
-    nonceManager,
+    nonceManager: nonceManager2,
     async sign({ hash: hash3 }) {
       return sign({ hash: hash3, privateKey, to: "hex" });
     },
@@ -20964,6 +30952,7 @@ var engineAbi = [
 ];
 
 // server/faucet.server.ts
+init_esm2();
 var FAUCET_AMOUNT = parseUnits("1000", 6);
 var FAUCET_ETH_AMOUNT = parseEther("0.025");
 var FAUCET_COOLDOWN_MS = 24 * 60 * 60 * 1e3;
@@ -21050,15 +31039,233 @@ function loadTraderPrivateKey() {
   return null;
 }
 
+// server/winks-fee.ts
+init_esm2();
+var USDG = "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168";
+var RPC = process.env.VITE_RPC_URL || process.env.RPC_URL || "https://rpc.mainnet.chain.robinhood.com";
+var PROOF_GAS = 1600000n;
+var EXTRA_GAS = 230000n;
+var ROUND_UP = 1.5;
+var WINKS_MIN_FLOAT = parseEther("0.0005");
+var permitAbi = [
+  {
+    type: "function",
+    name: "permit",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "owner", type: "address" },
+      { name: "spender", type: "address" },
+      { name: "value", type: "uint256" },
+      { name: "deadline", type: "uint256" },
+      { name: "v", type: "uint8" },
+      { name: "r", type: "bytes32" },
+      { name: "s", type: "bytes32" }
+    ],
+    outputs: []
+  },
+  {
+    type: "function",
+    name: "transferFrom",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "from", type: "address" },
+      { name: "to", type: "address" },
+      { name: "value", type: "uint256" }
+    ],
+    outputs: [{ type: "bool" }]
+  }
+];
+function client() {
+  return createPublicClient({ transport: http(RPC, { timeout: 12e3 }) });
+}
+var cachedFee = null;
+async function minimumWinksFee() {
+  if (cachedFee && Date.now() - cachedFee.at < 2e4) return cachedFee.raw;
+  const publicClient = client();
+  const block = await publicClient.getBlock();
+  const base = block.baseFeePerGas ?? 20000000n;
+  const wei = (PROOF_GAS + EXTRA_GAS) * base;
+  const eth = Number(wei) / 1e18;
+  const res = await fetch("https://api.hyperliquid.xyz/info", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ type: "allMids" })
+  });
+  const mids = await res.json();
+  const px = Number(mids?.ETH);
+  if (!Number.isFinite(px) || px <= 0) throw new Error("Couldn't price the Winks fee.");
+  const raw = BigInt(Math.max(1e4, Math.ceil(eth * px * ROUND_UP * 1e6)));
+  cachedFee = { at: Date.now(), raw };
+  return raw;
+}
+async function takeWinksFee(fee) {
+  const key = loadFaucetPrivateKey();
+  if (!key) throw new Error("Open relayer is not configured");
+  const account = privateKeyToAccount(key);
+  const publicClient = client();
+  const balance = await publicClient.getBalance({ address: account.address });
+  if (balance < WINKS_MIN_FLOAT) throw new Error("The Winks fee can't be covered right now.");
+  const least = await minimumWinksFee();
+  if (fee.value < least) throw new Error("The Winks fee changed. Confirm it again.");
+  const { createWalletClient: createWalletClient2, defineChain: defineChain2 } = await Promise.resolve().then(() => (init_esm2(), esm_exports2));
+  const chainId2 = Number(process.env.VITE_CHAIN_ID || process.env.CHAIN_ID || 4663);
+  const chain2 = defineChain2({
+    id: chainId2,
+    name: "Robinhood Chain",
+    nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
+    rpcUrls: { default: { http: [RPC] } }
+  });
+  const wallet = createWalletClient2({ account, chain: chain2, transport: http(RPC, { timeout: 12e3 }) });
+  const permitHash = await wallet.writeContract({
+    address: USDG,
+    abi: permitAbi,
+    functionName: "permit",
+    args: [fee.owner, account.address, fee.value, fee.deadline, fee.v, fee.r, fee.s]
+  });
+  await publicClient.waitForTransactionReceipt({ hash: permitHash });
+  const pull = await wallet.writeContract({
+    address: USDG,
+    abi: permitAbi,
+    functionName: "transferFrom",
+    args: [fee.owner, account.address, fee.value]
+  });
+  const receipt = await publicClient.waitForTransactionReceipt({ hash: pull });
+  if (receipt.status !== "success") throw new Error("The Winks fee was not paid. Nothing was sent.");
+}
+async function refundWinksFee(owner, value) {
+  const key = loadFaucetPrivateKey();
+  if (!key) return;
+  const account = privateKeyToAccount(key);
+  const { createWalletClient: createWalletClient2, defineChain: defineChain2 } = await Promise.resolve().then(() => (init_esm2(), esm_exports2));
+  const chainId2 = Number(process.env.VITE_CHAIN_ID || process.env.CHAIN_ID || 4663);
+  const chain2 = defineChain2({
+    id: chainId2,
+    name: "Robinhood Chain",
+    nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
+    rpcUrls: { default: { http: [RPC] } }
+  });
+  const wallet = createWalletClient2({ account, chain: chain2, transport: http(RPC, { timeout: 12e3 }) });
+  const hash3 = await wallet.writeContract({
+    address: USDG,
+    abi: [
+      {
+        type: "function",
+        name: "transfer",
+        stateMutability: "nonpayable",
+        inputs: [{ type: "address" }, { type: "uint256" }],
+        outputs: [{ type: "bool" }]
+      }
+    ],
+    functionName: "transfer",
+    args: [owner, value]
+  });
+  await client().waitForTransactionReceipt({ hash: hash3 });
+}
+
+// server/winks-refill.ts
+init_esm2();
+var RPC2 = process.env.VITE_RPC_URL || process.env.RPC_URL || "https://rpc.mainnet.chain.robinhood.com";
+var USDG2 = "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168";
+var NATIVE = "0x0000000000000000000000000000000000000000";
+async function refillWinksEth(usdgRaw) {
+  const key = loadFaucetPrivateKey();
+  if (!key || usdgRaw < 10000n) return;
+  const account = privateKeyToAccount(key);
+  const params = new URLSearchParams({
+    fromChain: "4663",
+    toChain: "4663",
+    fromToken: USDG2,
+    toToken: NATIVE,
+    fromAmount: usdgRaw.toString(),
+    fromAddress: account.address,
+    toAddress: account.address,
+    integrator: "winx",
+    slippage: "0.03"
+  });
+  const res = await fetch(`https://li.quest/v1/quote?${params}`);
+  const step = await res.json();
+  const tx = step.transactionRequest;
+  const out = BigInt(step.estimate?.toAmount || "0");
+  if (!res.ok || !tx?.to || !tx.data || out === 0n) {
+    throw new Error(step.message || "No route back to ETH");
+  }
+  const priceRes = await fetch("https://api.hyperliquid.xyz/info", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ type: "allMids" })
+  });
+  const mids = await priceRes.json();
+  const px = Number(mids?.ETH);
+  const back = Number(out) / 1e18 * px;
+  const paid = Number(usdgRaw) / 1e6;
+  if (!Number.isFinite(px) || back < paid * 0.9) {
+    throw new Error("Buying the ETH back costs more than the Winks fee.");
+  }
+  const chainId2 = Number(process.env.VITE_CHAIN_ID || process.env.CHAIN_ID || 4663);
+  const chain2 = defineChain({
+    id: chainId2,
+    name: "Robinhood Chain",
+    nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
+    rpcUrls: { default: { http: [RPC2] } }
+  });
+  const publicClient = createPublicClient({ transport: http(RPC2, { timeout: 2e4 }) });
+  const wallet = createWalletClient({ account, chain: chain2, transport: http(RPC2, { timeout: 2e4 }) });
+  const spender = step.estimate?.approvalAddress;
+  if (spender) {
+    const allowance = await publicClient.readContract({
+      address: USDG2,
+      abi: [
+        {
+          type: "function",
+          name: "allowance",
+          stateMutability: "view",
+          inputs: [{ type: "address" }, { type: "address" }],
+          outputs: [{ type: "uint256" }]
+        }
+      ],
+      functionName: "allowance",
+      args: [account.address, spender]
+    });
+    if (allowance < usdgRaw) {
+      const approval = await wallet.writeContract({
+        address: USDG2,
+        abi: [
+          {
+            type: "function",
+            name: "approve",
+            stateMutability: "nonpayable",
+            inputs: [{ type: "address" }, { type: "uint256" }],
+            outputs: [{ type: "bool" }]
+          }
+        ],
+        functionName: "approve",
+        args: [spender, usdgRaw]
+      });
+      await publicClient.waitForTransactionReceipt({ hash: approval });
+    }
+  }
+  const hash3 = await wallet.sendTransaction({
+    account,
+    chain: chain2,
+    to: tx.to,
+    data: tx.data,
+    value: BigInt(tx.value || "0"),
+    gas: tx.gasLimit ? BigInt(tx.gasLimit) : void 0
+  });
+  const receipt = await publicClient.waitForTransactionReceipt({ hash: hash3, timeout: 4e4 });
+  if (receipt.status !== "success") throw new Error("Buying the ETH back failed.");
+  console.info(`[winks] refilled ${out} wei ${hash3}`);
+}
+
 // server/timed-tx.ts
 var ENGINE = process.env.VITE_ENGINE || "0xd68542f7adA32875Da19699707f35E546f44A579";
-var RPC = process.env.VITE_RPC_URL || process.env.RPC_URL || "https://rpc.mainnet.chain.robinhood.com";
+var RPC3 = process.env.VITE_RPC_URL || process.env.RPC_URL || "https://rpc.mainnet.chain.robinhood.com";
 var chainId = Number(process.env.VITE_CHAIN_ID || process.env.CHAIN_ID || 4663);
 var chain = defineChain({
   id: chainId,
   name: chainId === 4663 ? "Robinhood Chain" : "Robinhood Chain Testnet",
   nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
-  rpcUrls: { default: { http: [RPC] } }
+  rpcUrls: { default: { http: [RPC3] } }
 });
 var ARRIVE_MS = 220;
 var CLOCK_LEAD_MS = 1700;
@@ -21091,7 +31298,7 @@ function traderAccount() {
 function chainClient() {
   return createPublicClient({
     chain,
-    transport: http(RPC, { batch: false, timeout: 8e3 }),
+    transport: http(RPC3, { batch: false, timeout: 8e3 }),
     cacheTime: 0
   });
 }
@@ -21127,6 +31334,11 @@ async function waitForSecond(publicClient, closedAt) {
 function traderAddress() {
   return traderAccount()?.address ?? null;
 }
+function relayerAddress() {
+  const key = loadFaucetPrivateKey();
+  if (!key) return null;
+  return privateKeyToAccount(key).address;
+}
 async function sendCloseInSecond(data, closedAt) {
   if (!data.startsWith(CLOSE_SELECTOR)) {
     throw new Error("Only a close can be sent on this timer");
@@ -21141,7 +31353,9 @@ async function sendCloseInSecond(data, closedAt) {
   const { maxPriorityFeePerGas, maxFeePerGas } = relayFees(base);
   const gas = 1600000n;
   const balance = await publicClient.getBalance({ address: account.address });
-  if (balance < gas * maxFeePerGas) throw new Error("Close relayer is low on ETH");
+  if (balance < WINKS_MIN_FLOAT || balance < gas * maxFeePerGas) {
+    throw new Error("The Winks fee can't be covered right now.");
+  }
   const [pending, latest] = await Promise.all([
     publicClient.getTransactionCount({ address: account.address, blockTag: "pending" }),
     publicClient.getTransactionCount({ address: account.address, blockTag: "latest" })
@@ -21152,7 +31366,7 @@ async function sendCloseInSecond(data, closedAt) {
     const wallet = createWalletClient({
       account,
       chain,
-      transport: http(RPC, { batch: false, timeout: 8e3 })
+      transport: http(RPC3, { batch: false, timeout: 8e3 })
     });
     const tx = {
       account,
@@ -21205,7 +31419,9 @@ async function sendRelayedOpen(data) {
   const { maxPriorityFeePerGas, maxFeePerGas } = relayFees(base);
   const gas = 1600000n;
   const balance = await publicClient.getBalance({ address: account.address });
-  if (balance < gas * maxFeePerGas) throw new Error("Open relayer is low on ETH");
+  if (balance < WINKS_MIN_FLOAT || balance < gas * maxFeePerGas) {
+    throw new Error("The Winks fee can't be covered right now.");
+  }
   const hash3 = await withFaucetSenderLock(async () => {
     const [pending, latest] = await Promise.all([
       publicClient.getTransactionCount({ address: account.address, blockTag: "pending" }),
@@ -21215,7 +31431,7 @@ async function sendRelayedOpen(data) {
     const wallet = createWalletClient({
       account,
       chain,
-      transport: http(RPC, { batch: false, timeout: 8e3 })
+      transport: http(RPC3, { batch: false, timeout: 8e3 })
     });
     const tx = {
       account,
@@ -21251,6 +31467,20 @@ async function sendRelayedOpen(data) {
     ok: receipt.status === "success"
   };
 }
+async function relayOpenWithWinksFee(data, fee) {
+  await takeWinksFee(fee);
+  try {
+    const sent = await sendRelayedOpen(data);
+    if (!sent.ok) throw new Error("The order did not land.");
+    await refillWinksEth(fee.value).catch((error) => {
+      console.info("[winks] refill skipped", error instanceof Error ? error.message.split("\n")[0] : "failed");
+    });
+    return sent;
+  } catch (error) {
+    await refundWinksFee(fee.owner, fee.value).catch(() => void 0);
+    throw error;
+  }
+}
 
 // server/timed-tx-middleware.ts
 function json(res, status, body) {
@@ -21276,7 +31506,15 @@ async function handleTimedTxRequest(req, res) {
     return;
   }
   if (method === "GET") {
-    json(res, 200, { address: traderAddress() });
+    let fee = null;
+    try {
+      const raw = await minimumWinksFee();
+      fee = { raw: raw.toString(), usd: Number(raw) / 1e6 };
+    } catch (error) {
+      console.info("[winks] fee", error instanceof Error ? error.message.split("\n")[0] : "failed");
+      fee = null;
+    }
+    json(res, 200, { address: traderAddress(), relayer: relayerAddress(), fee });
     return;
   }
   if (method !== "POST") {
@@ -21294,6 +31532,31 @@ async function handleTimedTxRequest(req, res) {
   const data = payload.data;
   if (typeof data !== "string" || !isHex(data) || data.length < 10) {
     json(res, 400, { error: "Missing transaction data" });
+    return;
+  }
+  if (payload.kind === "winks-open") {
+    const fee = payload.fee;
+    const owner = fee?.owner;
+    const value = fee?.value;
+    const deadline = fee?.deadline;
+    if (typeof owner !== "string" || !isAddress(owner) || typeof value !== "string" || !/^\d+$/.test(value) || typeof deadline !== "string" || !/^\d+$/.test(deadline) || typeof fee?.v !== "number" || typeof fee.r !== "string" || typeof fee.s !== "string" || !isHex(fee.r) || !isHex(fee.s)) {
+      json(res, 400, { error: "Missing Winks fee" });
+      return;
+    }
+    try {
+      const sent = await relayOpenWithWinksFee(data, {
+        owner,
+        value: BigInt(value),
+        deadline: BigInt(deadline),
+        v: fee.v,
+        r: fee.r,
+        s: fee.s
+      });
+      json(res, 200, { ok: sent.ok, hash: sent.hash, status: sent.status });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Winks fee failed";
+      json(res, 400, { error: message.replace(/0x[0-9a-fA-F]{64}/g, "0x\u2026") });
+    }
     return;
   }
   if (payload.kind === "open") {

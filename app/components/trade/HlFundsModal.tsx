@@ -20,17 +20,15 @@ import {
 } from "../../lib/hyperliquid/funding";
 import { useOperatingAddress } from "../../lib/operating-wallet";
 import { AmountBox } from "../portfolio/PortfolioCashModal";
-import { CoinSwap } from "./CoinSwap";
 import { SendMoney } from "./SendMoney";
 import { ONE_BALANCE } from "../../hooks/useOneBalance";
 import { Popup, PopupRow } from "../Popup";
 
-export type FundsTab = "deposit" | "withdraw" | "swap";
+export type FundsTab = "deposit" | "withdraw";
 type Tab = FundsTab;
 const TABS: { id: Tab; label: string; title: string }[] = [
   { id: "deposit", label: "Receive", title: "Receive crypto" },
   { id: "withdraw", label: "Send", title: "Send crypto" },
-  { id: "swap", label: "Swap", title: "Swap" },
 ];
 
 /** Opens the funds window from anywhere, on a tab (the header owns it). */
@@ -45,7 +43,7 @@ export function onOpenHlFunds(open: (tab: Tab) => void) {
 }
 
 /** Token logos on the amount chips, as in the Private windows. */
-const TOKEN_ICONS: Record<string, string> = { USDG: "/assets/usdg.png", ETH: "/assets/eth.svg", USDC: "/assets/usdc.svg" };
+const TOKEN_ICONS: Record<string, string> = { USDG: "/assets/usdg.png", ETH: "/assets/eth.svg" };
 const short = (address: string) => `${address.slice(0, 6)}...${address.slice(-4)}`;
 const usd = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const usdc = (n: number) => `${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDC`;
@@ -65,16 +63,13 @@ async function withWallet<T>(run: () => Promise<T>): Promise<T> {
 function userText(err: unknown) {
   const text = err instanceof Error ? err.message : String(err);
   if (/user rejected|denied|rejected the request/i.test(text)) return "Cancelled in the wallet.";
-  if (/insufficient funds/i.test(text)) return "Not enough for the network fee.";
+  if (/insufficient funds/i.test(text)) return "Not enough to send this.";
   return hlErrorText(err).split("\n")[0].slice(0, 220);
 }
 
 /**
- * Hyperliquid funds, in the three Winx currencies. Deposit takes USDG or ETH
- * on Robinhood Chain, or USDC from Ethereum, Arbitrum or BNB Chain, and lands
- * it as trading USDC in the connected wallet's Hyperliquid account. Withdraw
- * (SendMoney) sends USDG on Robinhood Chain. Swap (CoinSwap) moves
- * between Hyperliquid USDC and Robinhood USDG or ETH.
+ * Receive and Send. Receive takes USDG or ETH on Robinhood Chain and lands
+ * it as trading USDC. Send moves USDG or ETH on Robinhood Chain.
  */
 export function HlFundsModal({
   open,
@@ -84,7 +79,7 @@ export function HlFundsModal({
 }: {
   open: boolean;
   initialTab?: Tab;
-  /** Show the Receive / Send / Swap tab row (the navbar's Receive). */
+  /** Show the Receive / Send tab row (the header button). */
   tabs?: boolean;
   onClose: () => void;
 }) {
@@ -117,10 +112,8 @@ export function HlFundsModal({
       ) : null}
       {tab === "deposit" ? (
         <DepositBody onBusy={setBusy} onClose={onClose} />
-      ) : tab === "withdraw" ? (
-        <SendMoney onBusy={setBusy} onClose={onClose} />
       ) : (
-        <CoinSwap initial={{ pay: "USDG", get: "USDC" }} onBusy={setBusy} onClose={onClose} />
+        <SendMoney onBusy={setBusy} onClose={onClose} />
       )}
     </Popup>
   );
@@ -177,11 +170,7 @@ export function DepositBody({ onBusy, onClose }: { onBusy: (busy: boolean) => vo
             return { ...s, raw: s.raw ?? last?.raw ?? null, nativeRaw: s.nativeRaw ?? last?.nativeRaw ?? null };
           }),
         );
-        // Start on whatever the wallet holds most of.
-        // With one balance, Robinhood USDG already counts as received.
-        const fresh = ONE_BALANCE ? list.filter((s) => s.symbol !== "USDG" && s.usd >= 1) : [];
-        const best = [...(fresh.length ? fresh : list)].sort((a, b) => b.usd - a.usd)[0];
-        setSourceId((id) => id ?? (best && best.usd > 0 ? best.id : list[0].id));
+        setSourceId((id) => id ?? list[0].id);
       });
     setBalances(null);
     void load();
@@ -195,7 +184,6 @@ export function DepositBody({ onBusy, onClose }: { onBusy: (busy: boolean) => vo
   const source = balances?.find((s) => s.id === sourceId) ?? null;
   /** The dollar token of the same network, for the External rows. */
   const stable = source ? balances?.find((s) => s.chain.id === source.chain.id && !isNative(s)) : undefined;
-  const gasSymbol = source?.chain.nativeCurrency.symbol ?? "ETH";
   const [copied, setCopied] = useState(false);
   const raw = source ? toRaw(amount, source.decimals) : null;
 
@@ -225,28 +213,19 @@ export function DepositBody({ onBusy, onClose }: { onBusy: (busy: boolean) => vo
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user, sourceId, amount]);
 
-  // Three choices: USDG, USDC and ETH (Robinhood). Robinhood Chain has no
-  // USDC, so USDC comes from whichever network the wallet holds most on.
+  // USDG and ETH on Robinhood Chain. USDC is not a choice.
   const options = useMemo(() => {
     const list = balances ?? [];
     const usdg = list.find((s) => s.symbol === "USDG");
     const eth = list.find((s) => s.symbol === "ETH" && s.chainName === "Robinhood");
-    const usdcs = list.filter((s) => s.symbol === "USDC");
-    const chosen = usdcs.find((s) => s.id === sourceId);
-    const usdc =
-      chosen ??
-      [...usdcs].sort((a, b) => b.usd - a.usd).find((s) => s.usd > 0) ??
-      usdcs.find((s) => s.chainName === "Arbitrum") ??
-      usdcs[0];
-    return [usdg, usdc, eth]
+    return [usdg, eth]
       .filter((s): s is SourceBalance => Boolean(s))
       .map((s) => ({
         token: label(s),
-        text: s.symbol === "ETH" ? "ETH (Robinhood)" : s.symbol,
+        text: "USDW",
         icon: TOKEN_ICONS[s.symbol] ?? s.icon,
-        note: s.symbol === "USDC" ? s.chainName : undefined,
       }));
-  }, [balances, sourceId]);
+  }, [balances]);
 
   const problem = (() => {
     if (!user) return "Connect your wallet first.";
@@ -256,7 +235,7 @@ export function DepositBody({ onBusy, onClose }: { onBusy: (busy: boolean) => vo
     if (quote.receive - (newAccount ? 1 : 0) < MIN_DEPOSIT_USD - 0.5) return `Add at least about ${usd(MIN_DEPOSIT_USD)}. Hyperliquid loses transfers under 5 USDC.`;
     // Gas, plus the amount itself when sending the native coin.
     if (source.nativeRaw != null && source.nativeRaw < quote.nativeNeeded) {
-      return `You need a little ${gasSymbol} on ${source.chainName} to pay the network fee.`;
+      return "Nothing was sent.";
     }
     return null;
   })();
@@ -382,8 +361,8 @@ export function DepositBody({ onBusy, onClose }: { onBusy: (busy: boolean) => vo
           value={amount}
           onChange={working ? undefined : setAmount}
           token={source ? label(source) : "USDG"}
-          tokenText={source ? (source.symbol === "ETH" ? "ETH (Robinhood)" : source.symbol) : "USDG"}
-          icon={TOKEN_ICONS[source?.symbol ?? "USDG"]}
+          tokenText={user ? short(user) : "USDW"}
+          icon="/assets/usdw.svg"
           options={options}
           onToken={(name) => {
             const next = balances?.find((s) => label(s) === name);
@@ -394,10 +373,10 @@ export function DepositBody({ onBusy, onClose }: { onBusy: (busy: boolean) => vo
           }}
           hint={
             !user
-              ? "Connect the wallet that holds the funds"
+              ? "Send USDG or USDC on Robinhood Chain"
               : source?.raw != null
-                ? `External ${fromRaw(source.raw, source.decimals, isNative(source) ? 6 : 2)} ${source.symbol}`
-                : `External … ${source?.symbol ?? "USDG"}`
+                ? `Balance ${fromRaw(source.raw, source.decimals, 2)} USDG`
+                : "Balance …"
           }
           onHint={
             source?.raw && !working
@@ -412,12 +391,9 @@ export function DepositBody({ onBusy, onClose }: { onBusy: (busy: boolean) => vo
         {/* The same rows as the Private window; the price joins them once an
             amount is typed. */}
         <div className="fig-rows">
-          <PopupRow label="Token">{source?.symbol ?? "USDG"}</PopupRow>
-          <PopupRow label={`External ${stable?.symbol ?? "USDG"}`}>
+          <PopupRow label="Token">USDW</PopupRow>
+          <PopupRow label="External USDW">
             {stable?.raw == null ? "…" : fromRaw(stable.raw, stable.decimals, 2)}
-          </PopupRow>
-          <PopupRow label={`External ${gasSymbol}`}>
-            {source?.nativeRaw == null ? "…" : fromRaw(source.nativeRaw, 18, 6)}
           </PopupRow>
           <PopupRow label="From">{user ? <span className="fig-addr">{short(user)}</span> : "Connected wallet"}</PopupRow>
           <PopupRow label="To">

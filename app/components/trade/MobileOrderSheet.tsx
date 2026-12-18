@@ -109,7 +109,7 @@ export function MobileOrderSheet({
   const { money } = desk;
   // One balance: the most this order can use, wherever the money is.
   const usable = money.on ? money.max : usdwBal !== undefined ? Number(formatUnits(usdwBal, 6)) : 0;
-  const available = coll === "USDG" ? Math.min(usable, USDG_MAX_MARGIN) : usable;
+  const available = coll === "USDG" && leverage > 1 ? Math.min(usable, USDG_MAX_MARGIN) : usable;
   const pct = available > 0 ? Math.min(100, Math.round((margin / available) * 100)) : 0;
   const isLimit = orderType === "limit";
   const limitNum = Number(limitPrice.replace(/,/g, ""));
@@ -260,7 +260,7 @@ export function MobileOrderSheet({
               <span>
                 {inBase
                   ? `${baseSize.toLocaleString("en-US", { maximumFractionDigits: 6 })} ${base}`
-                  : formatAmount(sizeUsd)}
+                  : `${formatAmount(sizeUsd)} USDW`}
               </span>
             </button>
             <button

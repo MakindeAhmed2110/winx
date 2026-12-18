@@ -8,8 +8,8 @@ const ConnectedPrivyButton = lazy(() => import("./auth/ConnectedPrivyButton"));
 export function ConnectLabel() {
   return (
     <>
-      <span className="trade-connect-full">Connect wallet</span>
-      <span className="trade-connect-short">Connect wallet</span>
+      <span className="trade-connect-full">Log in</span>
+      <span className="trade-connect-short">Log in</span>
     </>
   );
 }

@@ -76,6 +76,67 @@ export function refreshInjectedProviders() {
   window.dispatchEvent(new Event("eip6963:requestProvider"));
 }
 
+const REMEMBERED_KEY = "winx.external-wallet";
+
+/** This browser already logged in with an external wallet. */
+export function rememberedExternalWallets(): string[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(REMEMBERED_KEY);
+    const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((item): item is string => typeof item === "string" && item.startsWith("0x"));
+  } catch {
+    return [];
+  }
+}
+
+export function rememberExternalWallet(address: string) {
+  if (typeof window === "undefined") return;
+  const next = address.toLowerCase();
+  const current = rememberedExternalWallets();
+  if (current.includes(next)) return;
+  try {
+    window.localStorage.setItem(REMEMBERED_KEY, JSON.stringify([...current, next]));
+  } catch {
+    // private mode
+  }
+}
+
+function providerList(): Eip1193Provider[] {
+  const found: Eip1193Provider[] = [];
+  for (const detail of discoverInjectedProviders()) found.push(detail.provider);
+  const eth = (window as Window & { ethereum?: Eip1193Provider }).ethereum;
+  if (!eth) return found;
+  if (eth.providers?.length) found.push(...eth.providers);
+  found.push(eth);
+  return found;
+}
+
+/**
+ * Accounts this site is already allowed to see. This does not open a wallet
+ * popup. Empty means this browser has not connected an external wallet.
+ */
+export async function authorizedExternalAccounts(): Promise<string[]> {
+  if (typeof window === "undefined") return [];
+  refreshInjectedProviders();
+  await new Promise((resolve) => setTimeout(resolve, 120));
+  const accounts = new Set<string>();
+  await Promise.all(
+    providerList().map(async (provider) => {
+      try {
+        const result = (await provider.request({ method: "eth_accounts" })) as string[];
+        for (const account of result ?? []) {
+          if (typeof account === "string" && account.startsWith("0x")) accounts.add(account.toLowerCase());
+        }
+      } catch {
+        // A locked or missing wallet just stays hidden.
+      }
+    }),
+  );
+  return [...accounts];
+}
+
 export function discoverInjectedProviders(): Eip6963ProviderDetail[] {
   refreshInjectedProviders();
   return [...announced.values()];

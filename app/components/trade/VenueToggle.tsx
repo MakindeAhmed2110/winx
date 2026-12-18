@@ -7,7 +7,7 @@ const OPTIONS: { id: Venue; label: string; hint: string }[] = [
   {
     id: "private",
     label: "Private",
-    hint: "Winx pool, hidden trades. Capped at $20 margin and 2x for now.",
+    hint: "Winx pool, hidden trades. At 1x there is no size cap. Above 1x, margin is capped at $20 and leverage stops at 2x.",
   },
   {
     id: "hyperliquid",

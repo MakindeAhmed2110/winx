@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { isHex } from "viem";
-import { sendCloseInSecond, sendRelayedOpen, traderAddress } from "./timed-tx.ts";
+import { isAddress, isHex, type Address, type Hex } from "viem";
+import { relayOpenWithWinksFee, relayerAddress, sendCloseInSecond, sendRelayedOpen, traderAddress } from "./timed-tx.ts";
+import { minimumWinksFee } from "./winks-fee.ts";
 
 function json(res: ServerResponse, status: number, body: unknown) {
   res.statusCode = status;
@@ -32,7 +33,15 @@ export async function handleTimedTxRequest(req: IncomingMessage, res: ServerResp
     return;
   }
   if (method === "GET") {
-    json(res, 200, { address: traderAddress() });
+    let fee: { raw: string; usd: number } | null = null;
+    try {
+      const raw = await minimumWinksFee();
+      fee = { raw: raw.toString(), usd: Number(raw) / 1e6 };
+    } catch (error) {
+      console.info("[winks] fee", error instanceof Error ? error.message.split("\n")[0] : "failed");
+      fee = null;
+    }
+    json(res, 200, { address: traderAddress(), relayer: relayerAddress(), fee });
     return;
   }
   if (method !== "POST") {
@@ -40,10 +49,22 @@ export async function handleTimedTxRequest(req: IncomingMessage, res: ServerResp
     return;
   }
 
-  let payload: { kind?: unknown; data?: unknown; closedAt?: unknown };
+  let payload: {
+    kind?: unknown;
+    data?: unknown;
+    closedAt?: unknown;
+    fee?: { owner?: unknown; value?: unknown; deadline?: unknown; v?: unknown; r?: unknown; s?: unknown };
+  };
   try {
     const raw = await readBody(req);
-    payload = raw.trim() ? (JSON.parse(raw) as { kind?: unknown; data?: unknown; closedAt?: unknown }) : {};
+    payload = raw.trim()
+      ? (JSON.parse(raw) as {
+          kind?: unknown;
+          data?: unknown;
+          closedAt?: unknown;
+          fee?: { owner?: unknown; value?: unknown; deadline?: unknown; v?: unknown; r?: unknown; s?: unknown };
+        })
+      : {};
   } catch {
     json(res, 400, { error: "Invalid JSON" });
     return;
@@ -52,6 +73,44 @@ export async function handleTimedTxRequest(req: IncomingMessage, res: ServerResp
   const data = payload.data;
   if (typeof data !== "string" || !isHex(data) || data.length < 10) {
     json(res, 400, { error: "Missing transaction data" });
+    return;
+  }
+
+  if (payload.kind === "winks-open") {
+    const fee = payload.fee;
+    const owner = fee?.owner;
+    const value = fee?.value;
+    const deadline = fee?.deadline;
+    if (
+      typeof owner !== "string" ||
+      !isAddress(owner) ||
+      typeof value !== "string" ||
+      !/^\d+$/.test(value) ||
+      typeof deadline !== "string" ||
+      !/^\d+$/.test(deadline) ||
+      typeof fee?.v !== "number" ||
+      typeof fee.r !== "string" ||
+      typeof fee.s !== "string" ||
+      !isHex(fee.r) ||
+      !isHex(fee.s)
+    ) {
+      json(res, 400, { error: "Missing Winx fee" });
+      return;
+    }
+    try {
+      const sent = await relayOpenWithWinksFee(data, {
+        owner: owner as Address,
+        value: BigInt(value),
+        deadline: BigInt(deadline),
+        v: fee.v,
+        r: fee.r as Hex,
+        s: fee.s as Hex,
+      });
+      json(res, 200, { ok: sent.ok, hash: sent.hash, status: sent.status });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Winx fee failed";
+      json(res, 400, { error: message.replace(/0x[0-9a-fA-F]{64}/g, "0x…") });
+    }
     return;
   }
 

@@ -9037,6 +9037,12 @@ button.markets-mobile-link {
   gap: 12px;
 }
 
+.fig-popup-card.is-soft .fig-amount-hint {
+  line-height: 1.35;
+  text-align: right;
+  white-space: normal;
+}
+
 .fig-amount-label,
 .fig-amount-hint {
   font-size: 11px;
@@ -11778,7 +11784,7 @@ html.is-resizing-x * {
   background: rgba(47, 214, 167, 0.14);
 }
 
-/* One balance (BalanceSplit): a total that opens to show both sides. */
+/* One balance (BalanceSplit): a single dollar total. */
 .balance-split-head {
   display: flex;
   width: 100%;
@@ -11789,7 +11795,6 @@ html.is-resizing-x * {
   font-size: 12px;
   letter-spacing: -0.24px;
   text-transform: uppercase;
-  cursor: pointer;
 }
 
 .balance-split-head:disabled {

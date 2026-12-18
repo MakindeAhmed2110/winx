@@ -1,13 +1,10 @@
 import { createPublicClient, erc20Abi, http, type Address, type Chain } from "viem";
-import { arbitrum, bsc, mainnet } from "viem/chains";
 import { robinhoodChain } from "../venue";
 
 /**
- * Deposits into the user's Hyperliquid trading account from any supported
- * network and token, through LI.FI (no API key needed). LI.FI picks the
- * route: USDC on Arbitrum goes through Hyperliquid's own bridge (free, about
- * 5 minutes); everything else is bridged and swapped by Relay in seconds for
- * roughly 0.5%. The funds land as perp USDC, ready to trade.
+ * Deposits into the user's Hyperliquid trading account from USDG or ETH on
+ * Robinhood Chain, through LI.FI (no API key needed). LI.FI bridges and
+ * swaps them. The funds land as perp USDC, ready to trade.
  */
 
 const LIFI = "https://li.quest/v1";
@@ -56,19 +53,9 @@ const src = (
   icon: chainIcon(iconKey),
 });
 
-/**
- * Addresses checked against LI.FI's token list. Only the three Winx
- * currencies: ETH and USDG on Robinhood Chain, and USDC (from any network
- * that has a direct route).
- */
+/** Receive takes USDG only. The screen calls it USDW. */
 export const FUNDING_SOURCES: FundingSource[] = [
-  // Robinhood Chain first: most users come from there. Its stablecoin is
-  // USDG (Global Dollar); the "Paxos USDG" token there has no route yet.
   src(robinhoodChain, "Robinhood", "robinhood", "USDG", "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168", 6, true),
-  src(robinhoodChain, "Robinhood", "robinhood", "ETH", NATIVE, 18, false),
-  src(mainnet, "Ethereum", "ethereum", "USDC", "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48", 6, true),
-  src(arbitrum, "Arbitrum", "arbitrum", "USDC", "0xaf88d065e77c8cC2239327C5EDb3A432268e5831", 6, true),
-  src(bsc, "BNB Chain", "bsc", "USDC", "0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d", 18, true),
 ];
 
 export const isNative = (source: FundingSource) => source.token === NATIVE;

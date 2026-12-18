@@ -2,6 +2,87 @@
 
 Backend and integration changes, newest first.
 
+## 2026-12-18 — One currency reads USDW
+
+Amounts that were one currency with no name now end in USDW. That covers
+the trade balance, order size, order value, margin, portfolio chip, and
+total equity. ETH stays its own chip. Prices and profit lines are unchanged.
+
+## 2026-12-18 — No “needs ETH for gas”, cap line ends “on 2x”
+
+The order form no longer says the wallet needs ETH on Robinhood Chain for
+gas. The same claim is gone from send errors, receive errors, the docs, and
+the stop-loss note. A failed send now says it was not placed or not sent.
+The private size note reads “Capped at $20 margin on 2x.”
+
+## 2026-12-18 — Receive hint names USDG and USDC
+
+The Receive amount box no longer says to log in to see a wallet. Before
+login it says to send USDG or USDC on Robinhood Chain. The same line is on
+the private Receive window. It does not mention a swap.
+
+## 2026-12-18 — External wallets only for people who already use one
+
+The login window no longer lists Coinbase, OKX, MetaMask, Binance, Rabby,
+or Rainbow for a new browser. Those rows show only when this browser already
+has an external wallet connected, or has logged in with one before. Everyone
+else signs in by email and gets the wallet in the browser. Privy has no user
+export on this machine, so the chain addresses cannot be labeled as extension
+versus in-browser wallet from here.
+
+## 2026-12-18 — Receive address, USDG on send, Winx fee, Log in
+
+Receive no longer shows External ETH. The amount chip shows the wallet
+address once someone is logged in, and the hint says to log in otherwise.
+Send shows USDG again. Every "gas only" line is a Winx fee. The header
+button says Log in. Checked the public Receive and Send windows locally.
+No wallet was connected, so the address chip still reads USDW until login.
+
+## 2026-12-18 — Winks fee, USDW copy, no ETH in Send or Receive
+
+Send and Receive only move USDG, and the screens call it USDW. ETH is no
+longer a choice there. A private market open asks the wallet to sign a Winks
+fee (a USDG permit, no gas from the user). The relayer pays the ETH, takes
+that fee, submits the open, and swaps the fee back to ETH when the quote
+still covers it. If the open does not land, the fee is sent back. Relayed
+trades pause when the relayer wallet is under 0.0005 ETH. A shield, a send,
+and a Private-to-Public move still need the user to pay ETH until those can
+be permitted too. Not run with a wallet.
+
+## 2026-12-18 — Header funds, balance row, empty size, 1x uncapped
+
+- The header funds window no longer has a Swap tab. The header button says
+  "Send & receive".
+- The order form balance is a single total. The caret and the Private / Public
+  breakdown are gone.
+- A Private order starts with an empty amount instead of $20.
+- At 1x there is no margin cap. Above 1x, margin stays capped at $20 and
+  leverage still stops at 2x. Checked on the local trade page: Private, empty
+  amount, the cap line hidden at 1x and shown at 2x.
+
+## 2026-12-18 — Send can also send ETH
+
+`SendMoney` offers ETH next to USDG. ETH is a Robinhood Chain transfer of what
+the wallet already holds, and a little is left behind for gas. USDG still
+moves the shortfall from Public first. USDC is still not a choice. The coin
+menu was opened on the local trade page. No wallet was connected, so nothing
+was sent.
+
+## 2026-12-18 — Portfolio chips are one currency, ETH stays separate
+
+The row under the portfolio total no longer splits USDG and USDC. That money
+is one amount with the USDW icon. ETH stays its own chip on All and
+Unshielded, and is left out of the USDW figure. Shielded has no ETH chip.
+
+## 2026-12-18 — Receive no longer offers USDC
+
+Receive crypto (`DepositBody`, used by the header and by Portfolio when the
+connected wallet is the trading account) now lists only USDG and ETH on
+Robinhood Chain. The Ethereum, Arbitrum and BNB Chain USDC sources are gone
+from `FUNDING_SOURCES`, and the window starts on USDG. Opened Receive on
+the local trade page: the coin menu lists USDG and ETH (Robinhood) only.
+No wallet was connected, so no transfer was sent.
+
 ## 2026-12-18 — Send only offers USDG
 
 Send no longer asks "How would you like to receive the funds?" and no longer

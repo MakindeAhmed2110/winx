@@ -31,10 +31,10 @@ The two balances count as **one** ("one balance"): when an order is short on its
 3. **Rebuild `api/` after any change under `server/`**: run `node scripts/bundle-api.mjs` and commit the changed `api/*.js`. Vercel serves those committed bundles.
 4. **Mainnet only.** Don't suggest test networks or test tokens. The faucet is retired, and its code is kept with "RETIRED" comments; don't remove it and don't mention it to the owner.
    - **Exception:** `server/faucet-key.ts` (`loadFaucetPrivateKey`, setting `FAUCET_PRIVATE_KEY`) is still used on mainnet as the **relayer key**: price updates (`server/sync-mark.ts`), timed closes and limit fills (`server/timed-tx.ts`). Never delete it or the Vercel setting.
-5. **Gas wording:** when a message says ETH is needed, call it gas **for the trade** (or for the send), never for moving or swapping money between Private and Public. The swap must stay invisible.
+5. **Gas wording:** do not tell the user they need ETH for gas. The swap between Private and Public stays invisible.
 6. **Never move shielded USDG automatically.** Unshielding is public and undoes the privacy.
 7. **Winx's own spending must stay under $1 a day**: relayer gas, paid services, any money Winx puts up. Users pay their own move and trade costs, and must see them first.
-8. **Private limits for now:** $20 margin per order, 2x leverage (`app/lib/usdg-cap.ts`). Don't loosen without the owner.
+8. **Private limits for now:** above 1x, $20 margin per order and leverage stops at 2x (`app/lib/usdg-cap.ts`). At 1x there is no margin cap. Don't loosen the 2x stop without the owner.
 9. **Secrets:** never put a private key or the Privy app secret in code, chat or a `VITE_` variable. `VITE_` values ship to the browser.
 10. **Money tests need the owner.** You can't sign with their wallet. Test with quotes, fakes and a local build, and say plainly what wasn't tested with real money.
 11. Write user-facing text in plain English, short sentences, no jargon.
@@ -61,19 +61,18 @@ Done and on local `main`:
 - One balance: orders and Send move only the shortfall, showing the cost first. **Not yet run with real money.**
 - Trade page shows amounts with no currency name in both modes.
 - Portfolio has Receive and Send only (no Swap button).
-- Send only sends USDG on Robinhood Chain. There is no USDC option.
-- Receive offers **USDG, USDC and ETH (Robinhood)**. Robinhood Chain has no USDC, so USDC comes from the network where the wallet holds the most (Ethereum, Arbitrum or BNB Chain).
+- Send and Receive only move USDG, shown as USDW. There is no ETH or USDC choice.
+- A private market open shows a Winks fee. The relayer pays the ETH and the fee is swapped back.
+- The header button is **Send & receive**. The window has Receive and Send, and no Swap tab.
 
 ## Open tasks
 
 Do them in this order unless the owner says otherwise. Each needs an `EVENT_LOG.md` entry.
 
 1. **Real-money test of one balance**, with the owner signing, small amounts ($6 to $20): a Public order funded from Private, a Private order funded from Public, and Send in both directions. Fix what breaks. Watch the wording rule on gas.
-2. **Header Receive window still has a Swap tab** (`TABS` in `HlFundsModal.tsx`). The owner removed Swap from Portfolio; ask before removing it here too.
-3. **Private Receive for email accounts** (`PortfolioCashModal.tsx`, `mode === "deposit"` path, used when the trading wallet is Privy's embedded wallet) still offers only USDG and ETH. Make it match: USDG, USDC and ETH (Robinhood).
-4. **Email-only sign-in (under consideration, not decided).** The idea: new users sign in by email only, and existing external-wallet users keep working until they've closed trades and withdrawn. Needs first: a way for email users to export their wallet's private key (none exists today). About 5 Private traders so far, 4 of them on external wallets. Confirm with the owner before building.
-5. **More Private markets.** Only BTC and ETH are listed on chain. `scripts/list-private-markets.mjs` lists the rest; only the engine owner can run it. Main risk: profits are paid from the vault, which holds about $30 to $40, partly users' own deposits.
-6. **USDW (ideas only, not decided):** one Winx dollar token for both modes, staying USDW when unshielded, with fees shared 50/50 between holders and the pool. Open problems: the US GENIUS Act bans paying holders for holding (in force by 2027-01-18); a licensed issuer costs about $2,000 to $3,000 a month; Winx earns almost no fees today (Private: 0.1% of profit, Public: none). Don't build without the owner and a lawyer.
+2. **Email-only sign-in, partly started.** The login window now hides Coinbase, OKX, MetaMask, and the other external wallets unless this browser already connected one. New people sign in by email and use the wallet in the browser. Still open: a way for email users to export that wallet's private key (none exists today), and moving the existing external-wallet traders off those wallets after they close trades and withdraw. About 5 Private traders so far, 4 of them on external wallets. Privy user export is not available locally, so those wallets are not a checked list.
+3. **More Private markets.** Only BTC and ETH are listed on chain. `scripts/list-private-markets.mjs` lists the rest; only the engine owner can run it. Main risk: profits are paid from the vault, which holds about $30 to $40, partly users' own deposits.
+4. **USDW (ideas only, not decided):** one Winx dollar token for both modes, staying USDW when unshielded, with fees shared 50/50 between holders and the pool. Open problems: the US GENIUS Act bans paying holders for holding (in force by 2027-01-18); a licensed issuer costs about $2,000 to $3,000 a month; Winx earns almost no fees today (Private: 0.1% of profit, Public: none). Don't build without the owner and a lawyer.
 
 ## Known noise
 

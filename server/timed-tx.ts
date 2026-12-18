@@ -12,6 +12,8 @@ import { engineAbi } from "../app/lib/abis.ts";
 import { withFaucetSenderLock } from "./faucet.server.ts";
 import { loadFaucetPrivateKey } from "./faucet-key.ts";
 import { loadTraderPrivateKey } from "./trader-key.ts";
+import { refundWinksFee, takeWinksFee, WINKS_MIN_FLOAT, type WinksPermit } from "./winks-fee.ts";
+import { refillWinksEth } from "./winks-refill.ts";
 
 const ENGINE = (process.env.VITE_ENGINE ||
   "0xd68542f7adA32875Da19699707f35E546f44A579") as `0x${string}`;
@@ -106,6 +108,13 @@ export function traderAddress(): `0x${string}` | null {
   return traderAccount()?.address ?? null;
 }
 
+/** Public address of the wallet that pays ETH for relayed trades. */
+export function relayerAddress(): `0x${string}` | null {
+  const key = loadFaucetPrivateKey();
+  if (!key) return null;
+  return privateKeyToAccount(key).address;
+}
+
 /**
  * Broadcast a close inside `closedAt`.
  * The proof is valid only for that second, and close() does not check msg.sender,
@@ -126,7 +135,9 @@ export async function sendCloseInSecond(data: Hex, closedAt: bigint) {
   const { maxPriorityFeePerGas, maxFeePerGas } = relayFees(base);
   const gas = 1_600_000n;
   const balance = await publicClient.getBalance({ address: account.address });
-  if (balance < gas * maxFeePerGas) throw new Error("Close relayer is low on ETH");
+  if (balance < WINKS_MIN_FLOAT || balance < gas * maxFeePerGas) {
+    throw new Error("The Winx fee can't be covered right now.");
+  }
   const [pending, latest] = await Promise.all([
     publicClient.getTransactionCount({ address: account.address, blockTag: "pending" }),
     publicClient.getTransactionCount({ address: account.address, blockTag: "latest" }),
@@ -201,7 +212,9 @@ export async function sendRelayedOpen(data: Hex) {
   const { maxPriorityFeePerGas, maxFeePerGas } = relayFees(base);
   const gas = 1_600_000n;
   const balance = await publicClient.getBalance({ address: account.address });
-  if (balance < gas * maxFeePerGas) throw new Error("Open relayer is low on ETH");
+  if (balance < WINKS_MIN_FLOAT || balance < gas * maxFeePerGas) {
+    throw new Error("The Winx fee can't be covered right now.");
+  }
 
   const hash = await withFaucetSenderLock(async () => {
     const [pending, latest] = await Promise.all([
@@ -248,6 +261,26 @@ export async function sendRelayedOpen(data: Hex) {
     status: receipt.status,
     ok: receipt.status === "success",
   };
+}
+
+/**
+ * Take the Winx fee, then submit the open. The fee is swapped back to ETH
+ * afterwards. A failed swap leaves the fee as USDG on the relayer; the open
+ * still stands.
+ */
+export async function relayOpenWithWinksFee(data: Hex, fee: WinksPermit) {
+  await takeWinksFee(fee);
+  try {
+    const sent = await sendRelayedOpen(data);
+    if (!sent.ok) throw new Error("The order did not land.");
+    await refillWinksEth(fee.value).catch((error) => {
+      console.info("[winks] refill skipped", error instanceof Error ? error.message.split("\n")[0] : "failed");
+    });
+    return sent;
+  } catch (error) {
+    await refundWinksFee(fee.owner, fee.value).catch(() => undefined);
+    throw error;
+  }
 }
 
 /** Zero-value self transfer used to prove a broadcast lands in a chosen second. */

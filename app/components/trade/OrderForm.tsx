@@ -14,6 +14,7 @@ import { usePrivyStatus } from "../auth/privy-status";
 import { demoActive } from "../../lib/demo-account";
 import { formatUsdw } from "../../lib/format";
 import { useReadContract } from "wagmi";
+import { quoteWinksFee } from "../../lib/winks-fee";
 import { erc20Abi } from "viem";
 import { addresses, robinhoodTestnet } from "../../lib/config";
 import { USDG_MAX_LEVERAGE, USDG_MAX_MARGIN, USDG_SCALE } from "../../lib/usdg-cap";
@@ -117,6 +118,24 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
     return after !== before && after.kind === "ok";
   };
   const marginUsd = Number(sizeUsd) || 0;
+  const [winksFee, setWinksFee] = useState<string | null>(null);
+  useEffect(() => {
+    if (coll !== "USDG" || marginUsd <= 0) {
+      setWinksFee(null);
+      return;
+    }
+    let cancelled = false;
+    quoteWinksFee()
+      .then((fee) => {
+        if (!cancelled) setWinksFee(`Winx fee ${fee.usd.toLocaleString("en-US", { style: "currency", currency: "USD" })}`);
+      })
+      .catch(() => {
+        if (!cancelled) setWinksFee(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [coll, marginUsd]);
   const notional = marginUsd * leverage;
   const liqApprox =
     refPx && marginUsd > 0
@@ -248,15 +267,16 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
   const derivedBase =
     px && marginUsd > 0 ? ((marginUsd * leverage) / px).toFixed(baseDigits) : "";
   // Collateral is USDG on the private desk (USDC on Hyperliquid).
-  // USDG is capped: $20 of margin, 2x leverage. The scale still shows the
-  // higher steps, struck through.
+  // Above 1x, USDG margin is capped at $20 and leverage stops at 2x. At 1x
+  // there is no size cap. The scale still shows the higher steps, struck through.
   const [payToken, setPayToken] = useState<TokenOption["id"]>(coll === "USDC" ? "usdc" : "usdg");
   // A venue switch changes the collateral; the pay token follows it.
   useEffect(() => setPayToken(coll === "USDC" ? "usdc" : "usdg"), [coll]);
   const capped = coll === "USDG";
+  const marginCapped = capped && leverage > 1;
   const maxLeverage = capped ? Math.min(USDG_MAX_LEVERAGE, market.maxLeverage) : market.maxLeverage;
   const capMargin = (text: string) =>
-    capped && Number(text) > USDG_MAX_MARGIN ? USDG_MAX_MARGIN.toFixed(2) : text;
+    marginCapped && Number(text) > USDG_MAX_MARGIN ? USDG_MAX_MARGIN.toFixed(2) : text;
   const onSizeBase = (text: string) => {
     setSizeBase(text);
     const n = Number(text);
@@ -267,8 +287,8 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
     if (leverage > maxLeverage) setLeverage(maxLeverage);
   }, [leverage, maxLeverage, setLeverage]);
   useEffect(() => {
-    if (capped && marginUsd > USDG_MAX_MARGIN) setSizeUsd(USDG_MAX_MARGIN.toFixed(2));
-  }, [capped, marginUsd, setSizeUsd]);
+    if (marginCapped && marginUsd > USDG_MAX_MARGIN) setSizeUsd(USDG_MAX_MARGIN.toFixed(2));
+  }, [marginCapped, marginUsd, setSizeUsd]);
 
   const payLabel = payToken === "usdg" ? "USDG" : "USDC";
   const payIsColl = payLabel === coll;
@@ -463,9 +483,12 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
                 token={payToken}
                 onToken={setPayToken}
                 note={
-                  capped
-                    ? `Capped at $${USDG_MAX_MARGIN} margin and ${USDG_MAX_LEVERAGE}x for now.`
-                    : undefined
+                  [
+                    marginCapped ? `Capped at $${USDG_MAX_MARGIN} margin on ${USDG_MAX_LEVERAGE}x.` : "",
+                    winksFee ?? "",
+                  ]
+                    .filter(Boolean)
+                    .join(" ") || undefined
                 }
                 baseValue={sizeBase ?? derivedBase}
                 onBase={onSizeBase}
@@ -568,11 +591,6 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
                 onOpen={placeOrder}
                 onSwitchNetwork={ensureNetwork}
               />
-              {venue !== "hyperliquid" && market.tradable ? (
-                <p className={`${T11} text-white/45`}>
-                  Orders sign from this wallet. It needs a little ETH on Robinhood Chain for gas.
-                </p>
-              ) : null}
               {money.note ? (
                 <p role="status" className={`${T11} text-white/70`}>
                   {money.note}
@@ -845,8 +863,9 @@ function SizeBox({
             onChange={(e) => onUsd(decimal(e.target.value))}
             inputMode="decimal"
             placeholder="0.00"
-            aria-label={SHOW_CURRENCY ? `${title} in ${token === "usdg" ? "USDG" : "USDC"}` : title}
+            aria-label={SHOW_CURRENCY ? `${title} in ${token === "usdg" ? "USDG" : "USDC"}` : `${title} in USDW`}
           />
+          {SHOW_CURRENCY ? null : <span className={`${T12} shrink-0 text-white/50 ${TRIM}`}>USDW</span>}
         </div>
       </div>
       <div ref={pctRef} className="flex items-center">
