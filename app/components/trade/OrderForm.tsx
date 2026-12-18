@@ -25,6 +25,7 @@ import { LensOrderButton } from "./LensOrderButton";
 import { setOrderMotion } from "../../lib/order-motion";
 import { SIDE, SideButton, type Side } from "./SideButton";
 import { VenueToggle } from "./VenueToggle";
+import { SHOW_CURRENCY, withCoin } from "../../lib/currency-display";
 import { BalanceSplit } from "./BalanceSplit";
 
 /** Figma trims text boxes to cap height; this keeps boxes the same size here. */
@@ -290,14 +291,14 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
   const balanceText = !walletKnown
     ? "—"
     : balance === "Shielded"
-      ? `${shieldedDisplay} ${coll}`
+      ? withCoin(shieldedDisplay, coll)
       : balance === "Total"
-        ? `${formatUsdw((usdwBal ?? 0n) + shieldedBal)} ${coll}`
+        ? withCoin(formatUsdw((usdwBal ?? 0n) + shieldedBal), coll)
         : payIsColl
-          ? `${usdwDisplay} ${coll}`
+          ? withCoin(usdwDisplay, coll)
           : payToken !== "usdg"
-            ? `— ${payLabel}`
-            : `${payRaw == null ? "…" : formatUsdw(payRaw)} ${payLabel}`;
+            ? withCoin("—", payLabel)
+            : withCoin(payRaw == null ? "…" : formatUsdw(payRaw), payLabel);
 
   // Presets: a share of the balance the Available row counts.
   // With one balance that is the most this order can use, wherever the money is.
@@ -586,8 +587,8 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
               v={liqApprox ? `$${liqApprox.toLocaleString(undefined, { maximumFractionDigits: 2 })}` : "N/A"}
               num
             />
-            <Row k="Order value" v={notional ? `${formatUsdw(notional, 0)} ${coll}` : "N/A"} num />
-            <Row k="Margin required" v={marginUsd ? `${formatUsdw(marginUsd)} ${coll}` : "N/A"} num />
+            <Row k="Order value" v={notional ? withCoin(formatUsdw(notional, 0), coll) : "N/A"} num />
+            <Row k="Margin required" v={marginUsd ? withCoin(formatUsdw(marginUsd), coll) : "N/A"} num />
             {venue === "hyperliquid" ? <Row k="Private" v="Off · Public" /> : <Row k="Private" v="On" />}
             <Row k="Leverage" v={`${leverage}x`} num />
             <div className="flex h-5 items-center justify-between gap-3">
@@ -819,10 +820,11 @@ function SizeBox({
           paid in (USDC or USDW), the amount on the right. */}
       <div className="flex flex-col gap-2.5 p-2.5 shadow-[inset_0_-1px_0_rgba(255,255,255,0.05)]">
         <div className={`flex items-start justify-between ${T11} text-white/50`}>
-          <span className={TRIM}>Token</span>
+          <span className={TRIM}>{SHOW_CURRENCY ? "Token" : ""}</span>
           <span className={TRIM}>{title}</span>
         </div>
         <div className="flex items-center justify-between gap-3">
+          {SHOW_CURRENCY ? (
           <TokenChip
             options={
               unit === "USDC"
@@ -835,6 +837,7 @@ function SizeBox({
               window.setTimeout(() => amountRef.current?.focus(), 0);
             }}
           />
+          ) : null}
           <input
             ref={amountRef}
             className={`${NUM} ${amountText} h-4 min-w-0 flex-1 bg-transparent text-right text-white outline-none placeholder:text-white/50`}
@@ -842,7 +845,7 @@ function SizeBox({
             onChange={(e) => onUsd(decimal(e.target.value))}
             inputMode="decimal"
             placeholder="0.00"
-            aria-label={`${title} in ${token === "usdg" ? "USDG" : "USDC"}`}
+            aria-label={SHOW_CURRENCY ? `${title} in ${token === "usdg" ? "USDG" : "USDC"}` : title}
           />
         </div>
       </div>

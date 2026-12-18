@@ -2,6 +2,21 @@
 
 Backend and integration changes, newest first.
 
+## 2026-12-18 — Trade page shows amounts without a currency name (test)
+
+To test "one balance", Private (USDG) and Public (USDC) should read as one
+money. One switch, `SHOW_CURRENCY` in `app/lib/currency-display.ts` (now
+false), hides the names; `withCoin(amount, coin)` adds them back when true.
+- Order form: Available / Shielded / Total, Order value, Margin required, and
+  the Token chip in the amount box (hidden, with its "Token" label).
+- Phone order sheet: margin, balance and the limit-order summary.
+- Positions panel: balance rows, the Balances asset cell ("Balance") and
+  note amounts. Success popup after unshielding.
+- Venue toggle: the small USDG / USDC tags and the coin names in its tooltips.
+- Status messages that named USDG or USDC.
+Unchanged: Portfolio, and the Receive / Send / Swap windows, where the coin
+matters.
+
 ## 2026-12-16 — Public orders renew a dropped trading approval
 
 A funded wallet got "No Hyperliquid account for this wallet yet". Hyperliquid

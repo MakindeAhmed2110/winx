@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { createPortal } from "react-dom";
 import { formatUnits } from "viem";
 import { explorerTx, marketById, markets } from "../../lib/config";
+import { SHOW_CURRENCY, withCoin } from "../../lib/currency-display";
 import { formatUsdw } from "../../lib/format";
 
 function safeTokenAmount(raw: string): number {
@@ -115,7 +116,7 @@ export function TradeSuccessModal({
         <h2 id="trade-success-title">
           {unshielded ? (
             <>
-              USDG
+              {SHOW_CURRENCY ? "USDG" : "Funds"}
               <br />
               unshielded
             </>
@@ -152,7 +153,7 @@ export function TradeSuccessModal({
           )}
         </h2>
         {unshielded ? (
-          <p className="is-up">{unshieldedAmount} USDG</p>
+          <p className="is-up">{withCoin(unshieldedAmount, "USDG")}</p>
         ) : (
           <p>
             {side} {meta?.label}

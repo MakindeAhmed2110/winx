@@ -1,3 +1,4 @@
+import { SHOW_CURRENCY } from "../../lib/currency-display";
 import { setVenue, useVenue, type Venue } from "../../lib/venue";
 
 const TRIM = "[text-box:trim-both_cap_alphabetic]";
@@ -6,12 +7,12 @@ const OPTIONS: { id: Venue; label: string; hint: string }[] = [
   {
     id: "private",
     label: "Private",
-    hint: "Winx pool, USDG margin, hidden trades. Capped at $20 margin and 2x for now.",
+    hint: "Winx pool, hidden trades. Capped at $20 margin and 2x for now.",
   },
   {
     id: "hyperliquid",
     label: "Public",
-    hint: "Public trades on Hyperliquid: its liquidity, USDC margin, any size, up to each market's max leverage. Trades are public.",
+    hint: "Public trades on Hyperliquid: its liquidity, any size, up to each market's max leverage. Trades are public.",
   },
 ];
 
@@ -44,7 +45,9 @@ export function VenueToggle({ className = "" }: { className?: string }) {
             <span className={`font-display text-[11px] font-semibold uppercase tracking-[0.88px] ${TRIM}`}>
               {o.label}
             </span>
-            <span className={`text-[10px] opacity-60 ${TRIM}`}>{o.id === "private" ? "USDG" : "USDC"}</span>
+            {SHOW_CURRENCY ? (
+              <span className={`text-[10px] opacity-60 ${TRIM}`}>{o.id === "private" ? "USDG" : "USDC"}</span>
+            ) : null}
           </button>
         );
       })}

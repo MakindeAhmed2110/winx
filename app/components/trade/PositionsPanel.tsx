@@ -4,6 +4,7 @@ import { formatUnits } from "viem";
 import { explorerTx, marketById } from "../../lib/config";
 import { openEmbeddedSend } from "../../lib/embedded-send";
 import { embeddedWalletAddress, externalWalletAddress } from "../../lib/operating-wallet";
+import { SHOW_CURRENCY, withCoin } from "../../lib/currency-display";
 import { formatUsdw } from "../../lib/format";
 import { markets } from "../../lib/config";
 import { CloseAllPopup, Popup, PopupRow } from "../Popup";
@@ -582,7 +583,7 @@ export function PositionsPanel({
         {(bottomTab === "balances" || bottomTab === "notes") && (
           <div className="pos-info lg:hidden">
             <div className="pos-info-row">
-              <span>{isPublic ? "USDC available (Hyperliquid)" : "USDG wallet"}</span>
+              <span>{isPublic ? withCoin("Available", "USDC") : withCoin("Wallet", "USDG")}</span>
               <b>{usdwDisplay}</b>
             </div>
             {isPublic ? null : (
@@ -615,7 +616,7 @@ export function PositionsPanel({
             <div className="flex flex-col gap-0.5">
               <TableRow
                 cells={[
-                  isPublic ? "USDC" : "USDG",
+                  SHOW_CURRENCY ? (isPublic ? "USDC" : "USDG") : "Balance",
                   usdwDisplay,
                   isPublic ? (
                     <span key="shielded" className="opacity-50" title="Public trades are not shielded.">
@@ -687,7 +688,7 @@ export function PositionsPanel({
                     {live.length === 0 ? (
                       <p className="rounded-md border border-white/[0.06] px-3 py-3 text-xs text-fog">
                         No Live payout notes. After a successful close you should see one
-                        here — then Unshield to move USDG to Wallet.
+                        here — then Unshield to move it to Wallet.
                       </p>
                     ) : (
                       <ul className="space-y-2">
@@ -1437,7 +1438,7 @@ function NotesTable({
               key={n.commitment}
               actionW={actionW}
               cells={[
-                `${formatUsdw(formatUnits(BigInt(n.amount), 6))} USDG`,
+                withCoin(formatUsdw(formatUnits(BigInt(n.amount), 6)), "USDG"),
                 <span key="note" className="normal-case" title={n.commitment}>
                   {short}
                 </span>,

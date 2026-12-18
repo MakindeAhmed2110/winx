@@ -18,6 +18,7 @@ import { USDG_MAX_LEVERAGE, USDG_MAX_MARGIN, USDG_SCALE } from "../../lib/usdg-c
 import { LeverageSlider } from "./LeverageSlider";
 import { BalanceSplit } from "./BalanceSplit";
 import { VenueToggle } from "./VenueToggle";
+import { withCoin } from "../../lib/currency-display";
 
 type Step = "ticket" | "review" | "filled";
 type OrderType = TradeDeskState["orderType"];
@@ -328,13 +329,13 @@ export function MobileOrderSheet({
               </div>
             ) : null}
             <Row label="Est. margin required" help>
-              {margin ? `${formatUsdw(margin)} ${coll}` : "—"}
+              {margin ? withCoin(formatUsdw(margin), coll) : "—"}
             </Row>
             {money.on ? (
               <BalanceSplit money={money} known={Boolean(address) || money.privateUsd != null} />
             ) : (
               <Row label="Isolated margin available" help dim>
-                {address ? `${usdwDisplay} ${coll}` : "—"}
+                {address ? withCoin(usdwDisplay, coll) : "—"}
               </Row>
             )}
             {money.note ? <p className="flow-money-note" role="status">{money.note}</p> : null}
@@ -483,7 +484,7 @@ export function MobileOrderSheet({
               </>
             ) : null}
             <Row label="Est. margin required" help>
-              {margin ? `${formatUsdw(margin)} ${coll}` : "—"}
+              {margin ? withCoin(formatUsdw(margin), coll) : "—"}
             </Row>
             <div className="flow-divider" />
             <Row label="Est. open fee">$0.00</Row>
@@ -500,7 +501,7 @@ export function MobileOrderSheet({
             {isLimit && hasLimit ? (
               <>
                 You&apos;re placing a private {side.toLowerCase()} {market.label} limit order at{" "}
-                {formatUsd(limitNum, decimals)} with {formatUsdw(margin)} USDG margin at {leverage}x. It rests
+                {formatUsd(limitNum, decimals)} with {withCoin(formatUsdw(margin), "USDG")} margin at {leverage}x. It rests
                 off the book and fills when the mark reaches it; keep this tab open.
               </>
             ) : (

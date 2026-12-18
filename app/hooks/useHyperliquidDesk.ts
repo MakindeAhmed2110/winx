@@ -3,6 +3,7 @@ import { toHex } from "viem";
 import { useWalletClient } from "wagmi";
 import type { TradeSuccess } from "../components/trade/TradeSuccessModal";
 import { marketById, markets } from "../lib/config";
+import { SHOW_CURRENCY } from "../lib/currency-display";
 import { formatUsdw } from "../lib/format";
 import { useVenue } from "../lib/venue";
 import { refreshHlAccount, useHlAccount, hlBalances } from "../lib/hyperliquid/account";
@@ -538,7 +539,7 @@ export function useHyperliquidDesk<T extends DeskInput>(real: T): T {
   const noAccount = Boolean(account?.loaded && !account.error && accountValue === 0 && positions.length === 0);
   const shownStatus: Status =
     status.kind === "idle" && user && noAccount
-      ? { kind: "idle", text: `No USDC on Hyperliquid${HL_TRADE_TESTNET ? " testnet" : ""} yet. Use Receive to add funds from any network.` }
+      ? { kind: "idle", text: `No ${SHOW_CURRENCY ? "USDC" : "funds"} on Hyperliquid${HL_TRADE_TESTNET ? " testnet" : ""} yet. Use Receive to add funds from any network.` }
       : status.kind === "idle" && user && !storedAgent(user)
         ? { kind: "idle", text: "Your first order asks your wallet to approve trading on Hyperliquid once." }
         : status;

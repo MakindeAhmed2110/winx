@@ -74,6 +74,7 @@ import {
   type LocalPosition,
 } from "../lib/privacy/notes";
 import { backupExternalFor, useTradingAddress } from "../lib/operating-wallet";
+import { SHOW_CURRENCY, withCoin } from "../lib/currency-display";
 import { USDG_MAX_LEVERAGE, USDG_MAX_MARGIN } from "../lib/usdg-cap";
 import { BackupSignatureDenied, syncPrivateBackup, type BackupSyncResult } from "../lib/privacy/backup";
 import { addressToOwner, createHasher, toHex32 } from "../lib/privacy/commitments";
@@ -138,7 +139,7 @@ function orderLeverage(chosen: number, marketMax: number) {
 function assertUsdgCap(noteAmount: bigint) {
   if (getVenue() !== "private") return;
   const cap = parseUnits(String(USDG_MAX_MARGIN), 6);
-  if (noteAmount > cap) throw new Error(`USDG orders are capped at ${USDG_MAX_MARGIN} for now.`);
+  if (noteAmount > cap) throw new Error(`Private orders are capped at $${USDG_MAX_MARGIN} for now.`);
 }
 
 function txError(e: unknown): string {
@@ -1130,7 +1131,7 @@ export function useTradeDesk() {
         });
         setStatus({
           kind: "ok",
-          text: `Unshielded ${formatUsdw(formatUnits(withdrawn, 6))} USDG to your wallet.${backupNote(backed)}`,
+          text: `Unshielded ${withCoin(formatUsdw(formatUnits(withdrawn, 6)), "USDG")} to your wallet.${backupNote(backed)}`,
         });
       }
       setBottomTab("balances");
@@ -1547,7 +1548,7 @@ export function useTradeDesk() {
       const size = noteAmount * lev;
       assertUsdgCap(noteAmount);
       if (!reusable && usdwBal !== undefined && usdwBal < noteAmount) {
-        throw new Error(`Need ${formatUsdw(formatUnits(noteAmount, 6))} USDG (available ${formatUsdw(formatUnits(usdwBal, 6))})`);
+        throw new Error(`Need ${withCoin(formatUsdw(formatUnits(noteAmount, 6)), "USDG")} (available ${formatUsdw(formatUnits(usdwBal, 6))})`);
       }
 
       await loadProver();
@@ -1564,7 +1565,7 @@ export function useTradeDesk() {
       if (reusable) {
         openCommitment = reusable.commitment;
         shieldConfirmed = true;
-        setStatus({ kind: "work", text: "1/3 Using shielded USDG…" });
+        setStatus({ kind: "work", text: SHOW_CURRENCY ? "1/3 Using shielded USDG…" : "1/3 Using shielded funds…" });
         await markReady;
       } else {
         setStatus({ kind: "work", text: "Proving shield…" });
@@ -1579,7 +1580,7 @@ export function useTradeDesk() {
           args: [address, addresses.vault],
         });
         if (allowance < noteAmount) {
-          setStatus({ kind: "work", text: "Approve USDG once for the vault…" });
+          setStatus({ kind: "work", text: SHOW_CURRENCY ? "Approve USDG once for the vault…" : "Approve once for the vault…" });
           const ah = await writeContractAsync({
             ...(await mainnetCallFees(publicClient)),
             address: addresses.usdw,
@@ -1948,7 +1949,7 @@ export function useTradeDesk() {
           args: [address, addresses.vault],
         });
         if (allowance < noteAmount) {
-          setStatus({ kind: "work", text: "Approve USDG once for the vault…" });
+          setStatus({ kind: "work", text: SHOW_CURRENCY ? "Approve USDG once for the vault…" : "Approve once for the vault…" });
           const ah = await writeContractAsync({
             ...(await mainnetCallFees(publicClient)),
             address: addresses.usdw,
