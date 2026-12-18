@@ -512,7 +512,16 @@ export function PortfolioCashModal({
 
 const USDG_ICON = "/assets/usdg.png";
 
-export type TokenOption = { token: string; icon: string; soon?: boolean };
+export type TokenOption = {
+  /** Unique id, and the name shown unless `text` is given. */
+  token: string;
+  icon: string;
+  soon?: boolean;
+  /** Shorter name to show, e.g. "USDC" when `token` is "USDC · Arbitrum". */
+  text?: string;
+  /** Small dim label on the right, e.g. the network. */
+  note?: string;
+};
 
 /** Withdraw stays on USDG. Deposit can move USDG or ETH into the trading wallet. */
 const CASH_OPTIONS: TokenOption[] = [{ token: "USDG", icon: USDG_ICON }];
@@ -642,14 +651,18 @@ function TokenChip({
                   >
                     <span className="fig-token-name">
                       <img src={option.icon} alt="" width={24} height={24} />
-                      <span>{option.token}</span>
+                      <span>{option.text ?? option.token}</span>
                     </span>
                     {option.soon ? (
                       <span className="fig-token-soon">Soon</span>
-                    ) : selected ? (
-                      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden>
-                        <path d="M3 8.5l3 3 7-7" stroke="#fff" strokeWidth="1.5" />
-                      </svg>
+                    ) : option.note || selected ? (
+                      <span className="fig-token-end">
+                        {option.note ? <span className="fig-token-note">{option.note}</span> : null}
+                        {/* Same width either way, so the networks line up. */}
+                        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden style={{ opacity: selected ? 1 : 0 }}>
+                          <path d="M3 8.5l3 3 7-7" stroke="#fff" strokeWidth="1.5" />
+                        </svg>
+                      </span>
                     ) : null}
                   </button>
                 );

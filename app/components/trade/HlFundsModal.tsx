@@ -229,7 +229,10 @@ export function DepositBody({ onBusy, onClose }: { onBusy: (busy: boolean) => vo
     () =>
       (balances ?? []).map((s) => ({
         token: label(s),
-        icon: s.icon,
+        // Like the Private list: the coin's own logo and name, the network beside it.
+        text: s.symbol,
+        icon: TOKEN_ICONS[s.symbol] ?? s.icon,
+        note: s.chainName === "Robinhood" ? "Robinhood Chain" : s.chainName,
       })),
     [balances],
   );

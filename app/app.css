@@ -9257,6 +9257,18 @@ button.fig-token.is-open {
   outline-offset: -1px;
 }
 
+.fig-token-end {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.fig-token-note {
+  font-size: 10px;
+  letter-spacing: -0.2px;
+  opacity: 0.5;
+}
+
 .fig-token-soon {
   color: rgba(255, 255, 255, 0.7);
   font-size: 10px;
