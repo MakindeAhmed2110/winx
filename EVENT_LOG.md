@@ -2,6 +2,24 @@
 
 Backend and integration changes, newest first.
 
+## 2026-12-18 — The "Where's $USDW?" card is gone
+
+The card at the bottom right of the trade page is removed, with its styles
+and coin videos.
+
+## 2026-12-18 — New phone visitors get an onboarding first
+
+Opening Perps, Markets, or Portfolio on a phone-size screen for the first
+time now shows six screens: email, code, three about Winx, and Add money.
+Email and code use the same Privy calls as the Log in window, and the new
+wallet is created by the same code as before. No server or contract changed.
+
+It is stored per browser as `winx.onboarding.v1` (`intro` after sign-in,
+`done` at the end). People already signed in, or who used a wallet in this
+browser before, skip it. `?onboarding` shows it again; `?onboarding=3` opens
+one screen. The design said to add USDG/USDC on Ethereum. The screen says
+USDG on Robinhood Chain, because that is the only balance Winx reads.
+
 ## 2026-12-18 — Trade page drops Order history
 
 The account tabs under the chart no longer include Order history. If that

@@ -20,7 +20,6 @@ import { TradeFooter } from "./TradeFooter";
 import { TradeHeader } from "./TradeHeader";
 import { ResizeHandle, usePersistedNumber } from "./ResizeHandle";
 import { TradeSuccessModal } from "./TradeSuccessModal";
-import { UsdwNotice } from "./UsdwNotice";
 import { TradingChart } from "./TradingChart";
 import {
   BookSkeleton,
@@ -334,7 +333,6 @@ export function TradePage() {
       </div>
 
       <TradeFooter />
-      <UsdwNotice pageReady={phase === "done"} />
 
       {flowOpen && flowHost
         ? createPortal(
