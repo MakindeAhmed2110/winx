@@ -2,6 +2,21 @@
 
 Backend and integration changes, newest first.
 
+## 2026-12-18 — Send only offers USDG
+
+Send no longer asks "How would you like to receive the funds?" and no longer
+offers USDC on Arbitrum. `SendMoney` always transfers USDG on Robinhood Chain,
+from both the header funds window and Portfolio. If Private is short, the
+missing part is still moved over from Public first. The Hyperliquid withdraw
+path is gone from this screen. Not signed, and not clicked through in a
+connected wallet.
+
+## 2026-12-18 — Gas messages for a one-balance trade no longer mention the move
+
+Before the real-money test of one balance. In `app/hooks/useOneBalance.ts`, the two errors that fire when a trade is short of ETH on Robinhood Chain now call it gas for the trade. They no longer say the ETH is for moving money out of Private, and they no longer say to use Swap.
+
+Checked with live reads, not a signature. The operator wallet `0x7224…a812` has about $10.06 USDG, 0.00197 ETH, and $2.24 USDC on Hyperliquid, with no open position. A $6.10 quote from Private to Public (Layerswap) costs about 9¢, under the stop. A $2.10 quote the other way (Relay) costs about 3¢. Not signed, and no order was placed.
+
 ## 2026-12-18 — New handoff for other AI agents
 
 `HANDOFF.md` rewritten for another agent (Grok, Codex): what Winx is, how to

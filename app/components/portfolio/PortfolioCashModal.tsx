@@ -384,7 +384,7 @@ export function PortfolioCashModal({
   if (mode === "withdraw" && ONE_BALANCE) {
     return (
       <Popup title={title} busy={busy} soft onClose={onClose}>
-        <SendMoney initial="USDG" onBusy={setBusy} onClose={onClose} onDone={onDone} />
+        <SendMoney onBusy={setBusy} onClose={onClose} onDone={onDone} />
       </Popup>
     );
   }

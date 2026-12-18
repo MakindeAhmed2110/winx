@@ -73,7 +73,7 @@ function userText(err: unknown) {
  * Hyperliquid funds, in the three Winx currencies. Deposit takes USDG or ETH
  * on Robinhood Chain, or USDC from Ethereum, Arbitrum or BNB Chain, and lands
  * it as trading USDC in the connected wallet's Hyperliquid account. Withdraw
- * (SendMoney) sends USDC on Arbitrum or USDG on Robinhood Chain. Swap (CoinSwap) moves
+ * (SendMoney) sends USDG on Robinhood Chain. Swap (CoinSwap) moves
  * between Hyperliquid USDC and Robinhood USDG or ETH.
  */
 export function HlFundsModal({
@@ -118,7 +118,7 @@ export function HlFundsModal({
       {tab === "deposit" ? (
         <DepositBody onBusy={setBusy} onClose={onClose} />
       ) : tab === "withdraw" ? (
-        <SendMoney initial="USDC" onBusy={setBusy} onClose={onClose} />
+        <SendMoney onBusy={setBusy} onClose={onClose} />
       ) : (
         <CoinSwap initial={{ pay: "USDG", get: "USDC" }} onBusy={setBusy} onClose={onClose} />
       )}

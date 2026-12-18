@@ -61,7 +61,7 @@ Done and on local `main`:
 - One balance: orders and Send move only the shortfall, showing the cost first. **Not yet run with real money.**
 - Trade page shows amounts with no currency name in both modes.
 - Portfolio has Receive and Send only (no Swap button).
-- Send asks **"How would you like to receive the funds?"** with USDG (Robinhood Chain) or USDC (Arbitrum).
+- Send only sends USDG on Robinhood Chain. There is no USDC option.
 - Receive offers **USDG, USDC and ETH (Robinhood)**. Robinhood Chain has no USDC, so USDC comes from the network where the wallet holds the most (Ethereum, Arbitrum or BNB Chain).
 
 ## Open tasks
