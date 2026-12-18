@@ -352,7 +352,7 @@ export function TradePage() {
               desk.success?.kind === "close"
                 ? "notes"
                 : desk.success?.kind === "unshield"
-                  ? "balances"
+                  ? "positions"
                   : desk.success?.kind === "limit"
                     ? "orders"
                     : "positions",

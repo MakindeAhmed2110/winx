@@ -149,7 +149,7 @@ function txError(e: unknown): string {
     return "The order was not placed.";
   }
   if (/exceeds the balance/i.test(msg)) {
-    return "This wallet doesn't have enough USDG for this order.";
+    return "This wallet doesn't have enough USDW for this order.";
   }
   return msg;
 }
@@ -1132,7 +1132,7 @@ export function useTradeDesk() {
           text: `Unshielded ${withCoin(formatUsdw(formatUnits(withdrawn, 6)), "USDG")} to your wallet.${backupNote(backed)}`,
         });
       }
-      setBottomTab("balances");
+      setBottomTab("positions");
     } catch (e) {
       refreshLocal();
       setStatus({ kind: "err", text: txError(e) });
@@ -1455,7 +1455,7 @@ export function useTradeDesk() {
           kind: "ok",
           text:
             (proved.leftover > 0n
-              ? `${triggerLabel} · Live payout ${formatUsdw(formatUnits(proved.leftover, 6))} USDG — Notes → Withdraw`
+              ? `${triggerLabel} · Live payout ${asUsdw(formatUsdw(formatUnits(proved.leftover, 6)))} — Notes → Withdraw`
               : `${triggerLabel} · no payout (loss/fees consumed equity)`) + backupNote(backed),
         });
         if (!quiet) setBottomTab("notes");
@@ -1489,7 +1489,7 @@ export function useTradeDesk() {
                 kind: "ok",
                 text:
                   (proved.leftover > 0n
-                    ? `Closed · Live payout ${formatUsdw(formatUnits(proved.leftover, 6))} USDG — Notes → Withdraw`
+                    ? `Closed · Live payout ${asUsdw(formatUsdw(formatUnits(proved.leftover, 6)))} — Notes → Withdraw`
                     : "Closed · no payout (loss/fees consumed equity)") + backupNote(backed),
               });
               if (!quiet) setBottomTab("notes");
@@ -1853,7 +1853,7 @@ export function useTradeDesk() {
       setStatus({
         kind: "err",
         text: shieldConfirmed
-          ? `Open failed after shield — USDG is in Notes as Live. Withdraw or retry. (${msg})`
+          ? `Open failed after shield — USDW is in Notes as Live. Withdraw or retry. (${msg})`
           : msg,
       });
       if (shieldConfirmed) {

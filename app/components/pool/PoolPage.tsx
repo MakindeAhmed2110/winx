@@ -28,7 +28,7 @@ const vaultPoolAbi = [
 const PRIMARY_COLLATERAL = 1;
 const REFRESH_MS = 15_000;
 const usdw = (raw: bigint) => Number(raw) / 1e6;
-const money = (n: number) => `${formatNumber(n, 2)} USDG`;
+const money = (n: number) => `${formatNumber(n, 2)} USDW`;
 const explorer = import.meta.env.VITE_EXPLORER_URL || "https://robinhoodchain.blockscout.com";
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 
@@ -154,7 +154,7 @@ export function PoolPage() {
         <h1 className="markets-title">Liquidity pool</h1>
         <p className="pool-lede">
           The house money that takes the other side of every trade on Winx and pays winners. Read live from the
-          contracts on {robinhoodTestnet.name}. Collateral is USDG.
+          contracts on {robinhoodTestnet.name}. Collateral is shown as USDW.
         </p>
 
         {error && !stats ? <section className="markets-panel pool-note">Couldn't read the pool: {error}</section> : null}

@@ -1,0 +1,902 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WINX vault</title>
+<meta name="claude:search" content="A solid brushed-steel bank vault with a riveted frame, round door, handwheel and hinge stands on a dark wet floor in drifting purple smoke. Its wheel turns, the bolts slide back, a gauge lights up and the heavy door swings open, letting coloured light and haze out, then it closes and locks again. Rendered live in WebGL with soft shadows, reflections and a mirrored floor. A hero visual or loading screen.">
+<meta name="theme-color" content="#040209">
+<style>
+:root{color-scheme:dark;--bg:#040209}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);overflow:hidden}
+#gl{position:fixed;inset:0;width:100%;height:100%;display:block}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+
+/* Fallback when WebGL2 is missing: the Figma vault in CSS 3D on a flat room */
+body.nogl{background:linear-gradient(180deg,#120e22 0,#0d0a1c var(--hz,58%),#443d5d var(--hz,58%),#020103 calc(var(--hz,58%) + 26vh))}
+#fb{position:fixed;inset:0;pointer-events:none}
+#fb[hidden]{display:none}
+.anchor{position:absolute;left:50%;top:var(--cy,50%);width:0;height:0}
+.scale{position:absolute;left:0;top:0;transform:scale(var(--s,1));transform-origin:0 0}
+.persp{position:absolute;left:-259.656px;top:-163.274px;width:519.313px;height:326.548px;perspective:1000px}
+.vault,.layer{position:absolute;left:0;top:0;width:519.313px;height:326.548px;transform-style:preserve-3d}
+.vault img,.door img{position:absolute;inset:0;display:block;width:100%;height:100%;max-width:none}
+.t60{transform:translateZ(-17.262px)}.t120{transform:translateZ(-34.525px)}.t180{transform:translateZ(-51.787px)}
+.door{position:absolute;left:170.467px;top:71.207px;width:197.08px;height:184.133px;transform-style:preserve-3d;transform-origin:188.449px 50%}
+.door>div{position:absolute;left:0;top:0;width:197.08px;height:184.133px}
+.door .back{transform:translateZ(-20.14px)}
+.door .wheel{left:25.894px;top:28.771px;width:126.591px;height:126.591px;transform:translateZ(12.947px)}
+.door .wheel img{top:-.46%;height:100.46%}
+.door .axle{left:71.927px;top:74.804px;width:34.525px;height:34.525px}
+.door .a15{transform:translateZ(4.316px)}.door .a30{transform:translateZ(8.631px)}
+</style>
+<script>
+(() => {
+  const qs = new URLSearchParams(location.search);
+  const W = window.WINX = { embed: qs.has('embed'), active: !qs.has('embed'), show: 1, base: null, onRestart: null };
+  W.num = (k, d) => qs.has(k) ? parseFloat(qs.get(k)) : d;
+  W.smokeT = own => W.base === null ? own : W.base + performance.now() / 1000;
+  if (!W.embed) return;
+  W.show = W.num('show', 1);
+  const raf = requestAnimationFrame.bind(window), wait = [];
+  window.requestAnimationFrame = cb => W.active ? raf(cb) : (wait.push(cb), -1);
+  addEventListener('message', e => {
+    const m = e.data;
+    if (!m || m.winx !== 1) return;
+    if ('t' in m) W.base = m.t - performance.now() / 1000;
+    if ('show' in m) W.show = m.show;
+    if (m.restart && W.onRestart) W.onRestart();
+    if ('active' in m) { W.active = m.active; if (W.active) wait.splice(0).forEach(cb => raf(cb)); }
+  });
+  parent.postMessage({ winx: 1, ready: true }, '*');
+})();
+</script>
+</head>
+<body>
+<h1 class="sr">WINX vault</h1>
+<canvas id="gl" role="img" aria-label="A glowing vault in purple smoke. Its wheel turns, the bolts pull back and the round door swings open, then it closes and locks again."></canvas>
+<div id="fb" hidden aria-hidden="true">
+  <div class="anchor"><div class="scale"><div class="persp"><div class="vault">
+    <div class="layer"><img data-k="door-frame" alt=""></div>
+    <div class="layer t60"><img data-k="tunnel-60" alt=""></div>
+    <div class="layer t120"><img data-k="tunnel-120" alt=""></div>
+    <div class="layer t180"><img data-k="tunnel-180" alt=""></div>
+    <div class="door" id="fbDoor">
+      <div class="back"><img data-k="door-back" alt=""></div>
+      <div><img data-k="door-face" alt=""></div>
+      <div class="wheel" id="fbWheel"><img data-k="handwheel" alt=""></div>
+      <div class="axle a15"><img data-k="axle-15" alt=""></div>
+      <div class="axle a30"><img data-k="axle-30" alt=""></div>
+    </div>
+  </div></div></div></div>
+</div>
+
+<script>
+{
+/* ---------- The vault's art, straight from the Figma layers ---------- */
+const SVG = {"door-frame": "<svg preserveAspectRatio=\"none\" overflow=\"visible\" style=\"display: block;\" width=\"519.312\" height=\"326.548\" viewBox=\"0 0 519.312 326.548\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\">\n<g id=\"Door frame\">\n<path id=\"Plate surface\" d=\"M156.657 53.9445H362.656C366.875 53.9445 368.985 56.0543 368.985 60.2741V266.273C368.985 270.493 366.875 272.602 362.656 272.602H156.657C152.437 272.602 150.327 270.493 150.327 266.273V60.2741C150.327 56.0543 152.437 53.9445 156.657 53.9445ZM259.656 85.0169L273.245 86.2052L286.422 89.7353L298.785 95.501L309.959 103.327L319.603 112.971L327.429 124.145L333.194 136.508L336.725 149.685L337.913 163.273L336.725 176.862L333.194 190.039L327.429 202.402L319.603 213.576L309.959 223.22L298.785 231.046L286.422 236.812L273.245 240.342L259.656 241.53L246.068 240.342L232.891 236.812L220.528 231.046L209.353 223.22L199.709 213.576L191.884 202.402L186.118 190.039L182.588 176.862L181.4 163.273L182.588 149.685L186.118 136.508L191.884 124.145L199.709 112.971L209.353 103.327L220.528 95.501L232.891 89.7353L246.068 86.2052L259.656 85.0169Z\" fill-rule=\"evenodd\" clip-rule=\"evenodd\" fill=\"url(#paint0_linear_0_145)\"/>\n<path id=\"Vector\" d=\"M156.657 53.9445H362.656C366.151 53.9445 368.985 56.7783 368.985 60.2741V266.273C368.985 269.769 366.151 272.602 362.656 272.602H156.657C153.161 272.602 150.327 269.769 150.327 266.273V60.2741C150.327 56.7783 153.161 53.9445 156.657 53.9445Z\" stroke-width=\"0.431562\" stroke=\"white\" stroke-opacity=\"0.16\"/>\n<path id=\"Vector_2\" d=\"M161.26 61.4249H358.052C359.959 61.4249 361.505 62.9706 361.505 64.8774V261.67C361.505 263.576 359.959 265.122 358.052 265.122H161.26C159.353 265.122 157.808 263.576 157.808 261.67V64.8774C157.808 62.9706 159.353 61.4249 161.26 61.4249Z\" stroke-width=\"0.287708\" stroke=\"white\" stroke-opacity=\"0.07\"/>\n<path id=\"Vector_3\" d=\"M155.506 57.6847L154.787 58.9304H153.348L152.629 57.6847L153.348 56.4389H154.787L155.506 57.6847Z\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.22\"/>\n<path id=\"Vector_4\" d=\"M155.506 268.862L154.787 270.108H153.348L152.629 268.862L153.348 267.616H154.787L155.506 268.862Z\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.22\"/>\n<path id=\"Vector_5\" d=\"M155.506 57.6847L154.787 58.9305H153.348L152.629 57.6847L153.348 56.4389H154.787L155.506 57.6847Z\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.22\"/>\n<path id=\"Vector_6\" d=\"M366.684 57.6847L365.964 58.9305H364.526L363.806 57.6847L364.526 56.4389H365.964L366.684 57.6847Z\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.22\"/>\n<path id=\"Vector_7\" d=\"M181.903 57.6847L181.184 58.9304H179.745L179.026 57.6847L179.745 56.4389H181.184L181.903 57.6847Z\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.22\"/>\n<path id=\"Vector_8\" d=\"M181.903 268.862L181.184 270.108H179.745L179.026 268.862L179.745 267.616H181.184L181.903 268.862Z\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.22\"/>\n<path id=\"Vector_9\" d=\"M155.506 84.0819L154.787 85.3276H153.348L152.629 84.0819L153.348 82.8361H154.787L155.506 84.0819Z\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.22\"/>\n<path id=\"Vector_10\" d=\"M366.684 84.0819L365.964 85.3276H364.526L363.806 84.0819L364.526 82.8361H365.964L366.684 84.0819Z\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.22\"/>\n<path id=\"Vector_11\" d=\"M208.3 57.6847L207.581 58.9304H206.143L205.423 57.6847L206.143 56.4389H207.581L208.3 57.6847Z\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.22\"/>\n<path id=\"Vector_12\" d=\"M208.3 268.862L207.581 270.108H206.143L205.423 268.862L206.143 267.616H207.581L208.3 268.862Z\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.22\"/>\n<path id=\"Vector_13\" d=\"M155.506 110.479L154.787 111.725H153.348L152.629 110.479L153.348 109.233H154.787L155.506 110.479Z\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.22\"/>\n<path id=\"Vector_14\" d=\"M366.684 110.479L365.964 111.725H364.526L363.806 110.479L364.526 109.233H365.964L366.684 110.479Z\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.22\"/>\n<path id=\"Vector_15\" d=\"M234.698 57.6847L233.978 58.9304H232.54L231.821 57.6847L232.54 56.4389H233.978L234.698 57.6847Z\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.22\"/>\n<path id=\"Vector_16\" d=\"M234.698 268.862L233.978 270.108H232.54L231.821 268.862L232.54 267.616H233.978L234.698 268.862Z\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.22\"/>\n<path id=\"Vector_17\" d=\"M155.506 136.876L154.787 138.122H153.348L152.629 136.876L153.348 135.63H154.787L155.506 136.876Z\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.22\"/>\n<path id=\"Vector_18\" d=\"M366.684 136.876L365.964 138.122H364.526L363.806 136.876L364.526 135.63H365.964L366.684 136.876Z\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.22\"/>\n<path id=\"Vector_19\" d=\"M261.095 57.6847L260.376 58.9304H258.937L258.218 57.6847L258.937 56.4389H260.376L261.095 57.6847Z\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.22\"/>\n<path id=\"Vector_20\" d=\"M261.095 268.862L260.376 270.108H258.937L258.218 268.862L258.937 267.616H260.376L261.095 268.862Z\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.22\"/>\n<path id=\"Vector_21\" d=\"M155.506 163.273L154.787 164.519H153.348L152.629 163.273L153.348 162.028H154.787L155.506 163.273Z\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.22\"/>\n<path id=\"Vector_22\" d=\"M366.684 163.273L365.964 164.519H364.526L363.806 163.273L364.526 162.028H365.964L366.684 163.273Z\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.22\"/>\n<path id=\"Vector_23\" d=\"M287.492 57.6847L286.773 58.9304H285.334L284.615 57.6847L285.334 56.4389H286.773L287.492 57.6847Z\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.22\"/>\n<path id=\"Vector_24\" d=\"M287.492 268.862L286.773 270.108H285.334L284.615 268.862L285.334 267.616H286.773L287.492 268.862Z\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.22\"/>\n<path id=\"Vector_25\" d=\"M155.506 189.671L154.787 190.916H153.348L152.629 189.671L153.348 188.425H154.787L155.506 189.671Z\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.22\"/>\n<path id=\"Vector_26\" d=\"M366.684 189.671L365.964 190.916H364.526L363.806 189.671L364.526 188.425H365.964L366.684 189.671Z\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.22\"/>\n<path id=\"Vector_27\" d=\"M313.889 57.6847L313.17 58.9304H311.731L311.012 57.6847L311.731 56.4389H313.17L313.889 57.6847Z\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.22\"/>\n<path id=\"Vector_28\" d=\"M313.889 268.862L313.17 270.108H311.731L311.012 268.862L311.731 267.616H313.17L313.889 268.862Z\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.22\"/>\n<path id=\"Vector_29\" d=\"M155.506 216.068L154.787 217.314H153.348L152.629 216.068L153.348 214.822H154.787L155.506 216.068Z\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.22\"/>\n<path id=\"Vector_30\" d=\"M366.684 216.068L365.964 217.314H364.526L363.806 216.068L364.526 214.822H365.964L366.684 216.068Z\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.22\"/>\n<path id=\"Vector_31\" d=\"M340.286 57.6847L339.567 58.9304H338.129L337.409 57.6847L338.129 56.4389H339.567L340.286 57.6847Z\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.22\"/>\n<path id=\"Vector_32\" d=\"M340.286 268.862L339.567 270.108H338.129L337.409 268.862L338.129 267.616H339.567L340.286 268.862Z\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.22\"/>\n<path id=\"Vector_33\" d=\"M155.506 242.465L154.787 243.711H153.348L152.629 242.465L153.348 241.219H154.787L155.506 242.465Z\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.22\"/>\n<path id=\"Vector_34\" d=\"M366.684 242.465L365.964 243.711H364.526L363.806 242.465L364.526 241.219H365.964L366.684 242.465Z\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.22\"/>\n<path id=\"Vector_35\" d=\"M366.684 57.6847L365.964 58.9304H364.526L363.806 57.6847L364.526 56.4389H365.964L366.684 57.6847Z\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.22\"/>\n<path id=\"Vector_36\" d=\"M366.684 268.862L365.964 270.108H364.526L363.806 268.862L364.526 267.616H365.964L366.684 268.862Z\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.22\"/>\n<path id=\"Vector_37\" d=\"M155.506 268.862L154.787 270.108H153.348L152.629 268.862L153.348 267.616H154.787L155.506 268.862Z\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.22\"/>\n<path id=\"Vector_38\" d=\"M366.684 268.862L365.964 270.108H364.526L363.806 268.862L364.526 267.616H365.964L366.684 268.862Z\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.22\"/>\n<path id=\"Vector_39\" d=\"M259.656 65.4528L276.643 66.9402L293.114 71.3508L308.567 78.5579L322.535 88.3371L334.593 100.395L344.372 114.363L351.579 129.816L355.989 146.287L357.477 163.273L355.989 180.26L351.579 196.731L344.372 212.184L334.593 226.152L322.535 238.21L308.567 247.989L293.114 255.196L276.643 259.607L259.656 261.094L242.67 259.607L226.199 255.196L210.746 247.989L196.778 238.21L184.72 226.152L174.941 212.184L167.734 196.731L163.323 180.26L161.836 163.273L163.323 146.287L167.734 129.816L174.941 114.363L184.72 100.395L196.778 88.3371L210.746 78.5579L226.199 71.3508L242.67 66.9402L259.656 65.4528Z\" stroke-width=\"0.431562\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.18\"/>\n<path id=\"Vector_40\" d=\"M259.656 76.9611L274.643 78.2731L289.178 82.1657L302.812 88.5241L315.138 97.1553L325.774 107.792L334.406 120.117L340.764 133.752L344.657 148.287L345.969 163.273L344.657 178.26L340.764 192.795L334.406 206.43L325.774 218.755L315.138 229.392L302.812 238.023L289.178 244.381L274.643 248.274L259.656 249.586L244.67 248.274L230.135 244.381L216.5 238.023L204.175 229.392L193.538 218.755L184.907 206.43L178.549 192.795L174.656 178.26L173.344 163.273L174.656 148.287L178.549 133.752L184.907 120.117L193.538 107.792L204.175 97.1553L216.5 88.5241L230.135 82.1657L244.67 78.2731L259.656 76.9611Z\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.12\"/>\n<path id=\"Vector_41\" d=\"M259.656 85.0169L273.245 86.2052L286.422 89.7353L298.784 95.501L309.959 103.327L319.603 112.971L327.429 124.145L333.194 136.508L336.725 149.685L337.913 163.273L336.725 176.862L333.194 190.039L327.429 202.402L319.603 213.576L309.959 223.22L298.784 231.046L286.422 236.812L273.245 240.342L259.656 241.53L246.068 240.342L232.891 236.812L220.528 231.046L209.353 223.22L199.709 213.576L191.884 202.402L186.118 190.039L182.588 176.862L181.4 163.273L182.588 149.685L186.118 136.508L191.884 124.145L199.709 112.971L209.353 103.327L220.528 95.501L232.891 89.7353L246.068 86.2052L259.656 85.0169Z\" stroke-width=\"0.431562\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.24\"/>\n<path id=\"Vector_42\" d=\"M347.119 163.273H354.6\" stroke-width=\"0.431562\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.32\"/>\n<path id=\"Vector_43\" d=\"M348.219 171.021L351.944 171.346\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.15\"/>\n<path id=\"Vector_44\" d=\"M347.209 178.712L350.891 179.359\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.15\"/>\n<path id=\"Vector_45\" d=\"M345.529 186.284L349.142 187.251\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.15\"/>\n<path id=\"Vector_46\" d=\"M343.198 193.678L346.711 194.959\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.15\"/>\n<path id=\"Vector_47\" d=\"M340.229 200.845L343.618 202.425\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.15\"/>\n<path id=\"Vector_48\" d=\"M335.401 207.005L341.88 210.745\" stroke-width=\"0.431562\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.32\"/>\n<path id=\"Vector_49\" d=\"M332.481 214.267L335.545 216.41\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.15\"/>\n<path id=\"Vector_50\" d=\"M327.76 220.418L330.625 222.823\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.15\"/>\n<path id=\"Vector_51\" d=\"M322.52 226.138L325.164 228.782\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.15\"/>\n<path id=\"Vector_52\" d=\"M316.801 231.377L319.206 234.243\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.15\"/>\n<path id=\"Vector_53\" d=\"M310.65 236.098L312.793 239.162\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.15\"/>\n<path id=\"Vector_54\" d=\"M303.388 239.018L307.128 245.497\" stroke-width=\"0.431562\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.32\"/>\n<path id=\"Vector_55\" d=\"M297.228 243.846L298.807 247.235\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.15\"/>\n<path id=\"Vector_56\" d=\"M290.061 246.815L291.341 250.328\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.15\"/>\n<path id=\"Vector_57\" d=\"M282.667 249.146L283.634 252.759\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.15\"/>\n<path id=\"Vector_58\" d=\"M275.095 250.826L275.742 254.509\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.15\"/>\n<path id=\"Vector_59\" d=\"M267.404 251.836L267.729 255.562\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.15\"/>\n<path id=\"Vector_60\" d=\"M259.656 250.737V258.217\" stroke-width=\"0.431562\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.32\"/>\n<path id=\"Vector_61\" d=\"M251.908 251.836L251.583 255.562\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.15\"/>\n<path id=\"Vector_62\" d=\"M244.218 250.826L243.57 254.509\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.15\"/>\n<path id=\"Vector_63\" d=\"M236.645 249.146L235.679 252.759\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.15\"/>\n<path id=\"Vector_64\" d=\"M229.251 246.815L227.971 250.328\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.15\"/>\n<path id=\"Vector_65\" d=\"M222.084 243.846L220.505 247.235\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.15\"/>\n<path id=\"Vector_66\" d=\"M215.925 239.018L212.184 245.497\" stroke-width=\"0.431562\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.32\"/>\n<path id=\"Vector_67\" d=\"M208.663 236.098L206.52 239.162\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.15\"/>\n<path id=\"Vector_68\" d=\"M202.512 231.377L200.106 234.243\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.15\"/>\n<path id=\"Vector_69\" d=\"M196.792 226.138L194.148 228.782\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.15\"/>\n<path id=\"Vector_70\" d=\"M191.553 220.418L188.687 222.823\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.15\"/>\n<path id=\"Vector_71\" d=\"M186.832 214.267L183.768 216.41\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.15\"/>\n<path id=\"Vector_72\" d=\"M183.912 207.005L177.433 210.745\" stroke-width=\"0.431562\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.32\"/>\n<path id=\"Vector_73\" d=\"M179.084 200.845L175.694 202.425\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.15\"/>\n<path id=\"Vector_74\" d=\"M176.115 193.678L172.602 194.959\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.15\"/>\n<path id=\"Vector_75\" d=\"M173.784 186.284L170.171 187.251\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.15\"/>\n<path id=\"Vector_76\" d=\"M172.104 178.712L168.421 179.359\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.15\"/>\n<path id=\"Vector_77\" d=\"M171.094 171.021L167.368 171.346\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.15\"/>\n<path id=\"Vector_78\" d=\"M172.193 163.273H164.713\" stroke-width=\"0.431562\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.32\"/>\n<path id=\"Vector_79\" d=\"M171.094 155.525L167.368 155.2\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.15\"/>\n<path id=\"Vector_80\" d=\"M172.104 147.835L168.421 147.188\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.15\"/>\n<path id=\"Vector_81\" d=\"M173.784 140.263L170.171 139.296\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.15\"/>\n<path id=\"Vector_82\" d=\"M176.115 132.868L172.602 131.588\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.15\"/>\n<path id=\"Vector_83\" d=\"M179.084 125.702L175.694 124.122\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.15\"/>\n<path id=\"Vector_84\" d=\"M183.912 119.542L177.433 115.802\" stroke-width=\"0.431562\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.32\"/>\n<path id=\"Vector_85\" d=\"M186.832 112.28L183.768 110.137\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.15\"/>\n<path id=\"Vector_86\" d=\"M191.553 106.129L188.687 103.724\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.15\"/>\n<path id=\"Vector_87\" d=\"M196.792 100.409L194.148 97.7654\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.15\"/>\n<path id=\"Vector_88\" d=\"M202.512 95.1702L200.106 92.3046\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.15\"/>\n<path id=\"Vector_89\" d=\"M208.663 90.449L206.52 87.3849\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.15\"/>\n<path id=\"Vector_90\" d=\"M215.925 87.5289L212.184 81.0497\" stroke-width=\"0.431562\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.32\"/>\n<path id=\"Vector_91\" d=\"M222.084 82.7009L220.505 79.3117\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.15\"/>\n<path id=\"Vector_92\" d=\"M229.251 79.7317L227.971 76.2188\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.15\"/>\n<path id=\"Vector_93\" d=\"M236.645 77.4015L235.679 73.7879\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.15\"/>\n<path id=\"Vector_94\" d=\"M244.218 75.7213L243.57 72.0386\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.15\"/>\n<path id=\"Vector_95\" d=\"M251.908 74.7114L251.583 70.9856\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.15\"/>\n<path id=\"Vector_96\" d=\"M259.656 75.8103V68.3299\" stroke-width=\"0.431562\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.32\"/>\n<path id=\"Vector_97\" d=\"M267.404 74.7114L267.729 70.9856\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.15\"/>\n<path id=\"Vector_98\" d=\"M275.095 75.7213L275.742 72.0386\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.15\"/>\n<path id=\"Vector_99\" d=\"M282.667 77.4015L283.634 73.7879\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.15\"/>\n<path id=\"Vector_100\" d=\"M290.061 79.7317L291.341 76.2188\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.15\"/>\n<path id=\"Vector_101\" d=\"M297.228 82.7009L298.807 79.3117\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.15\"/>\n<path id=\"Vector_102\" d=\"M303.388 87.5289L307.128 81.0497\" stroke-width=\"0.431562\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.32\"/>\n<path id=\"Vector_103\" d=\"M310.65 90.449L312.793 87.3849\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.15\"/>\n<path id=\"Vector_104\" d=\"M316.801 95.1702L319.206 92.3046\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.15\"/>\n<path id=\"Vector_105\" d=\"M322.52 100.409L325.164 97.7654\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.15\"/>\n<path id=\"Vector_106\" d=\"M327.76 106.129L330.625 103.724\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.15\"/>\n<path id=\"Vector_107\" d=\"M332.481 112.28L335.545 110.137\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.15\"/>\n<path id=\"Vector_108\" d=\"M335.401 119.542L341.88 115.802\" stroke-width=\"0.431562\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.32\"/>\n<path id=\"Vector_109\" d=\"M340.229 125.702L343.618 124.122\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.15\"/>\n<path id=\"Vector_110\" d=\"M343.198 132.868L346.711 131.588\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.15\"/>\n<path id=\"Vector_111\" d=\"M345.529 140.263L349.142 139.296\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.15\"/>\n<path id=\"Vector_112\" d=\"M347.209 147.835L350.891 147.188\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.15\"/>\n<path id=\"Vector_113\" d=\"M348.219 155.525L351.944 155.2\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.15\"/>\n<path id=\"Vector_114\" d=\"M355.989 180.259L351.579 196.731\" stroke-width=\"1.84133\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.03\"/>\n<path id=\"Vector_115\" d=\"M355.989 180.259L351.579 196.731\" stroke-width=\"0.460332\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.185\"/>\n<path id=\"Vector_116\" d=\"M351.579 196.731L344.372 212.183\" stroke-width=\"1.84133\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.075\"/>\n<path id=\"Vector_117\" d=\"M351.579 196.731L344.372 212.183\" stroke-width=\"0.460332\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.453\"/>\n<path id=\"Vector_118\" d=\"M344.372 212.184L334.593 226.152\" stroke-width=\"1.84133\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.11\"/>\n<path id=\"Vector_119\" d=\"M344.372 212.184L334.593 226.152\" stroke-width=\"0.460332\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.668\"/>\n<path id=\"Vector_120\" d=\"M334.593 226.152L322.535 238.21\" stroke-width=\"1.84133\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.133\"/>\n<path id=\"Vector_121\" d=\"M334.593 226.152L322.535 238.21\" stroke-width=\"0.460332\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.806\"/>\n<path id=\"Vector_122\" d=\"M322.535 238.21L308.567 247.989\" stroke-width=\"1.84133\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.14\"/>\n<path id=\"Vector_123\" d=\"M322.535 238.21L308.567 247.989\" stroke-width=\"0.460332\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.85\"/>\n<path id=\"Vector_124\" d=\"M308.566 247.989L293.114 255.196\" stroke-width=\"1.84133\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.131\"/>\n<path id=\"Vector_125\" d=\"M308.566 247.989L293.114 255.196\" stroke-width=\"0.460332\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.795\"/>\n<path id=\"Vector_126\" d=\"M293.114 255.196L276.642 259.607\" stroke-width=\"1.84133\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.107\"/>\n<path id=\"Vector_127\" d=\"M293.114 255.196L276.642 259.607\" stroke-width=\"0.460332\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.647\"/>\n<path id=\"Vector_128\" d=\"M276.643 259.607L259.656 261.094\" stroke-width=\"1.84133\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.07\"/>\n<path id=\"Vector_129\" d=\"M276.643 259.607L259.656 261.094\" stroke-width=\"0.460332\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.425\"/>\n<path id=\"Vector_130\" d=\"M259.657 261.094L242.67 259.607\" stroke-width=\"1.84133\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.025\"/>\n<path id=\"Vector_131\" d=\"M259.657 261.094L242.67 259.607\" stroke-width=\"0.460332\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.153\"/>\n<path id=\"Vector_132\" d=\"M365.245 101.416H349.709C348.438 101.416 347.407 102.447 347.407 103.718V222.829C347.407 224.1 348.438 225.131 349.709 225.131H365.245C366.516 225.131 367.547 224.1 367.547 222.829V103.718C367.547 102.447 366.516 101.416 365.245 101.416Z\" fill=\"#0E0E0F\" stroke-width=\"0.287708\" stroke=\"white\" stroke-opacity=\"0.1\"/>\n<path id=\"Vector_133\" d=\"M361.505 108.609H356.326C355.373 108.609 354.6 109.382 354.6 110.335V138.531C354.6 139.484 355.373 140.257 356.326 140.257H361.505C362.458 140.257 363.231 139.484 363.231 138.531V110.335C363.231 109.382 362.458 108.609 361.505 108.609Z\" fill=\"black\" stroke-width=\"0.431562\" stroke=\"white\" stroke-opacity=\"0.24\"/>\n<path id=\"Vector_134\" d=\"M361.505 186.29H356.326C355.373 186.29 354.6 187.063 354.6 188.016V216.212C354.6 217.165 355.373 217.938 356.326 217.938H361.505C362.458 217.938 363.231 217.165 363.231 216.212V188.016C363.231 187.063 362.458 186.29 361.505 186.29Z\" fill=\"black\" stroke-width=\"0.431562\" stroke=\"white\" stroke-opacity=\"0.24\"/>\n<path id=\"Vector_135\" d=\"M358.915 104.293V222.254\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.18\"/>\n</g>\n<defs>\n<linearGradient id=\"paint0_linear_0_145\" x1=\"150.327\" y1=\"53.9445\" x2=\"368.985\" y2=\"272.602\" gradientUnits=\"userSpaceOnUse\">\n<stop stop-color=\"#161617\"/>\n<stop offset=\"1\" stop-color=\"#080808\"/>\n</linearGradient>\n</defs>\n</svg>", "tunnel-60": "<svg preserveAspectRatio=\"none\" overflow=\"visible\" style=\"display: block;\" width=\"519.312\" height=\"326.548\" viewBox=\"0 0 519.312 326.548\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\">\n<g id=\"Tunnel 60\">\n<path id=\"Vector\" d=\"M259.656 85.0169L273.245 86.2052L286.422 89.7353L298.784 95.501L309.959 103.327L319.603 112.971L327.429 124.145L333.194 136.508L336.725 149.685L337.913 163.273L336.725 176.862L333.194 190.039L327.429 202.402L319.603 213.576L309.959 223.22L298.784 231.046L286.422 236.812L273.245 240.342L259.656 241.53L246.068 240.342L232.891 236.812L220.528 231.046L209.353 223.22L199.709 213.576L191.884 202.402L186.118 190.039L182.588 176.862L181.4 163.273L182.588 149.685L186.118 136.508L191.884 124.145L199.709 112.971L209.353 103.327L220.528 95.501L232.891 89.7353L246.068 86.2052L259.656 85.0169Z\" stroke-width=\"0.345249\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.14\"/>\n</g>\n</svg>", "tunnel-120": "<svg preserveAspectRatio=\"none\" overflow=\"visible\" style=\"display: block;\" width=\"519.312\" height=\"326.548\" viewBox=\"0 0 519.312 326.548\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\">\n<g id=\"Tunnel 120\">\n<path id=\"Vector\" d=\"M259.656 85.0169L273.245 86.2052L286.422 89.7353L298.784 95.501L309.959 103.327L319.603 112.971L327.429 124.145L333.194 136.508L336.725 149.685L337.913 163.273L336.725 176.862L333.194 190.039L327.429 202.402L319.603 213.576L309.959 223.22L298.784 231.046L286.422 236.812L273.245 240.342L259.656 241.53L246.068 240.342L232.891 236.812L220.528 231.046L209.353 223.22L199.709 213.576L191.884 202.402L186.118 190.039L182.588 176.862L181.4 163.273L182.588 149.685L186.118 136.508L191.884 124.145L199.709 112.971L209.353 103.327L220.528 95.501L232.891 89.7353L246.068 86.2052L259.656 85.0169Z\" stroke-width=\"0.345249\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.09\"/>\n</g>\n</svg>", "tunnel-180": "<svg preserveAspectRatio=\"none\" overflow=\"visible\" style=\"display: block;\" width=\"519.312\" height=\"326.548\" viewBox=\"0 0 519.312 326.548\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\">\n<g id=\"Tunnel 180\">\n<path id=\"Vector\" d=\"M259.656 85.0169L273.245 86.2052L286.422 89.7353L298.784 95.501L309.959 103.327L319.603 112.971L327.429 124.145L333.194 136.508L336.725 149.685L337.913 163.273L336.725 176.862L333.194 190.039L327.429 202.402L319.603 213.576L309.959 223.22L298.784 231.046L286.422 236.812L273.245 240.342L259.656 241.53L246.068 240.342L232.891 236.812L220.528 231.046L209.353 223.22L199.709 213.576L191.884 202.402L186.118 190.039L182.588 176.862L181.4 163.273L182.588 149.685L186.118 136.508L191.884 124.145L199.709 112.971L209.353 103.327L220.528 95.501L232.891 89.7353L246.068 86.2052L259.656 85.0169Z\" stroke-width=\"0.345249\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.05\"/>\n</g>\n</svg>", "door-face": "<svg preserveAspectRatio=\"none\" overflow=\"visible\" style=\"display: block;\" width=\"197.08\" height=\"184.133\" viewBox=\"0 0 197.08 184.133\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\">\n<g id=\"Door face\">\n<path id=\"Vector\" d=\"M89.1895 17.8378L103.67 19.2648L117.595 23.4884L130.429 30.3473L141.676 39.5799L150.909 50.8264L157.767 63.661L161.991 77.5861L163.418 92.0664L161.991 106.547L157.767 120.472L150.909 133.306L141.676 144.553L130.429 153.785L117.595 160.644L103.67 164.868L89.1895 166.295L74.7091 164.868L60.7841 160.644L47.9494 153.785L36.7029 144.553L27.4704 133.306L20.6114 120.472L16.3879 106.547L14.9609 92.0664L16.3879 77.5861L20.6114 63.661L27.4704 50.8264L36.7029 39.5799L47.9494 30.3473L60.7841 23.4884L74.7091 19.2648L89.1895 17.8378Z\" fill=\"url(#paint0_linear_0_4)\" stroke-width=\"0.431562\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.3\"/>\n<path id=\"Vector_2\" d=\"M89.1895 25.3182L102.211 26.6014L114.732 30.3991L126.272 36.5676L136.388 44.8679L144.688 54.9838L150.857 66.5237L154.654 79.0447L155.938 92.0664L154.654 105.088L150.857 117.609L144.688 129.149L136.388 139.265L126.272 147.565L114.732 153.734L102.211 157.531L89.1895 158.815L76.1678 157.531L63.6468 153.734L52.1068 147.565L41.991 139.265L33.6906 129.149L27.5222 117.609L23.7244 105.088L22.4413 92.0664L23.7244 79.0447L27.5222 66.5237L33.6906 54.9838L41.991 44.8679L52.1068 36.5676L63.6468 30.3991L76.1678 26.6014L89.1895 25.3182Z\" stroke-width=\"0.345249\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.16\"/>\n<path id=\"Vector_3\" d=\"M89.1895 28.1953L101.65 29.4238L113.633 33.0575L124.675 38.9584L134.354 46.902L142.297 56.5805L148.198 67.6228L151.832 79.6058L153.061 92.0664L151.832 104.527L148.198 116.51L142.297 127.552L134.354 137.231L124.675 145.174L113.633 151.075L101.65 154.709L89.1895 155.938L76.7288 154.709L64.7458 151.075L53.7036 145.174L44.0251 137.231L36.0815 127.552L30.1806 116.51L26.5468 104.527L25.3183 92.0664L26.5468 79.6058L30.1806 67.6228L36.0815 56.5805L44.0251 46.902L53.7036 38.9584L64.7458 33.0575L76.7288 29.4238L89.1895 28.1953Z\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.08\"/>\n<path id=\"Vector_4\" d=\"M121.413 92.0664H149.033\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.11\"/>\n<path id=\"Vector_5\" d=\"M120.314 100.407L146.993 107.554\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.11\"/>\n<path id=\"Vector_6\" d=\"M117.094 108.178L141.014 121.988\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.11\"/>\n<path id=\"Vector_7\" d=\"M111.976 114.853L131.505 134.382\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.11\"/>\n<path id=\"Vector_8\" d=\"M105.301 119.971L119.111 143.891\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.11\"/>\n<path id=\"Vector_9\" d=\"M97.5302 123.191L104.677 149.87\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.11\"/>\n<path id=\"Vector_10\" d=\"M89.1895 124.29V151.91\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.11\"/>\n<path id=\"Vector_11\" d=\"M80.8488 123.191L73.7021 149.87\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.11\"/>\n<path id=\"Vector_12\" d=\"M73.0778 119.971L59.2678 143.891\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.11\"/>\n<path id=\"Vector_13\" d=\"M66.403 114.853L46.8734 134.382\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.11\"/>\n<path id=\"Vector_14\" d=\"M61.2844 108.178L37.3644 121.988\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.11\"/>\n<path id=\"Vector_15\" d=\"M58.0652 100.407L31.386 107.554\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.11\"/>\n<path id=\"Vector_16\" d=\"M56.9662 92.0664H29.3462\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.11\"/>\n<path id=\"Vector_17\" d=\"M58.0652 83.7257L31.386 76.5791\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.11\"/>\n<path id=\"Vector_18\" d=\"M61.2844 75.9548L37.3644 62.1448\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.11\"/>\n<path id=\"Vector_19\" d=\"M66.403 69.2799L46.8734 49.7503\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.11\"/>\n<path id=\"Vector_20\" d=\"M73.0778 64.1614L59.2678 40.2414\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.11\"/>\n<path id=\"Vector_21\" d=\"M80.8488 60.9421L73.7021 34.263\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.11\"/>\n<path id=\"Vector_22\" d=\"M89.1895 59.8431V32.2232\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.11\"/>\n<path id=\"Vector_23\" d=\"M97.5302 60.9421L104.677 34.263\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.11\"/>\n<path id=\"Vector_24\" d=\"M105.301 64.1614L119.111 40.2414\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.11\"/>\n<path id=\"Vector_25\" d=\"M111.976 69.2799L131.505 49.7503\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.11\"/>\n<path id=\"Vector_26\" d=\"M117.094 75.9548L141.014 62.1448\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.11\"/>\n<path id=\"Vector_27\" d=\"M120.314 83.7257L146.993 76.5791\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.11\"/>\n<path id=\"Vector_28\" d=\"M89.1895 61.8571L100.75 64.1559L110.552 70.7041L117.1 80.5063L119.399 92.0664L117.1 103.626L110.552 113.429L100.75 119.977L89.1895 122.276L77.6294 119.977L67.8272 113.429L61.2789 103.626L58.9801 92.0664L61.2789 80.5063L67.8272 70.7041L77.6294 64.1559L89.1895 61.8571Z\" stroke-width=\"0.345249\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.2\"/>\n<path id=\"Vector_29\" d=\"M89.1895 68.4744L98.2177 70.2697L105.871 75.3851L110.986 83.0381L112.781 92.0664L110.986 101.095L105.871 108.748L98.2177 113.863L89.1895 115.658L80.1612 113.863L72.5082 108.748L67.3927 101.095L65.5974 92.0664L67.3927 83.0381L72.5082 75.3851L80.1612 70.2697L89.1895 68.4744Z\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.1\"/>\n<path id=\"Vector_30\" d=\"M161.404 92.0666L160.541 93.5627H158.815L157.952 92.0666L158.815 90.5705H160.541L161.404 92.0666Z\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.28\"/>\n<path id=\"Vector_31\" d=\"M156.038 119.042L155.175 120.535H153.449L152.586 119.042L153.449 117.546H155.175L156.038 119.042Z\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.28\"/>\n<path id=\"Vector_32\" d=\"M140.758 141.909L139.895 143.405H138.169L137.306 141.909L138.169 140.416H139.895L140.758 141.909Z\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.28\"/>\n<path id=\"Vector_33\" d=\"M117.891 157.189L117.028 158.685H115.302L114.439 157.189L115.302 155.693H117.028L117.891 157.189Z\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.28\"/>\n<path id=\"Vector_34\" d=\"M90.9157 162.555L90.0526 164.051H88.3263L87.4632 162.555L88.3263 161.059H90.0526L90.9157 162.555Z\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.28\"/>\n<path id=\"Vector_35\" d=\"M63.9403 157.189L63.0772 158.685H61.3509L60.4878 157.189L61.3509 155.693H63.0772L63.9403 157.189Z\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.28\"/>\n<path id=\"Vector_36\" d=\"M41.0731 141.909L40.21 143.405H38.4838L37.6206 141.909L38.4838 140.416H40.21L41.0731 141.909Z\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.28\"/>\n<path id=\"Vector_37\" d=\"M25.7932 119.042L24.93 120.535H23.2038L22.3407 119.042L23.2038 117.546H24.93L25.7932 119.042Z\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.28\"/>\n<path id=\"Vector_38\" d=\"M20.4273 92.0666L19.5642 93.5627H17.8379L16.9748 92.0666L17.8379 90.5705H19.5642L20.4273 92.0666Z\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.28\"/>\n<path id=\"Vector_39\" d=\"M25.7932 65.0912L24.93 66.5872H23.2038L22.3407 65.0912L23.2038 63.5979H24.93L25.7932 65.0912Z\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.28\"/>\n<path id=\"Vector_40\" d=\"M41.0731 42.2241L40.21 43.7173H38.4838L37.6206 42.2241L38.4838 40.728H40.21L41.0731 42.2241Z\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.28\"/>\n<path id=\"Vector_41\" d=\"M63.9403 26.9435L63.0772 28.4396H61.3509L60.4878 26.9435L61.3509 25.4475H63.0772L63.9403 26.9435Z\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.28\"/>\n<path id=\"Vector_42\" d=\"M90.9157 21.5782L90.0526 23.0743H88.3263L87.4632 21.5782L88.3263 20.0821H90.0526L90.9157 21.5782Z\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.28\"/>\n<path id=\"Vector_43\" d=\"M117.891 26.9435L117.028 28.4396H115.302L114.439 26.9435L115.302 25.4475H117.028L117.891 26.9435Z\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.28\"/>\n<path id=\"Vector_44\" d=\"M140.758 42.2241L139.895 43.7173H138.169L137.306 42.2241L138.169 40.728H139.895L140.758 42.2241Z\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.28\"/>\n<path id=\"Vector_45\" d=\"M156.038 65.0912L155.175 66.5872H153.449L152.586 65.0912L153.449 63.5979H155.175L156.038 65.0912Z\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.28\"/>\n<path id=\"Vector_46\" d=\"M161.991 106.547L157.767 120.472\" stroke-width=\"2.0715\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.029\"/>\n<path id=\"Vector_47\" d=\"M161.991 106.547L157.767 120.472\" stroke-width=\"0.517874\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.2\"/>\n<path id=\"Vector_48\" d=\"M157.767 120.472L150.908 133.307\" stroke-width=\"2.0715\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.085\"/>\n<path id=\"Vector_49\" d=\"M157.767 120.472L150.908 133.307\" stroke-width=\"0.517874\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.577\"/>\n<path id=\"Vector_50\" d=\"M150.908 133.306L141.676 144.553\" stroke-width=\"2.0715\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.124\"/>\n<path id=\"Vector_51\" d=\"M150.908 133.306L141.676 144.553\" stroke-width=\"0.517874\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.844\"/>\n<path id=\"Vector_52\" d=\"M141.676 144.553L130.429 153.785\" stroke-width=\"2.0715\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.14\"/>\n<path id=\"Vector_53\" d=\"M141.676 144.553L130.429 153.785\" stroke-width=\"0.517874\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.949\"/>\n<path id=\"Vector_54\" d=\"M130.43 153.785L117.595 160.644\" stroke-width=\"2.0715\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.129\"/>\n<path id=\"Vector_55\" d=\"M130.43 153.785L117.595 160.644\" stroke-width=\"0.517874\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.874\"/>\n<path id=\"Vector_56\" d=\"M117.595 160.644L103.67 164.868\" stroke-width=\"2.0715\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.093\"/>\n<path id=\"Vector_57\" d=\"M117.595 160.644L103.67 164.868\" stroke-width=\"0.517874\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.631\"/>\n<path id=\"Vector_58\" d=\"M103.67 164.868L89.1895 166.295\" stroke-width=\"2.0715\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.039\"/>\n<path id=\"Vector_59\" d=\"M103.67 164.868L89.1895 166.295\" stroke-width=\"0.517874\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.268\"/>\n<path id=\"Vector_60\" d=\"M151.047 46.0332H189.599C191.188 46.0332 192.477 47.3213 192.477 48.9102V54.6644C192.477 56.2534 191.188 57.5415 189.599 57.5415H151.047C149.458 57.5415 148.17 56.2534 148.17 54.6644V48.9102C148.17 47.3213 149.458 46.0332 151.047 46.0332Z\" stroke-width=\"0.431562\" stroke=\"white\" stroke-opacity=\"0.22\"/>\n<path id=\"Vector_61\" d=\"M151.047 126.591H189.599C191.188 126.591 192.477 127.879 192.477 129.468V135.223C192.477 136.812 191.188 138.1 189.599 138.1H151.047C149.458 138.1 148.17 136.812 148.17 135.223V129.468C148.17 127.879 149.458 126.591 151.047 126.591Z\" stroke-width=\"0.431562\" stroke=\"white\" stroke-opacity=\"0.22\"/>\n<path id=\"Vector_62\" d=\"M185.859 71.9269H191.038C191.991 71.9269 192.764 72.6997 192.764 73.6531V110.48C192.764 111.433 191.991 112.206 191.038 112.206H185.859C184.906 112.206 184.133 111.433 184.133 110.48V73.6531C184.133 72.6997 184.906 71.9269 185.859 71.9269Z\" stroke-width=\"0.431562\" stroke=\"white\" stroke-opacity=\"0.3\"/>\n</g>\n<defs>\n<linearGradient id=\"paint0_linear_0_4\" x1=\"14.9609\" y1=\"17.8378\" x2=\"163.418\" y2=\"166.295\" gradientUnits=\"userSpaceOnUse\">\n<stop stop-color=\"#1C1C1E\"/>\n<stop offset=\"1\" stop-color=\"#090909\"/>\n</linearGradient>\n</defs>\n</svg>", "handwheel": "<svg preserveAspectRatio=\"none\" overflow=\"visible\" style=\"display: block;\" width=\"126.591\" height=\"127.168\" viewBox=\"0 0 126.591 127.168\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\">\n<g id=\"Handwheel\" filter=\"url(#filter0_d_0_6)\">\n<path id=\"Vector\" d=\"M63.2949 20.715L76.6302 22.8267L88.6621 28.9578L98.2083 38.5039L104.339 50.5359L106.451 63.8711L104.339 77.2064L98.2083 89.2383L88.6621 98.7845L76.6302 104.916L63.2949 107.027L49.9597 104.916L37.9277 98.7845L28.3816 89.2383L22.2505 77.2064L20.1388 63.8711L22.2505 50.5359L28.3816 38.5039L37.9277 28.9578L49.9597 22.8267L63.2949 20.715Z\" stroke-width=\"0.719269\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.7\"/>\n<path id=\"Vector_2\" d=\"M63.295 54.0891L69.0434 55.9563L72.5994 60.8473V66.8949L69.0434 71.786L63.295 73.6532L57.5466 71.786L53.9905 66.8949V60.8473L57.5466 55.9563L63.295 54.0891Z\" stroke-width=\"0.575416\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.85\"/>\n<path id=\"Vector_3\" d=\"M63.2949 54.0891V9.20665\" stroke-width=\"1.15083\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.9\"/>\n<path id=\"Vector_4\" d=\"M63.2951 3.16479L66.037 4.74718V7.91196L63.2951 9.49436L60.5533 7.91196V4.74718L63.2951 3.16479Z\" stroke-width=\"0.575416\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.8\"/>\n<path id=\"Vector_5\" d=\"M72.5993 60.847L115.284 46.9795\" stroke-width=\"1.15083\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.9\"/>\n<path id=\"Vector_6\" d=\"M121.029 45.1124L120.373 48.2082L117.361 49.1864L115.01 47.0688L115.669 43.9731L118.679 42.9949L121.029 45.1124Z\" stroke-width=\"0.575416\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.8\"/>\n<path id=\"Vector_7\" d=\"M69.0435 71.7859L95.4263 108.095\" stroke-width=\"1.15083\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.9\"/>\n<path id=\"Vector_8\" d=\"M98.9762 112.983L95.8287 113.314L93.9701 110.753L95.2561 107.862L98.4037 107.531L100.265 110.091L98.9762 112.983Z\" stroke-width=\"0.575416\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.8\"/>\n<path id=\"Vector_9\" d=\"M57.5466 71.7859L31.1638 108.095\" stroke-width=\"1.15083\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.9\"/>\n<path id=\"Vector_10\" d=\"M27.6134 112.983L26.3245 110.091L28.1859 107.531L31.3335 107.862L32.6195 110.753L30.7609 113.314L27.6134 112.983Z\" stroke-width=\"0.575416\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.8\"/>\n<path id=\"Vector_11\" d=\"M53.9907 60.847L11.3064 46.9795\" stroke-width=\"1.15083\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.9\"/>\n<path id=\"Vector_12\" d=\"M5.56063 45.1124L7.9112 42.9949L10.9206 43.9731L11.5795 47.0688L9.2289 49.1864L6.2166 48.2082L5.56063 45.1124Z\" stroke-width=\"0.575416\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.8\"/>\n<path id=\"Vector_13\" d=\"M63.2949 66.4605C64.725 66.4605 65.8843 65.3012 65.8843 63.8711C65.8843 62.4411 64.725 61.2818 63.2949 61.2818C61.8649 61.2818 60.7056 62.4411 60.7056 63.8711C60.7056 65.3012 61.8649 66.4605 63.2949 66.4605Z\" fill=\"white\"/>\n</g>\n<defs>\n<filter id=\"filter0_d_0_6\" x=\"-2.87708\" y=\"-2.30088\" width=\"132.346\" height=\"132.346\" filterUnits=\"userSpaceOnUse\" color-interpolation-filters=\"sRGB\">\n<feFlood flood-opacity=\"0\" result=\"BackgroundImageFix\"/>\n<feColorMatrix in=\"SourceAlpha\" type=\"matrix\" values=\"0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0\" result=\"hardAlpha\"/>\n<feOffset/>\n<feGaussianBlur stdDeviation=\"1.43854\"/>\n<feColorMatrix type=\"matrix\" values=\"0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.45 0\"/>\n<feBlend mode=\"normal\" in2=\"BackgroundImageFix\" result=\"effect1_dropShadow_0_6\"/>\n<feBlend mode=\"normal\" in=\"SourceGraphic\" in2=\"effect1_dropShadow_0_6\" result=\"shape\"/>\n</filter>\n</defs>\n</svg>", "axle-15": "<svg preserveAspectRatio=\"none\" overflow=\"visible\" style=\"display: block;\" width=\"34.5249\" height=\"34.5249\" viewBox=\"0 0 34.5249 34.5249\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\">\n<g id=\"Axle 15\">\n<path id=\"Vector\" d=\"M17.2618 4.60258L24.702 7.01932L29.3024 13.3489V21.1745L24.702 27.5041L17.2618 29.9209L9.82171 27.5041L5.22126 21.1745V13.3489L9.82171 7.01932L17.2618 4.60258Z\" stroke-width=\"0.431562\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.25\"/>\n</g>\n</svg>", "axle-30": "<svg preserveAspectRatio=\"none\" overflow=\"visible\" style=\"display: block;\" width=\"34.5249\" height=\"34.5249\" viewBox=\"0 0 34.5249 34.5249\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\">\n<g id=\"Axle 30\">\n<path id=\"Vector\" d=\"M17.2618 4.60258L24.702 7.01932L29.3024 13.3489V21.1745L24.702 27.5041L17.2618 29.9209L9.82171 27.5041L5.22126 21.1745V13.3489L9.82171 7.01932L17.2618 4.60258Z\" stroke-width=\"0.431562\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.35\"/>\n</g>\n</svg>", "door-back": "<svg preserveAspectRatio=\"none\" overflow=\"visible\" width=\"197.08\" height=\"184.133\" viewBox=\"0 0 197.08 184.133\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\"><g id=\"Door back\">\n<path id=\"Vector\" d=\"M89.1895 17.8378L103.67 19.2648L117.595 23.4884L130.429 30.3473L141.676 39.5799L150.909 50.8264L157.767 63.661L161.991 77.5861L163.418 92.0664L161.991 106.547L157.767 120.472L150.909 133.306L141.676 144.553L130.429 153.785L117.595 160.644L103.67 164.868L89.1895 166.295L74.7091 164.868L60.7841 160.644L47.9494 153.785L36.7029 144.553L27.4704 133.306L20.6114 120.472L16.3879 106.547L14.9609 92.0664L16.3879 77.5861L20.6114 63.661L27.4704 50.8264L36.7029 39.5799L47.9494 30.3473L60.7841 23.4884L74.7091 19.2648L89.1895 17.8378Z\" fill=\"url(#paint0_linear_0_4)\" stroke-width=\"0.345249\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.1\"/>\n<path id=\"Vector_2\" d=\"M89.1895 25.3182L102.211 26.6014L114.732 30.3991L126.272 36.5676L136.388 44.8679L144.688 54.9838L150.857 66.5237L154.654 79.0447L155.938 92.0664L154.654 105.088L150.857 117.609L144.688 129.149L136.388 139.265L126.272 147.565L114.732 153.734L102.211 157.531L89.1895 158.815L76.1678 157.531L63.6468 153.734L52.1068 147.565L41.991 139.265L33.6906 129.149L27.5222 117.609L23.7244 105.088L22.4413 92.0664L23.7244 79.0447L27.5222 66.5237L33.6906 54.9838L41.991 44.8679L52.1068 36.5676L63.6468 30.3991L76.1678 26.6014L89.1895 25.3182Z\" stroke-width=\"0.287708\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke=\"white\" stroke-opacity=\"0.05\"/>\n</g><defs>\n<linearGradient id=\"paint0_linear_0_4\" x1=\"14.9609\" y1=\"17.8378\" x2=\"163.418\" y2=\"166.295\" gradientUnits=\"userSpaceOnUse\">\n<stop stop-color=\"#0F0F10\"/>\n<stop offset=\"1\" stop-color=\"#050505\"/>\n</linearGradient>\n</defs></svg>"};
+const hex = h => { if (h.length === 3) h = h.replace(/./g, c => c + c); return [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16) / 255); };
+
+/* ---------- Light settings, from the butterfly visual, calmed for a solid object ---------- */
+const P = {
+  glow: 1.1, soft: 0.18, aberration: 0.4, cycleSeconds: 8,
+  smoke: 0.7, smokeLife: 1.1, bgSmoke: 1, mist: 1, mirror: 1, depth: 1000,
+  colorA: '#40f2ff', colorB: '#615cff', colorC: '#ff4dd9',
+};
+const COLS = [P.colorA, P.colorB, P.colorC].map(c => hex(c.slice(1)));
+function palette(t) {
+  const x = (((t % 1) + 1) % 1) * 3, s = Math.floor(x), f0 = x - s, f = f0 * f0 * (3 - 2 * f0);
+  const a = COLS[s % 3], b = COLS[(s + 1) % 3];
+  return a.map((c, i) => c + (b[i] - c) * f);
+}
+
+/* ---------- Motion, from the Figma timeline (7.164561 s) ---------- */
+// Figma: the wheel turns -300deg, then the 12 bolts pull in to 42% of their length,
+// then the door swings 100deg on its hinge. Figma snaps back to closed at the loop;
+// here the door closes, the bolts go home and the wheel turns back before it loops.
+function bezier(x1, y1, x2, y2) {
+  const cx = 3 * x1, bx = 3 * (x2 - x1) - cx, ax = 1 - cx - bx;
+  const cy = 3 * y1, by = 3 * (y2 - y1) - cy, ay = 1 - cy - by;
+  const sx = t => ((ax * t + bx) * t + cx) * t, sy = t => ((ay * t + by) * t + cy) * t;
+  const dx = t => (3 * ax * t + 2 * bx) * t + cx;
+  return x => {
+    if (x <= 0) return 0;
+    if (x >= 1) return 1;
+    let t = x;
+    for (let i = 0; i < 8; i++) { const e = sx(t) - x, d = dx(t); if (Math.abs(e) < 1e-6) return sy(t); if (Math.abs(d) < 1e-6) break; t -= e / d; }
+    let lo = 0, hi = 1; t = x;
+    for (let i = 0; i < 24; i++) { if (sx(t) < x) lo = t; else hi = t; t = (lo + hi) / 2; }
+    return sy(t);
+  };
+}
+const inOut = bezier(0.42, 0, 0.58, 1);           // CSS ease-in-out, as in Figma
+const swing = bezier(0.55, 0, 0.25, 1);           // the door's own curve
+const shut = bezier(0.75, 0, 0.45, 1);            // the same curve played backwards
+const FIG = 7.164561, LOOP = 12.1;
+const tween = (t, a, b, v0, v1, e) => t <= a ? v0 : t >= b ? v1 : v0 + (v1 - v0) * e((t - a) / (b - a));
+function vaultAt(sec) {
+  const t = WINX.num('hold', 0) ? Math.min(Math.max(sec, 0), FIG - 1e-3) : ((sec % LOOP) + LOOP) % LOOP;
+  if (t < FIG) return {
+    wheel: tween(t, 0.08375 * FIG, 0.33498 * FIG, 0, -300, inOut),
+    bolt: tween(t, 0.29311 * FIG, 0.40477 * FIG, 1, 0.42, inOut),
+    door: tween(t, 0.41873 * FIG, 0.80954 * FIG, 0, 100, swing),
+  };
+  return {
+    door: tween(t, 7.3, 9.1, 100, 0, shut),
+    bolt: tween(t, 9.2, 10.0, 0.42, 1, inOut),
+    wheel: tween(t, 9.6, 11.4, -300, 0, inOut),
+  };
+}
+const CLOSED = { wheel: 0, bolt: 1, door: 0 };
+
+/* ---------- Layout ---------- */
+const canvas = document.getElementById('gl');
+const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+const still = () => reduce.matches || location.hash === '#still';
+let S = 1, CX = 0, CY = 0;     // design px to CSS px, vault centre in CSS px
+function layout() {
+  const w = innerWidth, h = innerHeight;
+  // The Figma frame is 412 x 915 with the vault in the middle; on wide screens let it grow a little.
+  S = Math.min(w / 412, h / 760);
+  CX = w / 2; CY = h / 2 - (w > h ? 20 * S : 0);
+  const fb = document.getElementById('fb');
+  fb.style.setProperty('--s', S); fb.style.setProperty('--cy', CY + 'px');
+  document.body.style.setProperty('--hz', ((CY + 70 * S) / h * 100) + '%');
+}
+layout();
+const svgUrl = k => URL.createObjectURL(new Blob([SVG[k]], { type: 'image/svg+xml' }));
+
+const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, premultipliedAlpha: false, powerPreference: 'high-performance' });
+if (!gl) fallback(); else run();
+
+/* ---------- No WebGL2: the Figma vault in CSS 3D ---------- */
+function fallback() {
+  canvas.hidden = true;
+  document.body.classList.add('nogl');
+  const fb = document.getElementById('fb');
+  fb.querySelectorAll('img').forEach(i => { i.src = svgUrl(i.dataset.k); });
+  fb.hidden = false;
+  const door = document.getElementById('fbDoor'), wheel = document.getElementById('fbWheel');
+  let t0 = performance.now();
+  const tick = now => {
+    const v = still() ? CLOSED : vaultAt((now - t0) / 1000);
+    door.style.transform = `rotateY(${v.door}deg)`;
+    wheel.style.transform = `translateZ(12.947px) rotateZ(${v.wheel}deg)`;
+    if (!still()) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+  addEventListener('resize', layout);
+}
+
+function run() {
+const D2R = Math.PI / 180;
+/* ---------- Shaders ---------- */
+const VS_FULL = `#version 300 es
+in vec2 aP;
+void main(){ gl_Position = vec4(aP * 2. - 1., 0., 1.); }`;
+const NOISE = `
+float hash12(vec2 p){
+  uvec2 q = uvec2(p + 4096.);
+  uint h = (q.x * 1597334677u) ^ (q.y * 3812015801u);
+  h = (h ^ (h >> 16u)) * 2246822519u;
+  h ^= h >> 13u;
+  return float(h) * (1. / 4294967295.);
+}
+float vnoise(vec2 p){
+  vec2 i = floor(p), f = fract(p), u = f * f * (3. - 2. * f);
+  return mix(mix(hash12(i), hash12(i + vec2(1, 0)), u.x), mix(hash12(i + vec2(0, 1)), hash12(i + vec2(1, 1)), u.x), u.y);
+}
+float fbm(vec2 p){ float s = 0., a = .5; for (int i = 0; i < 3; i++) { s += a * vnoise(p); p = p * 2.03 + vec2(17.1, 9.2); a *= .5; } return s; }
+`;
+
+// The vault as a solid steel object, built from the Figma layers' sizes (design px, centred
+// on the vault, y down, z toward the viewer) and ray marched. Same camera as before: CSS
+// perspective 1000 px from the perspective origin. It is lit by the room around it: the
+// smoky wall above, the floor and its bright edge below, the coloured smoke behind it, and
+// the light inside once the door opens.
+const FS_VAULT = `#version 300 es
+precision highp float;
+uniform vec2 uRes;
+uniform vec2 uVO;       // vault origin (Figma frame 0,0), device px, y down
+uniform float uK;       // device px per design px
+uniform vec3 uEye;      // the eye, vault-centre space
+uniform vec4 uRect;     // device px, y down: where the vault can be
+uniform vec4 uM;        // door angle, wheel angle (deg), bolt reach 0..1, open 0..1
+uniform float uUnlock;  // how far the wheel has turned, 0..1
+uniform vec3 uLight;    // the colour the smoke is lit with right now
+layout(location = 0) out vec4 oS;
+layout(location = 1) out vec4 oE;
+${NOISE}
+const float HX = 99.26;          // the hinge line (Figma: door x 188.449)
+float dc, ds, wc, ws;
+
+float sdRoundBox(vec3 p, vec3 b, float r){ vec3 q = abs(p) - b + r; return length(max(q, 0.)) + min(max(q.x, max(q.y, q.z)), 0.) - r; }
+float ext(float d2, float z, float z0, float z1, float rr){
+  vec2 w = vec2(d2 + rr, abs(z - (z0 + z1) * .5) - (z1 - z0) * .5 + rr);
+  return min(max(w.x, w.y), 0.) + length(max(w, 0.)) - rr;
+}
+float sdCapsule(vec3 p, vec3 a, vec3 b, float r){ vec3 pa = p - a, ba = b - a; float h = clamp(dot(pa, ba) / dot(ba, ba), 0., 1.); return length(pa - ba * h) - r; }
+float sdOct(vec2 p, float r){
+  const vec3 k = vec3(-.9238795325, .3826834323, .4142135623);
+  p = abs(p);
+  p -= 2. * min(dot(vec2(k.x, k.y), p), 0.) * vec2(k.x, k.y);
+  p -= 2. * min(dot(vec2(-k.x, k.y), p), 0.) * vec2(-k.x, k.y);
+  p -= vec2(clamp(p.x, -k.z * r, k.z * r), r);
+  return length(p) * sign(p.y);
+}
+float sdHex(vec2 p, float r){
+  const vec3 k = vec3(-.866025404, .5, .577350269);
+  p = abs(p);
+  p -= 2. * min(dot(k.xy, p), 0.) * k.xy;
+  p -= vec2(clamp(p.x, -k.z * r, k.z * r), r);
+  return length(p) * sign(p.y);
+}
+vec2 rot(vec2 p, float a){ float c = cos(a), s = sin(a); return vec2(c * p.x - s * p.y, s * p.x + c * p.y); }
+vec2 opU(vec2 a, vec2 b){ return a.x < b.x ? a : b; }
+// Into the door's own space (CSS rotateY about the hinge line, undone)
+vec3 toDoor(vec3 p){ vec3 q = p - vec3(HX, 0., 0.); return vec3(q.x * dc - q.z * ds, q.y, q.x * ds + q.z * dc) + vec3(HX, 0., 0.); }
+
+// Materials: 1 plate steel, 2 door steel, 3 polished steel, 4 inside
+vec2 frameMap(vec3 p){
+  float box = sdRoundBox(p - vec3(0., 0., -75.), vec3(109.33, 109.33, 75.), 6.3);
+  float r = length(p.xy);
+  float hole = max(max(r - 78.26 - max(p.z + 1.6, 0.), p.z - 5.), -55.5 - p.z);   // tunnel, chamfered lip
+  float cav = max(max(r - 96., p.z + 54.66), -135. - p.z);                       // the room behind it
+  float body = max(box, -min(hole, cav));
+  vec2 res = vec2(body, (p.z < -1. && r < 97.) ? 4. : 1.);
+  // rivets: 32 round heads round the plate, every 26.4 px as in Figma
+  vec3 q = p; q.y = abs(q.y) - 105.59; q.x -= 26.397 * clamp(floor(q.x / 26.397 + .5), -4., 4.);
+  float rv = length(q - vec3(0., 0., -1.)) - 2.1;
+  q = p; q.x = abs(q.x) - 105.59; q.y -= 26.397 * clamp(floor(q.y / 26.397 + .5), -3., 3.);
+  rv = min(rv, length(q - vec3(0., 0., -1.)) - 2.1);
+  res = opU(res, vec2(rv, 3.));
+  // hinge plate and the fixed hinge barrels
+  res = opU(res, vec2(sdRoundBox(p - vec3(97.83, 0., 0.), vec3(10.07, 61.86, 2.6), 1.2), 1.));
+  float yb = abs(p.y), rb = length(p.xz - vec2(HX, 0.)) - 5.4;
+  res = opU(res, vec2(min(max(rb, abs(yb - 58.2) - 3.), max(rb, yb - 22.6)), 3.));
+  return res;
+}
+vec2 doorMap(vec3 p){
+  vec3 q = toDoor(p);
+  float r = length(q.xy);
+  // the door: a thick round slab with a raised outer lip and a raised centre
+  float d = ext(r - 74.23, q.z, -20.14, 0., .9);
+  d = min(d, max(ext(r - 74.23, q.z, -1., 1.6, .6), 66.75 - r));
+  d = min(d, ext(r - 30.21, q.z, -1., 1.3, .5));
+  vec2 res = vec2(d, 2.);
+  // twelve round bolts that slide out of the rim into the frame
+  float a = atan(q.y, q.x), k = floor((a - .2618) / .5236 + .5);
+  vec2 bq = rot(q.xy, -(.2618 + k * .5236));
+  res = opU(res, vec2(sdCapsule(vec3(bq, q.z), vec3(57.5, 0., -10.07), vec3(57.5 + 32.3 * uM.z, 0., -10.07), 3.7), 2.));
+  // hub: two octagonal steps (Figma's two axle layers) and a shaft
+  float hub = min(ext(sdOct(q.xy, 12.66), q.z, -1., 4.32, .5), ext(sdOct(q.xy, 10.4), q.z, 4., 8.63, .5));
+  hub = min(hub, ext(r - 5., q.z, 8., 13., .3));
+  // hinge arms and their barrels
+  float yb = abs(q.y);
+  float arm = sdRoundBox(vec3(q.x - 77., yb - 38.85, q.z - 2.6), vec3(22.3, 7., 2.6), 1.5);
+  float bar = max(length(q.xz - vec2(HX, 0.)) - 5.4, abs(yb - 38.85) - 15.6);
+  res = opU(res, vec2(min(hub, min(arm, bar)), 3.));
+  // the handwheel: ring, five spokes with grips, a hex nut and a domed cap
+  vec2 w = vec2(q.x * wc + q.y * ws, -q.x * ws + q.y * wc);
+  float z = q.z - 12.947;
+  float ring = length(vec2(length(w) - 43.16, z)) - 2.4;
+  float kw = floor((atan(w.y, w.x) + 1.5708) / 1.2566 + .5);
+  vec2 sp = rot(w, -(-1.5708 + kw * 1.2566));
+  float spoke = sdCapsule(vec3(sp, z), vec3(9., 0., 0.), vec3(54., 0., 0.), 1.9);
+  float knob = sdCapsule(vec3(sp, z), vec3(55.5, 0., 0.), vec3(61., 0., 0.), 3.3);
+  float nut = ext(sdHex(w, 9.78), q.z, 10., 15.6, .6);
+  float cap = length(vec3(w, q.z - 15.4)) - 3.;
+  res = opU(res, vec2(min(min(ring, spoke), min(knob, min(nut, cap))), 3.));
+  return res;
+}
+vec2 map(vec3 p){
+  vec2 res = frameMap(p);
+  float bnd = length(toDoor(p) - vec3(18., 0., -2.)) - 104.;   // only look at the door near it
+  if (bnd < res.x) res = opU(res, doorMap(p));
+  return res;
+}
+vec3 normal(vec3 p){
+  const vec2 e = vec2(.12, -.12);
+  return normalize(e.xyy * map(p + e.xyy).x + e.yyx * map(p + e.yyx).x + e.yxy * map(p + e.yxy).x + e.xxx * map(p + e.xxx).x);
+}
+float shadow(vec3 ro, vec3 rd){
+  float res = 1., t = .6;
+  for (int i = 0; i < 28; i++) {
+    float h = map(ro + rd * t).x;
+    res = min(res, 9. * h / t);
+    t += clamp(h, .5, 14.);
+    if (res < .02 || t > 170.) break;
+  }
+  return clamp(res, 0., 1.);
+}
+float occl(vec3 p, vec3 n){
+  float o = 0., s = 1.;
+  for (int i = 1; i <= 5; i++) { float h = .7 + 1.5 * float(i); o += (h - map(p + n * h).x) * s; s *= .72; }
+  return clamp(1. - o * .05, 0., 1.);
+}
+// The room as the steel sees it in reflections
+vec3 room(vec3 d, float r){
+  float w = .012 + r * r * .7;
+  vec3 c = vec3(.032, .026, .055) * (1. + .6 * max(-d.y, 0.));
+  c += uLight * .11 * smoothstep(.3, -1., d.z) * smoothstep(.7, -.3, d.y);        // lit smoke behind
+  float fl = smoothstep(-w, w, d.y - .03);
+  c = mix(c, vec3(.03, .026, .045), fl);                                           // the floor
+  c += vec3(.36, .34, .44) * .3 * exp(-abs(d.y - .03) / w) * smoothstep(.4, -.5, d.z);           // its bright edge
+  return c * mix(1., .35, smoothstep(-.1, .9, d.z));                               // the dark side, toward us
+}
+vec3 lit(vec3 n, vec3 v, vec3 l, vec3 c, vec3 kd, vec3 F0, float r){
+  float nl = max(dot(n, l), 0.);
+  vec3 h = normalize(l + v);
+  float a = r * r, a2 = a * a, nh = max(dot(n, h), 0.), dd = nh * nh * (a2 - 1.) + 1.;
+  float D = a2 / (3.14159 * dd * dd);
+  vec3 F = F0 + (1. - F0) * pow(1. - max(dot(v, h), 0.), 5.);
+  return (kd * nl + F * D * .25 * nl) * c;
+}
+float line(float x, float w){ float f = .6 / uK; return 1. - smoothstep(w * .5, w * .5 + f, abs(x)); }
+
+void main(){
+  vec2 top = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);
+  if (top.x < uRect.x || top.y < uRect.y || top.x > uRect.z || top.y > uRect.w) discard;
+  float da = radians(uM.x), wa = radians(uM.y);
+  dc = cos(da); ds = sin(da); wc = cos(wa); ws = sin(wa);
+  vec2 s = (top - uVO) / uK - vec2(259.656, 163.274);
+  vec3 ro = uEye, rd = normalize(vec3(s, 0.) - ro);
+  float t = (ro.z - 200.) / -rd.z, tMax = (ro.z + 160.) / -rd.z;
+  float eps = .3 / uK, best = 1e9, tb = t, hitA = 0.;
+  vec2 h = vec2(1e9, 0.), hb = h;
+  for (int i = 0; i < 200; i++) {
+    h = map(ro + rd * t);
+    if (h.x < best) { best = h.x; tb = t; hb = h; }
+    if (h.x < eps) { hitA = 1.; break; }
+    t += h.x * .8;
+    if (t > tMax) break;
+  }
+  // Near misses become a soft edge, so the outline is smooth
+  if (hitA < .5) { hitA = 1. - smoothstep(eps, 1.4 / uK, best); if (hitA <= 0.) discard; t = tb; h = hb; }
+  vec3 p = ro + rd * t, n = normal(p), v = -rd;
+  float mat = h.y;
+
+  vec3 alb; float rough, metal = 1.; vec3 emi = vec3(0.);
+  float g = 0.;    // engraving
+  if (mat < 1.5) {
+    // Plate: dark brushed steel, brushed side to side
+    float br = fbm(vec2(p.x * .02, p.y * 1.4));
+    alb = vec3(.19, .187, .204) * (.82 + .36 * br); rough = .42 + (br - .5) * .16;
+    float r = length(p.xy);
+    if (p.z > -.6 && r > 79.) {
+      // the dial from the Figma frame: two rings, a tick every 5 degrees, longer every 30
+      float ad = degrees(atan(p.y, p.x));
+      g = max(line(r - 97.82, .45), line(r - 86.31, .45));
+      float t5 = abs(fract(ad / 5. + .5) - .5) * 5. * .01745 * r, t30 = abs(fract(ad / 30. + .5) - .5) * 30. * .01745 * r;
+      g = max(g, line(t5, .45) * step(84.6, r) * step(r, 88.));
+      g = max(g, line(t30, .6) * step(82.4, r) * step(r, 90.3));
+      g = max(g, line(max(abs(p.x), abs(p.y)) - 101.85, .45) * step(r, 140.));     // the inset square
+      // Figma's arc, lower right: seven dark glass windows set into the plate
+      if (r > 90.4 && r < 95.6 && ad > 10. && ad < 100.) {
+        float sg = (ad - 10.) / (90. / 7.), fr = fract(sg);
+        float lamp = smoothstep(.06, .14, fr) * smoothstep(.94, .86, fr) * smoothstep(90.4, 91., r) * smoothstep(95.6, 95., r);
+        alb = mix(alb, vec3(.02), lamp); rough = mix(rough, .08, lamp);
+        g = max(g, (1. - lamp) * .6);
+      }
+    }
+  } else if (mat < 2.5) {
+    // Door: brushed in circles
+    vec3 q = toDoor(p);
+    float r = length(q.xy), a = atan(q.y, q.x);
+    float br = fbm(vec2(r * .9, a * 2.5));
+    alb = vec3(.21, .206, .222) * (.8 + .4 * br); rough = .36 + (br - .5) * .16;
+    if (q.z > -.5 && r < 74.) {
+      g = max(line(r - 63.87, .4), line(r - 23.59, .4));
+      float ra = abs(fract(a / .19635 + .5) - .5) * .19635 * r;                     // 32 radial lines
+      g = max(g, line(ra, .35) * step(32.22, r) * step(r, 59.84));
+    }
+  } else if (mat < 3.5) {
+    alb = vec3(.46, .46, .48); rough = .2;                                             // polished steel
+  } else {
+    // Inside: darker, rougher steel with the tunnel's three rings
+    alb = vec3(.09, .088, .095); rough = .4;
+    g = max(max(line(p.z + 17.26, .8), line(p.z + 34.53, .8)), line(p.z + 51.79, .8)) * step(length(p.xy), 80.);
+  }
+  alb *= 1. - .75 * g; rough = min(rough + .25 * g, 1.);
+
+  float occ = occl(p, n);
+  vec3 F0 = mix(vec3(.04), alb, metal), kd = alb * (mat > 2.5 && mat < 3.5 ? .16 : .5);
+  vec3 col = kd * mix(vec3(.07, .06, .11), vec3(.045, .04, .07), n.y * .5 + .5) * occ * 2.7;  // the room's own light
+  vec3 l1 = normalize(vec3(-.25, -1., .55));
+  col += lit(n, v, l1, vec3(.64, .6, .86) * 2.7, kd, F0, rough) * shadow(p + n * .4, l1) * occ;   // soft light from above
+  col += lit(n, v, normalize(vec3(.2, -.5, -1.)), mix(uLight, vec3(.6, .56, .78), .8) * .4, kd, F0, rough) * occ;        // coloured smoke behind
+  col += lit(n, v, normalize(vec3(0., 1., .35)), vec3(.2, .17, .3) * .45, kd, F0, rough) * occ;    // bounce from the floor
+  if (uM.w > .001) {
+    vec3 ld = vec3(0., 0., -112.) - p; float dl = length(ld); ld /= dl;     // the glow at the back of the vault
+    col += lit(n, v, ld, uLight * uM.w * 3.2 / (1. + dl * dl / 6400.), kd, F0, rough);           // light inside
+  }
+  vec3 F = F0 + (1. - F0) * pow(1. - max(dot(n, v), 0.), 5.);
+  col += room(reflect(rd, n), rough) * F * occ;
+  if (mat < 1.5 && length(p.xy) < 80.5 && p.z < .5) col *= .3;   // the lip of the opening, deep in the seam
+  // Inside, the light fills the haze; the back of the room glows
+  if (mat > 3.5 && uM.w > .001) {
+    float t0 = ro.z / -rd.z, inside = max(t - t0, 0.);
+    float rr = dot(p.xy, p.xy), back = smoothstep(-100., -134., p.z);
+    vec3 hot = mix(uLight, vec3(1.), .35);
+    emi += uM.w * (uLight * .22 * (1. - exp(-inside / 55.))               // glowing haze filling the tunnel
+               + back * (hot * 1.5 * exp(-rr / 1400.) + uLight * .55 * exp(-rr / 5000.)));   // the bright core and its spread
+  }
+  col += emi;
+  vec3 spark = max(col - .95, 0.) * .12;     // bright glints bloom a little, as in a lens
+  col = 1. - exp(-col * 1.15);
+  oS = vec4(col * hitA, hitA);
+  oE = vec4((emi + spark) * hitA, hitA);
+}`;
+
+// Smoke: density the vault's light feeds, carried by a curling noise field that drifts upward.
+const FS_SMOKE = `#version 300 es
+precision highp float;
+uniform sampler2D uPrev, uE;
+uniform vec2 uSim, uCanvas;
+uniform vec4 uS;      // dt, time, K, decay
+uniform vec3 uTint;
+uniform float uFeed;
+out vec4 o;
+${NOISE}
+void main(){
+  float dt = uS.x, t = uS.y, K = uS.z;
+  vec2 uv = gl_FragCoord.xy / uSim;
+  vec2 cpx = vec2(uv.x, 1. - uv.y) * uCanvas / K;
+  vec2 q = cpx / 120. + vec2(t * .05, t * .16);
+  float e = .3;
+  vec2 curl = vec2(fbm(q + vec2(0., e)) - fbm(q - vec2(0., e)), fbm(q - vec2(e, 0.)) - fbm(q + vec2(e, 0.))) / (2. * e);
+  vec2 vel = curl * 70. + vec2(0., -24.);
+  vec2 back = vec2(vel.x, -vel.y) * K / uCanvas * dt;
+  vec2 src = uv - back, tx = 1. / uSim;
+  vec3 d = texture(uPrev, src).rgb;
+  vec3 n = texture(uPrev, src + vec2(tx.x, 0.)).rgb + texture(uPrev, src - vec2(tx.x, 0.)).rgb
+         + texture(uPrev, src + vec2(0., tx.y)).rgb + texture(uPrev, src - vec2(0., tx.y)).rgb;
+  d = mix(d, n * .25, clamp(dt * 9., 0., .6));
+  d = max(d * uS.w - dt * .5, 0.);
+  // Fed by the light pouring out of the vault, broken into wisps
+  vec3 ls = textureLod(uE, uv, 2.).rgb * .6 + textureLod(uE, uv, 4.).rgb * 1.6;
+  float a = dot(ls, vec3(.33));
+  float wisp = .35 + 1.1 * fbm(cpx / 34. + vec2(t * .3, -t * .55));
+  d += uTint * a * uFeed * mix(1., wisp, .6) * dt;
+  o = vec4(min(d, vec3(3.)), 1.);
+}`;
+
+// The room from the butterfly visual: smoky wall, wet mirror floor, the light the vault gives
+// off blooming into the smoke, and the vault laid in.
+const FS_MAIN = `#version 300 es
+precision highp float;
+uniform sampler2D uS, uE, uSmoke;
+uniform vec2 uRes;
+uniform vec4 uA;      // time, K, fade, open
+uniform vec2 uC;      // vault centre, device px, y down
+uniform vec2 uVO;     // vault origin, device px, y down
+uniform vec4 uBox;    // where the vault's light can reach, device px, y down
+uniform float uFoot;  // where the vault meets the floor, device px, y down
+uniform vec4 uB;      // glow, aberration, -, cycle seconds
+uniform vec4 uD;      // soft focus, smoke, background smoke, mist
+uniform float uMirror;
+uniform vec3 uBg, uLight;
+uniform vec2 uRayC;   // where the glow sits on screen, device px, y down
+uniform float uSweep;  // how far the door has swung, 0..1
+uniform float uST;     // shared smoke clock
+out vec4 o;
+uniform vec3 uColA, uColB, uColC;
+vec3 palette(float t){
+  float x = fract(t) * 3.;
+  float f = smoothstep(0., 1., fract(x));
+  float s = floor(x);
+  vec3 ab = mix(uColA, uColB, f), bc = mix(uColB, uColC, f), ca = mix(uColC, uColA, f);
+  return s < .5 ? ab : (s < 1.5 ? bc : ca);
+}
+${NOISE}
+float hash21(vec2 p){ vec2 q = fract(p * vec2(123.34, 456.21)); q += dot(q, q + 45.32); return fract(q.x * q.y); }
+float smokeAt(vec2 sq, float sT){
+  vec2 sw = vec2(fbm(sq * 1.7 + vec2(sT, -sT * 1.6)), fbm(sq * 1.7 + vec2(4.3, 1.7) - vec2(sT * .8, sT * 1.3)));
+  float sn = fbm(sq * 1.25 + sw * 1.6 + vec2(0., sT * 1.2));
+  float ridge = 1. - abs(fbm(sq * 2.6 + sw * 2.2 + vec2(sT * .5, sT * 2.)) * 2. - 1.);
+  return smoothstep(.3, .85, sn) * .7 + pow(ridge, 4.) * .45;
+}
+vec3 em(vec2 p, float lod){ return textureLod(uE, clamp(p, 0., 1.), lod).rgb; }
+float hash11(float x){ return fract(sin(x * 127.1 + 31.7) * 43758.5453); }
+// Light rays from the glow, like the sun's: eleven broad beams that run off the edge of the frame.
+// Every beam has its own slow waves for length, width, brightness and sway; the waves never line up,
+// so each beam changes on its own time but smoothly. The door swings open from its left edge, so a
+// beam only shows once the gap has opened toward its side: left first, then right.
+float sunRays(vec2 top, float t, float K, float widen){
+  vec2 d = (top - uRayC) / K;
+  float r = length(d);
+  float th = atan(d.y, d.x), sum = 0.;
+  for (int i = 0; i < 11; i++) {
+    float fi = float(i);
+    float h1 = hash11(fi * 1.37), h2 = hash11(fi * 2.11 + 5.), h3 = hash11(fi * 3.7 + 9.), h4 = hash11(fi * 5.3 + 1.);
+    // its angle: spread round the glow, a little uneven, the whole fan turning slowly, each beam swaying
+    float a = fi * .5712 + (h1 - .5) * .3 + t * .025 + .07 * sin(t * (.19 + .15 * h2) + h3 * 6.28);
+    float da = abs(mod(th - a + 3.14159, 6.28318) - 3.14159);
+    // how wide and how long it is right now
+    float w = (.05 + .06 * h2) * (1. + .35 * sin(t * (.27 + .21 * h4) + h1 * 6.28)) * widen;
+    float L = (520. + 420. * h3) * (.78 + .16 * sin(t * (.33 + .25 * h1) + h4 * 6.28) + .06 * sin(t * (.97 + .4 * h2) + h2 * 9.));
+    // how bright: two slow waves that drift past each other
+    float op = clamp(.55 + .3 * sin(t * (.31 + .33 * h4) + h2 * 6.28) + .2 * sin(t * (.77 + .41 * h3) + h1 * 4.), 0., 1.);
+    // left-pointing beams get out first as the door opens
+    float side = cos(a) * .5 + .5;                       // 0 pointing left, 1 pointing right
+    float e0 = .04 + .5 * side;
+    float shown = smoothstep(e0, e0 + .22, uSweep);
+    float along = smoothstep(18., 70., r) * exp(-r / L);
+    sum += exp(-da * da / (w * w)) * along * op * shown * (.6 + .4 * h1);
+  }
+  // dust in the air catches the light unevenly along each beam
+  return sum * (.75 + .5 * fbm(vec2(r / 45. - t * .5, th * 5.)));
+}
+vec3 softE(vec2 p, float lod, vec2 r){
+  return (em(p + r, lod) + em(p - r, lod) + em(p + vec2(r.x, -r.y), lod) + em(p + vec2(-r.x, r.y), lod)) * .25;
+}
+void main(){
+  float t = uA.x, K = max(uA.y, 1e-4), fade = uA.z, open = uA.w;
+  vec2 frag = gl_FragCoord.xy, top = vec2(frag.x, uRes.y - frag.y), px = 1. / uRes, suv = frag / uRes;
+  vec2 d = (top - uC) / K;                  // design px from the vault centre
+  vec2 vp = (top - uVO) / K;                // vault px
+  float cyc = t / max(uB.w, .1);
+  float hz = uC.y + 70. * K;                // where the wall meets the floor
+  float sT = uST * .035;
+  vec3 light = mix(uLight, vec3(1.), .25);
+  vec3 bg;
+  float floorAmt = step(hz, top.y);
+  vec2 rip = vec2(0.);
+  if (floorAmt < .5) {
+    // The wall: smoke, lit round the vault and more once it is open
+    float den = smokeAt(top / uRes.y, sT);
+    float lr = length(d) / 775.;
+    float lit = exp(-lr * lr / .045) + .35 / (1. + lr * lr * 40.);
+    bg = uBg + den * (vec3(.065, .055, .11) + light * lit * (.2 + .45 * open)) * uD.z;
+    float hd = length(d) / 260.;
+    bg += uLight * exp(-hd * hd) * .02 * (.6 + open);
+  } else {
+    // The floor: dark and wet. It mirrors the smoke above, wobbling a little with distance.
+    float fd = (top.y - hz) / K;
+    rip = vec2(fbm(vec2(d.x / 50., fd / 7.) + vec2(t * .12, -t * .5)) - .45, 0.) * (1.5 + fd * .2) * K;
+    vec2 m = vec2(top.x, hz - (top.y - hz) * 1.8) + rip;
+    float den = smokeAt(m / uRes.y, sT);
+    float lr = length(vec2(d.x, (hz - m.y) / K + 20.)) / 775.;
+    float lit = exp(-lr * lr / .045) + .35 / (1. + lr * lr * 40.);
+    bg = uBg * 1.4 + den * (vec3(.065, .055, .11) + light * lit * (.2 + .45 * open)) * uD.z * .75;
+    // the vault's own light pooled on the floor in front of it
+    vec2 fp = vec2(d.x / 190., (fd - 30.) / 70.);
+    bg += light * exp(-dot(fp, fp)) * (.03 + .16 * open);
+    // low mist rolling over the floor, lit in the room's colour near the vault
+    float mist = fbm(vec2(d.x / 110. - t * .05, fd / 22. - t * .03) + vec2(fbm(vec2(d.x / 60., fd / 12.) + t * .04)));
+    bg += (vec3(.05, .042, .09) + light * lit * .25) * smoothstep(.42, .85, mist) * exp(-fd / 110.) * uD.w;
+    // a fine bright line where the floor meets the wall
+    bg += mix(palette(cyc + d.x / 700.), vec3(1.), .35) * exp(-fd / .9) * .12 * exp(-abs(d.x) / 520.);
+    bg += vec3(.025, .02, .045) * exp(-fd / 6.);
+  }
+
+  // Smoke the vault's light has fed, drifting up through everything behind it
+  vec3 sm = (1. - exp(-texture(uSmoke, suv).rgb * uD.y * 1.3)) * fade;
+  sm = max(mix(vec3(dot(sm, vec3(.3, .5, .2))), sm, 1.1), 0.);
+  bg = sm * .85 + bg * (1. - max(sm.r, max(sm.g, sm.b)) * .8);
+
+  if (floorAmt > .5) {
+    float rd = top.y - uFoot;
+    // The vault mirrored in the wet floor, blurring with distance
+    if (rd > 0.) {
+      vec2 mt = vec2(top.x + rip.x * 1.6, uFoot - rd * .92);
+      vec2 muv = vec2(mt.x, uRes.y - mt.y) / uRes;
+      float lod = 1. + log2(1. + rd / (6. * K));
+      float fall = exp(-rd / (120. * K)) * uMirror;
+      vec4 rs = textureLod(uS, muv, lod);
+      vec3 re = em(muv, lod) + em(muv, lod + 2.) * .8;
+      bg = bg * (1. - rs.a * .7 * fall) + rs.rgb * fall * .55 + (1. - exp(-re * 2.)) * fall * .7 * uB.x;
+      // the light beams mirrored in the floor, softer and rippling
+      if (open > .002) {
+        float rb = sunRays(vec2(mt.x + rip.x * 2., mt.y), t, K, 1.5);
+        bg += mix(uLight, vec3(1.), .25) * rb * open * .3 * exp(-rd / (260. * K)) * uMirror;
+      }
+    }
+    // Contact shadow: the floor darkens where the vault stands on it
+    float under = smoothstep(124., 104., abs(d.x));
+    float cs = under * exp(-max(rd, 0.) / (5. * K)) * .85 + smoothstep(175., 85., abs(d.x)) * exp(-max(rd, 0.) / (34. * K)) * .4;
+    bg *= 1. - min(cs, .92);
+    // Figma's floor fade: clear, to 86% black at 60%, to black, then black below
+    float fy = (d.y - 75.3) / 381.5;
+    float fa = fy < 0. ? 0. : fy < .601 ? .859 * fy / .601 : min(.859 + .141 * (fy - .601) / .399, 1.);
+    bg *= 1. - fa;
+  }
+
+  // ---- The vault, and the light it gives off
+  vec4 surf = vec4(0.);
+  vec3 lightOut = vec3(0.);
+  if (top.x >= uBox.x && top.y >= uBox.y && top.x <= uBox.z && top.y <= uBox.w) {
+    surf = textureLod(uS, suv, 0.);
+    // A little lens colour fringing on the light, and soft bloom that breaks up into smoke
+    float abOff = uB.y * K * px.x;
+    vec3 e0 = vec3(em(suv + vec2(abOff, 0.), 0.).r, em(suv, 0.).g, em(suv - vec2(abOff, 0.), 0.).b);
+    float blurPx = (1.5 + 5.5 * uD.x) * K, lodS = log2(max(blurPx, 1.));
+    vec2 sq = vp / 16. + vec2(t * .3, t * 1.1);
+    vec2 sw = (vec2(fbm(sq), fbm(sq + vec2(3.1, 7.7))) - .44) * 2. * (1. + 4. * uD.x) * K * px;
+    vec2 rr = blurPx * .5 * px;
+    e0 = mix(e0, softE(suv + sw, lodS, rr) * 1.15, .75 * uD.x);
+    vec2 wq = vp / 22. + vec2(t * .25, t * .9);
+    vec2 warp = (vec2(fbm(wq), fbm(wq + vec2(5.2, 1.3))) - .44) * 2. * 14. * K;
+    warp.y = abs(warp.y) * .6 + warp.y * .4;
+    vec2 wsuv = suv + vec2(warp.x, -warp.y) * px;
+    vec3 glow = vec3(0.);
+    for (int r = 1; r <= 3; r++) {
+      float fr = float(r), rad = 18. * K * fr / 3.;
+      for (int k = 0; k < 12; k++) {
+        float ang = float(k) * .5235988 + fr * .41;
+        glow += em((fr > 1.5 ? wsuv : suv) + vec2(cos(ang), -sin(ang)) * rad * px, 1.) * (1.2 - fr * .3);
+      }
+    }
+    glow /= 21.6;
+    glow *= .6 + .8 * fbm(vp / 30. + vec2(-t * .2, t * .7));
+    glow += softE(suv + sw * 2.5, lodS + 2.6, rr * 4.) * 1.1;    // a wide smoky haze
+    // the surface already holds its own light; add only the fringe and the bloom
+    lightOut = max(e0 - em(suv, 0.), 0.) * .6 + glow * uB.x;
+  }
+  vec3 c = (bg * (1. - surf.a) + surf.rgb + lightOut) * fade;
+  // rays out of the open vault, in the air in front of everything
+  if (open > .002) {
+    float ry = sunRays(top, t, K, 1.);
+    float rr = length(top - uRayC) / K;
+    c += mix(uLight, vec3(1.), .25 + .45 * exp(-rr / 90.)) * ry * open * .34 * fade;
+  }
+  // a thin veil drifting in front so the vault sits inside the smoke
+  vec2 sq2 = top / uRes.y;
+  float vn = fbm(sq2 * 2. + vec2(-sT * .7, sT * 2.4) + vec2(fbm(sq2 * 1.7 + sT)));
+  float veil = smoothstep(.45, .9, vn) * .3 * min(uD.z, 1.5) * fade * (1. - floorAmt * .5);
+  c = c * (1. - veil * .45) + (vec3(.06, .05, .1) + light * .05) * smoothstep(.45, .9, vn) * veil;
+  c += (hash21(frag + fract(t) * 517.) - .5) / 255.;   // dither, no banding in the falloff
+  o = vec4(c, 1.);
+}`;
+
+/* ---------- GL plumbing ---------- */
+let R = null, W = 0, H = 0, K = 1, VO = [0, 0], dprScale = 1;
+let clock = 0, simT = 0, last = performance.now(), playing = true, fade = 0, raf = 0, glowOpen = 0;
+const eye = { x: 0, y: 0, tx: 0, ty: 0 };
+WINX.onRestart = () => { clock = WINX.num('t0', 0); glowOpen = 0; last = performance.now(); };
+
+function sh(type, src) {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, src); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+  return s;
+}
+function prog(fs) {
+  const p = gl.createProgram();
+  gl.attachShader(p, sh(gl.VERTEX_SHADER, VS_FULL)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs));
+  gl.bindAttribLocation(p, 0, 'aP');
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  const u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+  for (let i = 0; i < n; i++) { const nm = gl.getActiveUniform(p, i).name; u[nm] = gl.getUniformLocation(p, nm); }
+  return { p, u };
+}
+function target(w, h, hdr, mips) {
+  const t = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, t);
+  if (hdr && R.half) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.HALF_FLOAT, null);
+  else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  if (mips) gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mips ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  return t;
+}
+function build() {
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
+  const vao = gl.createVertexArray();
+  gl.bindVertexArray(vao);
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  R = { vao, half: !!gl.getExtension('EXT_color_buffer_float'), fbo: gl.createFramebuffer(), rtS: null, rtE: null, sim: [], cur: 0, sw: 0, shh: 0, warm: false };
+  R.vault = prog(FS_VAULT); R.main = prog(FS_MAIN); R.smoke = prog(FS_SMOKE);
+  W = 0;
+}
+function resize() {
+  const cw = canvas.clientWidth, ch = canvas.clientHeight;
+  const dpr = Math.min(devicePixelRatio || 1, 2) * dprScale;
+  const w = Math.max(1, Math.round(cw * dpr)), h = Math.max(1, Math.round(ch * dpr));
+  const k = w / cw;
+  K = S * k;
+  VO = [CX * k - 259.656 * K, CY * k - 163.274 * K];
+  if (w === W && h === H) return;
+  W = canvas.width = w; H = canvas.height = h;
+  for (const t of [R.rtS, R.rtE]) if (t) gl.deleteTexture(t);
+  R.rtS = target(W, H, false, true);
+  R.rtE = target(W, H, true, true);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, R.fbo);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, R.rtS, 0);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, R.rtE, 0);
+  // Smoke runs at half resolution
+  for (const b of R.sim) { gl.deleteTexture(b.t); gl.deleteFramebuffer(b.f); }
+  R.sw = Math.ceil(W / 2); R.shh = Math.ceil(H / 2);
+  R.sim = [0, 1].map(() => {
+    const t = target(R.sw, R.shh, true, false), f = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+    gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+    return { t, f };
+  });
+  R.cur = 0; R.warm = false;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+}
+
+// Where a point of the vault lands on screen (vault-centre space in, device px out).
+const po = () => [259.656 + eye.x * 60, 163.274 + eye.y * 40];
+function project(x, y, z) {
+  const w = (P.depth - z) / P.depth, [ox, oy] = po();
+  return [VO[0] + (ox + (x + 259.656 - ox) / w) * K, VO[1] + (oy + (y + 163.274 - oy) / w) * K];
+}
+// The screen box round the body and the door wherever it has swung to.
+function bounds(door) {
+  const pts = [];
+  for (const x of [-112, 112]) for (const y of [-112, 112]) for (const z of [6, -150]) pts.push([x, y, z]);
+  const a = door * D2R, c = Math.cos(a), s = Math.sin(a), HX = 99.26;
+  for (const x of [-77, 106]) for (const y of [-77, 77]) for (const z of [-21, 19]) {
+    const qx = x - HX;
+    pts.push([qx * c + z * s + HX, y, -qx * s + z * c]);
+  }
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const [x, y, z] of pts) {
+    const [u, v] = project(x, y, z);
+    x0 = Math.min(x0, u); y0 = Math.min(y0, v); x1 = Math.max(x1, u); y1 = Math.max(y1, v);
+  }
+  return [x0 - 3, y0 - 3, x1 + 3, y1 + 3];
+}
+
+function drawVault(v, open, light) {
+  gl.bindFramebuffer(gl.FRAMEBUFFER, R.fbo);
+  gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+  gl.viewport(0, 0, W, H);
+  gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]);
+  gl.clearBufferfv(gl.COLOR, 1, [0, 0, 0, 0]);
+  const b = bounds(v.door);
+  const pv = R.vault, u = pv.u;
+  gl.useProgram(pv.p);
+  gl.uniform2f(u.uRes, W, H);
+  gl.uniform2f(u.uVO, VO[0], VO[1]);
+  gl.uniform1f(u.uK, K);
+  const [ox, oy] = po();
+  gl.uniform3f(u.uEye, ox - 259.656, oy - 163.274, P.depth);
+  gl.uniform4fv(u.uRect, b);
+  gl.uniform4f(u.uM, v.door, v.wheel, v.bolt, open);
+  gl.uniform1f(u.uUnlock, Math.min(Math.max(-v.wheel / 300, 0), 1));
+  gl.uniform3fv(u.uLight, light);
+  // Only the vault's own box is drawn
+  gl.enable(gl.SCISSOR_TEST);
+  const sx = Math.max(0, Math.floor(b[0])), sy = Math.max(0, Math.floor(H - b[3]));
+  gl.scissor(sx, sy, Math.max(0, Math.min(W, Math.ceil(b[2])) - sx), Math.max(0, Math.min(H, Math.ceil(H - b[1])) - sy));
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  gl.disable(gl.SCISSOR_TEST);
+  gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  for (const t of [R.rtS, R.rtE]) { gl.bindTexture(gl.TEXTURE_2D, t); gl.generateMipmap(gl.TEXTURE_2D); }
+  return b;
+}
+function stepSmoke(dt, open) {
+  const ps = R.smoke, src = R.sim[R.cur], dst = R.sim[1 - R.cur];
+  gl.bindFramebuffer(gl.FRAMEBUFFER, dst.f);
+  gl.viewport(0, 0, R.sw, R.shh);
+  gl.useProgram(ps.p);
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, R.rtE);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, src.t);
+  gl.uniform1i(ps.u.uPrev, 0); gl.uniform1i(ps.u.uE, 1);
+  gl.uniform3fv(ps.u.uTint, palette(simT / P.cycleSeconds + 0.6));
+  gl.uniform1f(ps.u.uFeed, 0.4 + 1.6 * open);
+  gl.uniform2f(ps.u.uSim, R.sw, R.shh);
+  gl.uniform2f(ps.u.uCanvas, W, H);
+  gl.uniform4f(ps.u.uS, dt, simT, K, Math.exp(-dt / P.smokeLife));
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  R.cur = 1 - R.cur;
+  simT += dt;
+}
+let sweep = 0;   // how far the door has swung, for the beams
+function drawMain(b, open, light) {
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.viewport(0, 0, W, H);
+  const pm = R.main, u = pm.u;
+  gl.useProgram(pm.p);
+  gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, R.sim[R.cur].t);
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, R.rtE);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, R.rtS);
+  gl.uniform1i(u.uS, 0); gl.uniform1i(u.uE, 1); gl.uniform1i(u.uSmoke, 2);
+  gl.uniform2f(u.uRes, W, H);
+  gl.uniform4f(u.uA, still() ? 0 : clock, K, fade, open);
+  const k = W / canvas.clientWidth;
+  gl.uniform2f(u.uC, CX * k, CY * k);
+  gl.uniform2f(u.uVO, VO[0], VO[1]);
+  const m = (18 + 28 + P.aberration + 4 + 90 * P.soft) * K;
+  gl.uniform4f(u.uBox, b[0] - m, b[1] - m, b[2] + m, b[3] + m);
+  gl.uniform1f(u.uFoot, project(0, 109.33, 0)[1]);
+  gl.uniform4f(u.uB, P.glow, P.aberration, 0, P.cycleSeconds);
+  gl.uniform4f(u.uD, P.soft, P.smoke, P.bgSmoke, P.mist);
+  gl.uniform1f(u.uMirror, P.mirror);
+  for (const [n, c] of [['uColA', P.colorA], ['uColB', P.colorB], ['uColC', P.colorC]]) gl.uniform3fv(u[n], hex(c.slice(1)));
+  gl.uniform3f(u.uBg, 4 / 255, 2 / 255, 9 / 255);
+  gl.uniform3fv(u.uLight, light);
+  gl.uniform2fv(u.uRayC, project(0, 0, -110));
+  gl.uniform1f(u.uSweep, sweep);
+  gl.uniform1f(u.uST, WINX.smokeT(still() ? 0 : clock));
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+}
+
+/* ---------- Frame loop ---------- */
+const perf = { n: 0, sum: 0 };
+function frame(now) {
+  raf = 0;
+  if (!R) return;
+  const dt = Math.min((now - last) / 1000, 0.1);
+  last = now;
+  const pin = location.hash.match(/^#t=([\d.]+)$/);    // #t=6 holds that moment, for stills
+  const run = playing && !still() && !pin;
+  if (run) clock += dt;
+  if (pin) { clock = +pin[1]; fade = 1; }
+  fade = still() || WINX.embed ? 1 : Math.min(1, fade + dt / 1.4);
+  eye.x += (eye.tx - eye.x) * Math.min(1, dt * 3);
+  eye.y += (eye.ty - eye.y) * Math.min(1, dt * 3);
+  resize();
+
+  const v = still() ? CLOSED : vaultAt(clock);
+  const openTo = Math.min(Math.max(v.door / 55, 0), 1);   // how far open, for the light
+  glowOpen = pin || still() ? openTo : glowOpen + (openTo - glowOpen) * Math.min(1, dt * 4);
+  const light = palette((still() ? 0 : clock) / P.cycleSeconds + 0.6);
+  sweep = v.door / 100;
+  const b = drawVault(v, glowOpen, light);
+  // Smoke: a still frame or a pinned moment gets a settled plume up front
+  if (!R.warm) { for (let i = 0; i < (still() || pin ? 180 : 1); i++) stepSmoke(1 / 60, glowOpen); R.warm = true; }
+  else if (run) stepSmoke(dt, glowOpen);
+  drawMain(b, glowOpen, light);
+
+  // Drop resolution a step if the GPU cannot keep up
+  perf.sum += dt; perf.n++;
+  if (perf.n === 90) { if (perf.sum / perf.n > 1 / 40 && dprScale > 0.6) { dprScale -= 0.2; W = 0; } perf.n = 0; perf.sum = 0; }
+  if (run || fade < 1 || Math.abs(eye.tx - eye.x) + Math.abs(eye.ty - eye.y) > 0.002) schedule();
+}
+function schedule() { if (!raf && R && !capture) raf = requestAnimationFrame(frame); }
+
+// Offline rendering for video (#capture): the clock is driven by hand, one exact frame at a time,
+// at full resolution, with nothing skipped and no automatic resolution drop.
+const capture = location.hash === '#capture';
+if (capture) window.__vaultRender = (t, dt) => {
+  if (!R) return false;
+  clock = t; fade = 1; resize();
+  const v = vaultAt(clock);
+  const openTo = Math.min(Math.max(v.door / 55, 0), 1);
+  glowOpen += (openTo - glowOpen) * Math.min(1, dt * 4);
+  const light = palette(clock / P.cycleSeconds + 0.6);
+  sweep = v.door / 100;
+  const b = drawVault(v, glowOpen, light);
+  R.warm = true;
+  stepSmoke(dt, glowOpen);
+  drawMain(b, glowOpen, light);
+  return true;
+};
+// Settle the smoke before the first captured frame, without drawing anything else.
+if (capture) window.__vaultWarm = n => { for (let i = 0; i < n; i++) stepSmoke(1 / 60, 0); return true; };
+
+// Gentle parallax: the eye point leans toward the pointer, so you can see the vault's depth.
+addEventListener('pointermove', e => {
+  if (still()) return;
+  eye.tx = e.clientX / innerWidth - 0.5; eye.ty = e.clientY / innerHeight - 0.5; schedule();
+});
+document.addEventListener('pointerleave', () => { eye.tx = 0; eye.ty = 0; schedule(); });
+addEventListener('keydown', e => {
+  if (e.code === 'Space') { e.preventDefault(); playing = !playing; last = performance.now(); schedule(); }
+});
+addEventListener('resize', () => { layout(); schedule(); });
+addEventListener('hashchange', () => { if (R) R.warm = false; schedule(); });
+reduce.addEventListener('change', schedule);
+canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); cancelAnimationFrame(raf); raf = 0; R = null; });
+canvas.addEventListener('webglcontextrestored', () => { build(); last = performance.now(); schedule(); });
+
+build();
+last = performance.now();
+schedule();
+}
+}
+</script>
+</body>
+</html>

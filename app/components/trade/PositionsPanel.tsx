@@ -4,7 +4,7 @@ import { formatUnits } from "viem";
 import { explorerTx, marketById } from "../../lib/config";
 import { openEmbeddedSend } from "../../lib/embedded-send";
 import { embeddedWalletAddress, externalWalletAddress } from "../../lib/operating-wallet";
-import { SHOW_CURRENCY, asUsdw, withCoin } from "../../lib/currency-display";
+import { asUsdw, withCoin } from "../../lib/currency-display";
 import { formatUsdw } from "../../lib/format";
 import { markets } from "../../lib/config";
 import { CloseAllPopup, Popup, PopupRow } from "../Popup";
@@ -154,7 +154,6 @@ export function PositionsPanel({
     setBottomTab,
     positions,
     notes,
-    limitOrders,
     openLimitOrders,
     reservedNotes,
     ethDisplay,
@@ -172,9 +171,6 @@ export function PositionsPanel({
     address,
     venue,
   } = desk;
-  const orderHistory = limitOrders.filter(
-    (o) => o.status === "filled" || o.status === "cancelled",
-  );
   // Same oracle family as settlement: mainnet Chainlink (→ testnet Aggregator).
   const liveMarkByMarket = useSettlementMarks();
   const [ordersOpen, setOrdersOpen] = useState(false);
@@ -243,15 +239,19 @@ export function PositionsPanel({
   const isPublic = venue === "hyperliquid";
   const tabs = [
     ["positions", positions.length > 0 ? `Positions (${positions.length})` : "Positions"],
-    ["balances", "Balances"],
     ["notes", "Notes"],
     ["orders", openLimitOrders.length > 0 ? `Open orders (${openLimitOrders.length})` : "Open orders"],
     ["history", "Trade history"],
-    ["orderHistory", "Order history"],
   ].filter(([key]) => !(isPublic && key === "notes")) as [typeof bottomTab, string][];
   useEffect(() => {
-    if (isPublic && bottomTab === "notes") setBottomTab("balances");
+    if (isPublic && bottomTab === "notes") setBottomTab("positions");
   }, [isPublic, bottomTab, setBottomTab]);
+  useEffect(() => {
+    if (bottomTab !== "balances" && bottomTab !== "orderHistory") return;
+    if (bottomTab === "orderHistory" || window.matchMedia("(min-width: 1024px)").matches) {
+      setBottomTab("positions");
+    }
+  }, [bottomTab, setBottomTab]);
 
   return (
     <div className="trade-panel flex min-h-[220px] flex-col overflow-hidden bg-black/70 lg:min-h-[280px]">
@@ -270,7 +270,7 @@ export function PositionsPanel({
           <button
             type="button"
             className={`pos-tab pos-tab-orders ${
-              bottomTab === "orders" || bottomTab === "history" || bottomTab === "orderHistory"
+              bottomTab === "orders" || bottomTab === "history"
                 ? "is-active"
                 : ""
             }`}
@@ -301,16 +301,6 @@ export function PositionsPanel({
                 }}
               >
                 Trade history
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setBottomTab("orderHistory");
-                  setOrdersOpen(false);
-                }}
-              >
-                Order history
               </button>
             </div>
           ) : null}
@@ -610,46 +600,6 @@ export function PositionsPanel({
           </div>
         )}
 
-        {bottomTab === "balances" && (
-          <div className="hidden lg:block">
-            <TableHead cols={isPublic ? ["Asset", "Available (Hyperliquid)", "Shielded"] : ["Asset", "Wallet", "Shielded (Live notes)"]} />
-            <div className="flex flex-col gap-0.5">
-              <TableRow
-                cells={[
-                  SHOW_CURRENCY ? (isPublic ? "USDC" : "USDG") : "Balance",
-                  asUsdw(usdwDisplay),
-                  isPublic ? (
-                    <span key="shielded" className="opacity-50" title="Public trades are not shielded.">
-                      —
-                    </span>
-                  ) : (
-                    <span
-                      key="shielded"
-                      title="Sum of unspent Live notes only. Trade/Withdraw tags are spent."
-                    >
-                      {asUsdw(shieldedDisplay)}
-                    </span>
-                  ),
-                ]}
-                action={
-                  shieldedBal > 0n ? (
-                    <GlassButton disabled={busy || !address} onClick={() => void onWithdraw()}>
-                      Unshield
-                    </GlassButton>
-                  ) : null
-                }
-              />
-              <TableRow
-                cells={["ETH", ethDisplay, <span key="eth" className="opacity-50">—</span>]}
-                action={null}
-              />
-            </div>
-            <div className="flex justify-end px-5 pt-3">
-              <EmbeddedSendLink />
-            </div>
-          </div>
-        )}
-
         {!isPublic && (bottomTab === "notes" || bottomTab === "balances") && (
           <div className="flex flex-col gap-2 p-3 lg:hidden">
             <div className="flex items-center justify-between gap-3">
@@ -853,7 +803,7 @@ export function PositionsPanel({
                           </span>,
                           `${o.leverage}x`,
                           `$${margin.toFixed(2)}`,
-                          `$${formatUsdw(notional, 0)}`,
+                          asUsdw(`$${formatUsdw(notional, 0)}`),
                           `$${limitUsd.toLocaleString(undefined, { maximumFractionDigits: dec })}`,
                           live != null
                             ? `$${live.toLocaleString(undefined, { maximumFractionDigits: dec })}`
@@ -884,109 +834,6 @@ export function PositionsPanel({
                   Private limit orders prove in your browser and settle on-chain via relayer — keep this tab open for auto-fill.
                 </p>
               )}
-            </div>
-          </>
-        )}
-
-        {bottomTab === "orderHistory" && (
-          <>
-            <div className="pos-mobile lg:hidden">
-              {orderHistory.length === 0 ? (
-                <p className="px-3 py-8 text-center text-sm text-fog">
-                  Fill history stays local until you place limit orders or export notes.
-                </p>
-              ) : (
-                orderHistory.map((o) => {
-                  const meta = marketById(o.marketId);
-                  const dec = Math.max(2, meta?.priceDecimals ?? 2);
-                  const pxUsd = Number(o.fillPrice ?? o.limitPrice) / 1e8;
-                  const margin = Number(formatUnits(BigInt(o.margin), 6));
-                  return (
-                    <div key={o.id} className="pos-card">
-                      <div className="pos-card-top">
-                        <span className="pos-card-pair">
-                          {meta?.label ?? `Market ${o.marketId}`} · {o.isLong ? "Long" : "Short"} {o.leverage}x
-                        </span>
-                        <span
-                          className={`text-[11px] uppercase ${
-                            o.status === "filled" ? "text-[var(--trade-green)]" : "text-fog"
-                          }`}
-                        >
-                          {o.status}
-                        </span>
-                      </div>
-                      <div className="pos-card-row">
-                        <div className="pos-card-meta">
-                          <span>
-                            {o.status === "filled" ? "Fill" : "Limit"}
-                            <b>${pxUsd.toLocaleString(undefined, { maximumFractionDigits: dec })}</b>
-                          </span>
-                          <span>
-                            Margin
-                            <b>${margin.toFixed(2)}</b>
-                          </span>
-                        </div>
-                        {o.txHash ? (
-                          <a
-                            href={explorerTx(o.txHash)}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="text-[11px] text-paper/80 underline"
-                          >
-                            Tx
-                          </a>
-                        ) : null}
-                      </div>
-                    </div>
-                  );
-                })
-              )}
-            </div>
-
-            <div className="hidden lg:block">
-              <TableHead
-                cols={["Asset", "Type", "Side", "Leverage", "Margin", "Limit price", "Fill price", "Status"]}
-              />
-              <div className="flex flex-col gap-0.5">
-                {orderHistory.length === 0 && (
-                  <EmptyRow>Fill history stays local until you place limit orders or export notes.</EmptyRow>
-                )}
-                {orderHistory.map((o) => {
-                  const meta = marketById(o.marketId);
-                  const dec = Math.max(2, meta?.priceDecimals ?? 2);
-                  const limitUsd = Number(o.limitPrice) / 1e8;
-                  const fillUsd = o.fillPrice ? Number(o.fillPrice) / 1e8 : null;
-                  const margin = Number(formatUnits(BigInt(o.margin), 6));
-                  return (
-                    <TableRow
-                      key={o.id}
-                      cells={[
-                        meta?.label ?? `Market ${o.marketId}`,
-                        <span className="text-white/50">Limit</span>,
-                        <span className={o.isLong ? "text-[var(--trade-green)]" : "text-[var(--trade-red)]"}>
-                          {o.isLong ? "Long" : "Short"}
-                        </span>,
-                        `${o.leverage}x`,
-                        `$${margin.toFixed(2)}`,
-                        `$${limitUsd.toLocaleString(undefined, { maximumFractionDigits: dec })}`,
-                        fillUsd != null
-                          ? `$${fillUsd.toLocaleString(undefined, { maximumFractionDigits: dec })}`
-                          : "—",
-                        <span className={o.status === "filled" ? "text-[var(--trade-green)]" : "text-white/50"}>
-                          {o.status}
-                        </span>,
-                      ]}
-                      action={
-                        o.txHash ? (
-                          <GlassButton onClick={() => window.open(explorerTx(o.txHash!), "_blank", "noreferrer")}>
-                            Tx
-                          </GlassButton>
-                        ) : null
-                      }
-                    />
-                  );
-                })}
-              </div>
             </div>
           </>
         )}

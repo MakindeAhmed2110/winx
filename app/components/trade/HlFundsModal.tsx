@@ -46,7 +46,7 @@ export function onOpenHlFunds(open: (tab: Tab) => void) {
 const TOKEN_ICONS: Record<string, string> = { USDG: "/assets/usdg.png", ETH: "/assets/eth.svg" };
 const short = (address: string) => `${address.slice(0, 6)}...${address.slice(-4)}`;
 const usd = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-const usdc = (n: number) => `${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDC`;
+const usdwAmount = (n: number) => `${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDW`;
 const label = (s: { symbol: string; chainName: string }) => `${s.symbol} · ${s.chainName}`;
 const duration = (seconds: number) => (seconds < 90 ? "Under a minute" : `About ${Math.round(seconds / 60)} min`);
 
@@ -326,7 +326,7 @@ export function DepositBody({ onBusy, onClose }: { onBusy: (busy: boolean) => vo
         await new Promise((resolve) => setTimeout(resolve, 5_000));
       }
       refreshHlAccount(user);
-      setPhase({ kind: "done", text: `≈ ${usdc(fresh.receive)} added to your ${ONE_BALANCE ? "balance" : "Hyperliquid account"}.` });
+      setPhase({ kind: "done", text: `≈ ${usdwAmount(fresh.receive)} added to your ${ONE_BALANCE ? "balance" : "Hyperliquid account"}.` });
     } catch (err) {
       setError(userText(err));
       setPhase({ kind: "idle" });
@@ -375,7 +375,7 @@ export function DepositBody({ onBusy, onClose }: { onBusy: (busy: boolean) => vo
             !user
               ? "Send USDG or USDC on Robinhood Chain"
               : source?.raw != null
-                ? `Balance ${fromRaw(source.raw, source.decimals, 2)} USDG`
+                ? `Balance ${fromRaw(source.raw, source.decimals, 2)} USDW`
                 : "Balance …"
           }
           onHint={
@@ -393,7 +393,7 @@ export function DepositBody({ onBusy, onClose }: { onBusy: (busy: boolean) => vo
         <div className="fig-rows">
           <PopupRow label="Token">USDW</PopupRow>
           <PopupRow label="External USDW">
-            {stable?.raw == null ? "…" : fromRaw(stable.raw, stable.decimals, 2)}
+            {stable?.raw == null ? "…" : `${fromRaw(stable.raw, stable.decimals, 2)} USDW`}
           </PopupRow>
           <PopupRow label="From">{user ? <span className="fig-addr">{short(user)}</span> : "Connected wallet"}</PopupRow>
           <PopupRow label="To">
@@ -420,7 +420,7 @@ export function DepositBody({ onBusy, onClose }: { onBusy: (busy: boolean) => vo
           </PopupRow>
           {quote ? (
             <>
-              <PopupRow label="You receive approx.">{usdc(quote.receive - openFee)}</PopupRow>
+              <PopupRow label="You receive approx.">{usdwAmount(quote.receive - openFee)}</PopupRow>
               <PopupRow label={openFee ? "Fees, with $1 to open account" : "Fees"}>
                 {usd(quote.feesUsd + quote.gasUsd + openFee)}
               </PopupRow>

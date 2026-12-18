@@ -13,9 +13,9 @@ const STEPS = [
     body: "$USDW isn't ready yet. We're still building the systems around it, so it launches with an even better edge.",
   },
   {
-    title: "Using $USDG for now",
-    coin: "usdg",
-    body: "Until $USDW is fully live, trading collateral is $USDG on Robinhood Chain. For now it pays for Private trades, up to $20 margin at 2x.",
+    title: "One balance",
+    coin: "usdw",
+    body: "Private and Public are one balance. Amounts on the desk say USDW.",
   },
 ] as const;
 

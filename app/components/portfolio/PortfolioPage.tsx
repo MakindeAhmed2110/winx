@@ -44,7 +44,7 @@ import { PortfolioChart } from "./PortfolioChart";
 
 type WorthView = "all" | "shielded" | "unshielded";
 type MobilePane = "worth" | "positions";
-type AccountTab = "positions" | "balances" | "tools" | "orders" | "trades";
+type AccountTab = "positions" | "tools" | "orders" | "trades";
 
 const WORTH_TABS: { id: WorthView; label: string }[] = [
   { id: "all", label: "All" },
@@ -56,7 +56,6 @@ const RANGES = ["1D", "2D", "7D", "2W", "1M", "All"];
 
 const ACCOUNT_TABS: { id: AccountTab; label: string }[] = [
   { id: "positions", label: "Positions" },
-  { id: "balances", label: "Balances" },
   { id: "tools", label: "Notes" },
   { id: "orders", label: "Open orders" },
   { id: "trades", label: "Trade history" },
@@ -235,21 +234,15 @@ export function PortfolioPage() {
   // Figma shows the move over the chart's range as a percentage (+2.36%).
   const usdwChangePct = usdwStart > 0 ? (usdwChange / usdwStart) * 100 : 0;
 
+  const loose = connected ? (hl || one ? hlUsdc + (one ? walletSide : walletUsdw) : wallet) : 0;
   const stats = [
-    ["shielded", "Shielded", `${money(connected ? shielded : 0)} USDG`, false],
-    [
-      "unshielded",
-      "Unshielded",
-      hl || one
-        ? `${money(connected ? hlUsdc : 0)} USDC · ${money(connected ? (one ? walletSide : walletUsdw) : 0)} USDG`
-        : `${money(connected ? wallet : 0)} USDG`,
-      false,
-    ],
-    ["pnl", "PNL", `${connected && pnl < 0 ? "" : "+"}${money(connected ? pnl : 0)} USDG`, pnl >= 0],
+    ["shielded", "Shielded", asUsdw(money(connected ? shielded : 0)), false],
+    ["unshielded", "Unshielded", asUsdw(money(loose)), false],
+    ["pnl", "PNL", `${connected && pnl < 0 ? "" : "+"}${asUsdw(money(connected ? pnl : 0))}`, pnl >= 0],
     ["volume", "Volume", "—", false],
     ["drawdown", "Max drawdown", "—", false],
-    ["equity", "Total equity", one ? asUsdw(`$${money(connected ? totalEquity : 0)}`) : `${money(connected ? totalEquity : 0)} USDG`, false],
-    ["perps", "Perps account equity", `${money(connected ? perpsEquity : 0)} USDG`, false],
+    ["equity", "Total equity", asUsdw(money(connected ? totalEquity : 0)), false],
+    ["perps", "Perps account equity", asUsdw(money(connected ? perpsEquity : 0)), false],
   ] as const;
 
   return (
@@ -296,9 +289,9 @@ export function PortfolioPage() {
               <p>Embedded account</p>
               <strong>
                 {walletBals.embedded
-                  ? `${money(walletBals.embedded.usdg)} USDG · ${walletBals.embedded.eth.toFixed(6)} ETH`
+                  ? `${asUsdw(money(walletBals.embedded.usdg))} · ${walletBals.embedded.eth.toFixed(6)} ETH`
                   : "…"}
-                {desk.shieldedBal > 0n ? ` · Shielded ${desk.shieldedDisplay} USDG` : ""}
+                {desk.shieldedBal > 0n ? ` · Shielded ${asUsdw(desk.shieldedDisplay)}` : ""}
               </strong>
             </div>
             <div className="portfolio-embedded-actions">
@@ -391,7 +384,7 @@ export function PortfolioPage() {
               <span>
                 <BlurMorph morphKey={view} variant="stage">
                   <img src="/assets/usdw.svg" alt="" width={16} height={16} />
-                  {asUsdw(money(connected ? headline - (view === "shielded" ? 0 : ethUsd) : 0, 2))}
+                  {money(connected ? headline - (view === "shielded" ? 0 : ethUsd) : 0, 2)}
                 </BlurMorph>
               </span>
               {view !== "shielded" ? (
@@ -511,41 +504,7 @@ export function PortfolioPage() {
               />
             ) : null}
 
-            {accountTab === "balances" ? (
-              <div className="portfolio-table-wrap">
-                <div className="portfolio-row is-head">
-                  <span>Asset</span>
-                  <span>Wallet</span>
-                  <span>Shielded</span>
-                  <span />
-                </div>
-                <div className="portfolio-row">
-                  <span>USDG</span>
-                  <span>{asUsdw(desk.usdwDisplay)}</span>
-                  <span>{asUsdw(desk.shieldedDisplay)}</span>
-                  <span className="portfolio-row-action">
-                    {desk.shieldedBal > 0n ? (
-                      <button
-                        type="button"
-                        className="portfolio-unshield"
-                        disabled={desk.busy || !connected}
-                        onClick={() => void desk.onWithdraw()}
-                      >
-                        Unshield
-                      </button>
-                    ) : null}
-                  </span>
-                </div>
-                <div className="portfolio-row">
-                  <span>ETH</span>
-                  <span>{desk.ethDisplay}</span>
-                  <span>—</span>
-                  <span />
-                </div>
-              </div>
-            ) : null}
-
-            {accountTab !== "positions" && accountTab !== "balances" ? (
+            {accountTab !== "positions" ? (
               <p className="portfolio-empty">Nothing here yet.</p>
             ) : null}
           </div>
@@ -604,7 +563,7 @@ export function PortfolioPage() {
           result={desk.success}
           onClose={desk.dismissSuccess}
           onPrimary={() => {
-            if (desk.success?.kind === "unshield") setAccountTab("balances");
+            if (desk.success?.kind === "unshield") setAccountTab("positions");
             else desk.setBottomTab("positions");
           }}
         />
@@ -801,7 +760,7 @@ function PositionsTable({
                 </span>
               </span>
               <span>{row.qty.toLocaleString("en-US", { maximumFractionDigits: 4 })}</span>
-              <span>${money(row.margin, 0)}</span>
+              <span>{asUsdw(`$${money(row.margin, 0)}`)}</span>
               <span>${row.entry.toLocaleString("en-US", { maximumFractionDigits: 2 })}</span>
               <span>${row.mark.toLocaleString("en-US", { maximumFractionDigits: 2 })}</span>
               <span className={up ? "is-up" : "is-down"}>

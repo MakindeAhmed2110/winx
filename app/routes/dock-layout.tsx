@@ -1,4 +1,14 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentType,
+} from "react";
 import { useLocation } from "react-router";
 import { MarketsPage } from "../components/markets/MarketsPage";
 import { PortfolioPage } from "../components/portfolio/PortfolioPage";
@@ -9,8 +19,11 @@ import {
   type TradeDockHandlers,
 } from "../components/trade/MobileDockContext";
 import { MobileTradeDock } from "../components/trade/MobileTradeDock";
+import { shouldShowOnboarding } from "../lib/onboarding";
 import type { RevealPhase } from "../lib/page-ready";
 import { TabActiveContext } from "../lib/tab-alive";
+
+const Onboarding = lazy(() => import("../components/onboarding/Onboarding"));
 
 type Tab = "perps" | "markets" | "portfolio";
 
@@ -50,6 +63,11 @@ export default function DockLayout() {
       ? "portfolio"
       : "perps";
   const perps = active === "perps";
+
+  // New people on a phone meet the onboarding first. The pages load under it,
+  // which also creates the wallet of a new email account.
+  const [onboarding, setOnboarding] = useState(shouldShowOnboarding);
+  const endOnboarding = useCallback(() => setOnboarding(false), []);
 
   // Every mounted tab's page, in mount order (so none ever remounts).
   const [mounted, setMounted] = useState<Tab[]>([active]);
@@ -146,33 +164,40 @@ export default function DockLayout() {
 
   return (
     <MobileDockContext.Provider value={slot}>
-      {mounted.map((tab) => {
-        const Page = PAGES[tab];
-        return (
-          <div
-            key={tab}
-            ref={(node) => {
-              if (node) wrappers.current.set(tab, node);
-              else wrappers.current.delete(tab);
-            }}
-            style={{ display: tab === active ? "contents" : "none" }}
-          >
-            <TabActiveContext.Provider value={tab === active}>
-              <Page />
-            </TabActiveContext.Provider>
-          </div>
-        );
-      })}
-      <MobileTradeDock
-        active={active}
-        showSides={perps}
-        sidesPhase={sidesPhase}
-        flowOpen={perps && flowOpen}
-        flowHostRef={setFlowHost}
-        onLong={() => handlers.current?.onLong()}
-        onShort={() => handlers.current?.onShort()}
-        onDismissFlow={() => handlers.current?.onDismissFlow()}
-      />
+      {onboarding ? (
+        <Suspense fallback={<div style={{ position: "fixed", inset: 0, zIndex: 900000, background: "#010204" }} />}>
+          <Onboarding onDone={endOnboarding} />
+        </Suspense>
+      ) : null}
+      <div style={{ display: "contents" }} inert={onboarding}>
+        {mounted.map((tab) => {
+          const Page = PAGES[tab];
+          return (
+            <div
+              key={tab}
+              ref={(node) => {
+                if (node) wrappers.current.set(tab, node);
+                else wrappers.current.delete(tab);
+              }}
+              style={{ display: tab === active ? "contents" : "none" }}
+            >
+              <TabActiveContext.Provider value={tab === active}>
+                <Page />
+              </TabActiveContext.Provider>
+            </div>
+          );
+        })}
+        <MobileTradeDock
+          active={active}
+          showSides={perps}
+          sidesPhase={sidesPhase}
+          flowOpen={perps && flowOpen}
+          flowHostRef={setFlowHost}
+          onLong={() => handlers.current?.onLong()}
+          onShort={() => handlers.current?.onShort()}
+          onDismissFlow={() => handlers.current?.onDismissFlow()}
+        />
+      </div>
     </MobileDockContext.Provider>
   );
 }

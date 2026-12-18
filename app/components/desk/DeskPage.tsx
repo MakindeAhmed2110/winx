@@ -18,7 +18,7 @@ const KIND: Record<DeskTrade["kind"], string> = {
 
 function money(n: number) {
   const digits = n !== 0 && Math.abs(n) < 1 ? 6 : 2;
-  return `${formatNumber(n, digits)} USDG`;
+  return `${formatNumber(n, digits)} USDW`;
 }
 
 function ago(ms: number) {

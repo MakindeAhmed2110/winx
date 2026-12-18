@@ -192,7 +192,7 @@ export function PortfolioCashModal({
       ? `External … ${depositToken}`
       : depositToken === "ETH"
         ? `External ${ethText(sourceBalance)} ETH`
-        : `External ${money(Number(formatUnits(sourceBalance, 6)))} USDG`
+        : `External ${money(Number(formatUnits(sourceBalance, 6)))} USDW`
     : "Send USDG or USDC on Robinhood Chain";
 
   const fillSource = () => {
@@ -286,16 +286,16 @@ export function PortfolioCashModal({
     if (mode === "deposit") {
       if (demoActive()) {
         demoAccount.deposit(parsed);
-        setDone(`${clean} USDG was added to the demo trading account.`);
+        setDone(`${clean} USDW was added to the demo trading account.`);
         onDone();
         return;
       }
       if (!depositTo) throw new Error("Trading account is not ready yet.");
       if (external && depositTo.toLowerCase() === external.toLowerCase()) {
-        setDone("This connected wallet is the trading account. USDG already in it is what the order uses.");
+        setDone("This connected wallet is the trading account. USDW already in it is what the order uses.");
         return;
       }
-      if (!source) throw new Error("Connect the wallet that holds the USDG, then click Receive again.");
+      if (!source) throw new Error("Connect the wallet that holds the USDW, then click Receive again.");
       if (!publicClient) throw new Error("RPC not ready. Refresh and try again.");
       if (depositToken === "ETH") {
         const value = parseEther(clean);
@@ -305,26 +305,26 @@ export function PortfolioCashModal({
       } else {
         const units = parseUnits(clean, 6);
         if (sourceUsdg != null && units > sourceUsdg) {
-          throw new Error("Amount is above the external wallet's USDG.");
+          throw new Error("Amount is above the external wallet's USDW.");
         }
       }
       const hash = await sendFromSource(depositTo, depositToken, clean);
       const receipt = await publicClient.waitForTransactionReceipt({ hash });
       if (receipt.status === "reverted") throw new Error("Transfer reverted.");
-      const sent = depositToken === "ETH" ? `${clean} ETH` : `${formatUnits(parseUnits(clean, 6), 6)} USDG`;
+      const sent = depositToken === "ETH" ? `${clean} ETH` : `${formatUnits(parseUnits(clean, 6), 6)} USDW`;
       setDone(`Sent ${sent} to the trading account.`);
       onDone();
       return;
     }
     if (!address) throw new Error("Connect a wallet first.");
-    if (!isAddress(destination)) throw new Error("Enter the wallet that should receive the USDG.");
+    if (!isAddress(destination)) throw new Error("Enter the wallet that should receive the USDW.");
     if (destination.toLowerCase() === address.toLowerCase()) {
       throw new Error("That is already the wallet holding this unshielded balance.");
     }
     if (parsed > unshielded + 1e-6) throw new Error("Amount is above your unshielded balance.");
     if (demoActive()) {
       demoAccount.withdraw(parsed);
-      setDone(`Demo account: ${clean} USDG left for ${short(destination)}. Nothing was sent.`);
+      setDone(`Demo account: ${clean} USDW left for ${short(destination)}. Nothing was sent.`);
       onDone();
       return;
     }
@@ -339,7 +339,7 @@ export function PortfolioCashModal({
     });
     const receipt = await publicClient.waitForTransactionReceipt({ hash });
     if (receipt.status === "reverted") throw new Error("Send reverted.");
-    setDone(`Sent ${formatUnits(units, 6)} USDG to ${short(destination)}.`);
+    setDone(`Sent ${formatUnits(units, 6)} USDW to ${short(destination)}.`);
     onDone();
   };
 
@@ -437,7 +437,7 @@ export function PortfolioCashModal({
             <>
               <PopupRow label="Token">USDW</PopupRow>
               <PopupRow label="External USDW">
-                {sourceUsdg == null ? "…" : money(Number(formatUnits(sourceUsdg, 6)))}
+                {sourceUsdg == null ? "…" : `${money(Number(formatUnits(sourceUsdg, 6)))} USDW`}
               </PopupRow>
               <PopupRow label="From">
                 {source ? <span className="fig-addr">{short(source)}</span> : "Connected wallet"}
@@ -785,7 +785,7 @@ export function EmbeddedSendModal({
       ? "Embedded balance …"
       : token === "ETH"
         ? `Embedded ${ethText(balance)} ETH`
-        : `Embedded ${money(Number(formatUnits(balance, 6)))} USDG`;
+        : `Embedded ${money(Number(formatUnits(balance, 6)))} USDW`;
 
   const fillMax = () => {
     if (balance == null || balance <= 0n) return;
@@ -809,7 +809,7 @@ export function EmbeddedSendModal({
         throw new Error("That amount is more than this wallet can send.");
       }
     } else if (usdg != null && parseUnits(clean, 6) > usdg) {
-      throw new Error("Amount is above the embedded account's USDG.");
+      throw new Error("Amount is above the embedded account's USDW.");
     }
 
     const wallet = wallets.find(
@@ -863,7 +863,7 @@ export function EmbeddedSendModal({
       })) as `0x${string}`;
       const receipt = await publicClient.waitForTransactionReceipt({ hash });
       if (receipt.status === "reverted") throw new Error("Send reverted.");
-      const sent = token === "ETH" ? `${clean} ETH` : `${formatUnits(parseUnits(clean, 6), 6)} USDG`;
+      const sent = token === "ETH" ? `${clean} ETH` : `${formatUnits(parseUnits(clean, 6), 6)} USDW`;
       setDone(`Sent ${sent} from the embedded account to ${short(to)}.`);
       onDone();
     } finally {
@@ -926,8 +926,8 @@ export function EmbeddedSendModal({
           <PopupRow label="To">
             {to ? <span className="fig-addr">{short(to)}</span> : "Connected wallet"}
           </PopupRow>
-          <PopupRow label="Embedded USDG">
-            {usdg == null ? "…" : money(Number(formatUnits(usdg, 6)))}
+          <PopupRow label="Embedded USDW">
+            {usdg == null ? "…" : `${money(Number(formatUnits(usdg, 6)))} USDW`}
           </PopupRow>
           <PopupRow label="Embedded ETH">{eth == null ? "…" : ethText(eth)}</PopupRow>
           <PopupRow label="Network">Robinhood Chain</PopupRow>

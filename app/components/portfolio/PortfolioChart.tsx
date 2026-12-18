@@ -389,7 +389,7 @@ export function PortfolioChart({
     };
   }
   const usdw = (v: number) =>
-    `${Math.max(0, v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDG`;
+    `${Math.max(0, v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDW`;
 
   return (
     <div className="portfolio-chart">

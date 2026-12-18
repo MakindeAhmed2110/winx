@@ -2,6 +2,36 @@
 
 Backend and integration changes, newest first.
 
+## 2026-12-18 — Trade page drops Order history
+
+The account tabs under the chart no longer include Order history. If that
+tab was open, the panel returns to Positions. Trade history stays.
+
+## 2026-12-18 — Trade page drops the Balances tab
+
+The account tabs under the chart no longer include Balances. Positions is
+selected instead. Phones still have the Info button for the wallet rows.
+
+## 2026-12-18 — Portfolio drops the Balances tab
+
+The account bar on Portfolio no longer has Balances. Positions, Notes,
+Open orders, and Trade history stay. After an unshield, Done returns to
+Positions.
+
+## 2026-12-18 — Portfolio total stays a dollar figure
+
+The big Total portfolio number and the icon chips under it no longer say
+USDW. The word was wrapping into the large type and covering the chips.
+The stat rows underneath still end in USDW.
+
+## 2026-12-18 — Portfolio stats and the rest say USDW
+
+The portfolio rows still said USDG and USDC. Shielded, unshielded, PNL,
+equity, and perps equity now end in USDW, and unshielded is one number.
+The same name is on the portfolio total, the chart tip, receive amounts,
+the desk, and the pool. ETH stays separate. Send still shows USDG, and
+the receive hint still says you can send USDG or USDC on Robinhood Chain.
+
 ## 2026-12-18 — One currency reads USDW
 
 Amounts that were one currency with no name now end in USDW. That covers

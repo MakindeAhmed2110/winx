@@ -1,0 +1,1217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WINX butterfly flight</title>
+<meta name="claude:search" content="A glowing iridescent butterfly mark flies a looping path through dark drifting smoke that its light colours, its wings beating in 3D. Rendered live in WebGL with a prism glow, silky light strands that ripple off its wings and loosen into coloured smoke, chromatic colour split and shimmer that drifts from cyan through indigo to pink. Add #tune to the address to open a panel that adjusts the light. A motion logo, loading screen or brand ident.">
+<meta name="theme-color" content="#040209">
+<style>
+:root{color-scheme:dark;--bg:#040209;--ink:#efeaff;--mute:#9a94b8;--line:rgba(255,255,255,.09);--pink:#ff4dd9}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);overflow:hidden;font:14px/1.4 "Inter",system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+
+/* Fallback when WebGL2 is missing: the design's still pose in CSS 3D */
+#fb{position:fixed;inset:0;display:grid;place-items:center;perspective:1300px}
+#fb[hidden]{display:none}
+#fb .b{position:relative;width:185px;height:145.614px;transform-style:preserve-3d;transform:rotateX(25deg) rotateY(-30deg) rotateZ(-12deg);filter:drop-shadow(0 0 6px #ff4dd9) drop-shadow(0 0 18px #7a5cff)}
+#fb img{position:absolute;top:0;display:block}
+#fb .l{left:0;width:88.203px;height:145.614px;transform-origin:92.5px 50%;transform:rotateY(15deg)}
+#fb .r{left:96.8px;width:88.203px;height:145.614px;transform-origin:-4.297px 50%;transform:rotateY(-15deg)}
+#fb .c{left:86.15px;top:65.83px;width:12.698px;height:32.254px;transform:translateZ(.883px)}
+
+/* Tuning panel, opened with #tune or the T key */
+#tune{position:fixed;top:16px;right:16px;width:min(300px,calc(100vw - 32px));max-height:calc(100vh - 32px);overflow:auto;padding:16px 16px 12px;border:1px solid var(--line);border-radius:16px;background:rgba(14,10,26,.72);backdrop-filter:blur(18px) saturate(140%);-webkit-backdrop-filter:blur(18px) saturate(140%);box-shadow:0 20px 60px rgba(0,0,0,.5);transition:opacity .25s,transform .25s}
+#tune[hidden]{display:block;opacity:0;transform:translateY(-6px);pointer-events:none;visibility:hidden}
+#tune h2{margin:0 0 2px;font-size:15px;font-weight:600}
+#tune p{margin:0 0 12px;color:var(--mute);font-size:13px}
+#tune label{display:grid;grid-template-columns:1fr auto;gap:2px 8px;align-items:center;margin:0 0 10px;font-size:13px}
+#tune output{color:var(--mute);font-variant-numeric:tabular-nums}
+#tune input[type=range]{grid-column:1/-1;width:100%;height:22px;margin:0;accent-color:var(--pink);background:none}
+.cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:4px 0 12px}
+#tune .cols label{display:flex;flex-direction:column;align-items:stretch;gap:4px;margin:0}
+input[type=color]{width:100%;height:32px;padding:0;border:1px solid var(--line);border-radius:8px;background:none;cursor:pointer}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+button{flex:1;min-height:40px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:rgba(255,255,255,.06);color:var(--ink);font:inherit;font-size:13px;cursor:pointer}
+button:hover{background:rgba(255,255,255,.11)}
+:focus-visible{outline:2px solid var(--pink);outline-offset:2px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+</style>
+<script>
+(() => {
+  const qs = new URLSearchParams(location.search);
+  const W = window.WINX = { embed: qs.has('embed'), active: !qs.has('embed'), show: 1, base: null, onRestart: null };
+  W.num = (k, d) => qs.has(k) ? parseFloat(qs.get(k)) : d;
+  W.smokeT = own => W.base === null ? own : W.base + performance.now() / 1000;
+  if (!W.embed) return;
+  W.show = W.num('show', 1);
+  const raf = requestAnimationFrame.bind(window), wait = [];
+  window.requestAnimationFrame = cb => W.active ? raf(cb) : (wait.push(cb), -1);
+  addEventListener('message', e => {
+    const m = e.data;
+    if (!m || m.winx !== 1) return;
+    if ('t' in m) W.base = m.t - performance.now() / 1000;
+    if ('show' in m) W.show = m.show;
+    if (m.restart && W.onRestart) W.onRestart();
+    if ('active' in m) { W.active = m.active; if (W.active) wait.splice(0).forEach(cb => raf(cb)); }
+  });
+  parent.postMessage({ winx: 1, ready: true }, '*');
+})();
+</script>
+</head>
+<body>
+<h1 class="sr">WINX butterfly flight</h1>
+<canvas id="gl" aria-label="A glowing butterfly flying in a loop" role="img"></canvas>
+<div id="fb" hidden aria-hidden="true"><div class="b"><img class="l" alt=""><img class="r" alt=""><img class="c" alt=""></div></div>
+
+<aside id="tune" hidden aria-label="Light settings">
+  <h2>Prism wing glow</h2>
+  <p>Space pauses. T hides this panel.</p>
+  <div id="sl"></div>
+  <div class="cols" id="cl"></div>
+  <div class="row"><button id="play" type="button">Pause</button><button id="reset" type="button">Reset</button><button id="copy" type="button">Copy</button></div>
+</aside>
+
+<script>
+{
+const MOTION = {"dur":16.06,"s":{"t":"x","v":[1.1398,1.1426,1.145,1.1469,1.1484,1.1494,1.1499,1.15,1.1496,1.1487,1.1474,1.1456,1.1433,1.1406,1.1375,1.1339,1.13,1.1256,1.1208,1.1157,1.1101,1.1043,1.0981,1.0916,1.0848,1.0778,1.0705,1.063,1.0553,1.0475,1.0394,1.0313,1.0231,1.0148,1.0064,0.998,0.9897,0.9813,0.973,0.9648,0.9568,0.9488,0.941,0.9334,0.926,0.9188,0.9119,0.9053,0.8989,0.8929,0.8872,0.8819,0.8769,0.8723,0.8681,0.8643,0.861,0.858,0.8556,0.8535,0.8519,0.8508,0.8502,0.85,0.8503,0.851,0.8523,0.8539,0.8561,0.8587,0.8617,0.8651,0.869,0.8733,0.878,0.883,0.8884,0.8942,0.9003,0.9067,0.9134,0.9204,0.9276,0.9351,0.9427,0.9506,0.9585,0.9667,0.9749,0.9832,0.9915,0.9999,1.0083,1.0166,1.0249,1.0331,1.0412,1.0492,1.0571,1.0647,1.0722,1.0794,1.0864,1.0931,1.0995,1.1056,1.1114,1.1168,1.1219,1.1266,1.1309,1.1348,1.1382,1.1413,1.1439,1.146,1.1477,1.1489,1.1497,1.15,1.1498,1.1492,1.1481,1.1465,1.1445,1.142,1.1391,1.1358,1.132,1.1278,1.1232,1.1183,1.1129,1.1073,1.1012,1.0949,1.0883,1.0814,1.0742,1.0668,1.0592,1.0514,1.0435,1.0354,1.0272,1.0189,1.0106,1.0022,0.9938,0.9855,0.9772,0.9689,0.9608,0.9528,0.9449,0.9372,0.9297,0.9224,0.9154,0.9086,0.9021,0.8959,0.89,0.8845,0.8793,0.8746,0.8702,0.8662,0.8626,0.8594,0.8567,0.8545,0.8527,0.8513,0.8505,0.85,0.8501,0.8506,0.8516,0.853,0.8549,0.8573,0.8601,0.8633,0.867,0.8711,0.8756,0.8804,0.8857,0.8913,0.8972,0.9035,0.9101,0.9169,0.924,0.9313,0.9389,0.9466,0.9545,0.9626,0.9707,0.979,0.9873,0.9957,1.0041,1.0124,1.0208,1.029,1.0372,1.0452,1.0532,1.0609,1.0685,1.0758,1.0829,1.0898,1.0963,1.1026,1.1085,1.1142,1.1194,1.1243,1.1288,1.1329,1.1366,1.1398]},"x":{"t":[0.0,0.0044,0.0089,0.0133,0.0178,0.0222,0.0267,0.0311,0.0356,0.04,0.0445,0.0489,0.0533,0.0577,0.0622,0.0666,0.0711,0.0755,0.08,0.0844,0.0889,0.0933,0.0978,0.1022,0.1067,0.1111,0.1156,0.12,0.1245,0.1289,0.1334,0.1378,0.1423,0.1467,0.1511,0.1555,0.16,0.1644,0.1689,0.1733,0.1778,0.1822,0.1867,0.1911,0.1956,0.2,0.2044,0.2089,0.2133,0.2178,0.2222,0.2267,0.2311,0.2356,0.24,0.2445,0.2489,0.2533,0.2577,0.2622,0.2666,0.2711,0.2755,0.28,0.2844,0.2889,0.2933,0.2978,0.3022,0.3067,0.3111,0.3156,0.32,0.3245,0.3289,0.3334,0.3378,0.3423,0.3467,0.3511,0.3555,0.36,0.3644,0.3689,0.3733,0.3778,0.3822,0.3867,0.3911,0.3956,0.4,0.4044,0.4089,0.4133,0.4178,0.4222,0.4267,0.4311,0.4356,0.44,0.4445,0.4489,0.4533,0.4577,0.4622,0.4666,0.4711,0.4755,0.48,0.4844,0.4889,0.4933,0.4978,0.5022,0.5067,0.5111,0.5156,0.52,0.5245,0.5289,0.5334,0.5378,0.5423,0.5467,0.5511,0.5555,0.56,0.5644,0.5689,0.5733,0.5778,0.5822,0.5867,0.5911,0.5956,0.6,0.6044,0.6089,0.6133,0.6178,0.6222,0.6267,0.6311,0.6356,0.64,0.6445,0.6489,0.6533,0.6577,0.6622,0.6666,0.6711,0.6755,0.68,0.6844,0.6889,0.6933,0.6978,0.7022,0.7067,0.7111,0.7156,0.72,0.7245,0.7289,0.7334,0.7378,0.7423,0.7467,0.7511,0.7555,0.76,0.7644,0.7689,0.7733,0.7778,0.7822,0.7867,0.7911,0.7956,0.8,0.8044,0.8089,0.8133,0.8178,0.8222,0.8267,0.8311,0.8356,0.84,0.8445,0.8489,0.8533,0.8577,0.8622,0.8666,0.8711,0.8755,0.88,0.8844,0.8889,0.8933,0.8978,0.9022,0.9067,0.9111,0.9156,0.92,0.9245,0.9289,0.9334,0.9378,0.9423,0.9467,0.9511,0.9555,0.96,0.9644,0.9689,0.9733,0.9778,0.9822,0.9867,0.9911,0.9956,1.0],"v":[192.721,224.057,252.646,278.261,300.719,319.881,335.656,347.999,356.91,362.43,364.644,363.675,359.678,352.841,343.377,331.52,317.521,301.643,284.155,265.327,245.426,224.711,203.43,181.814,160.075,138.405,116.971,95.915,75.354,55.378,36.051,17.412,-0.521,-17.755,-34.311,-50.229,-65.559,-80.36,-94.699,-108.639,-122.245,-135.575,-148.676,-161.584,-174.319,-186.886,-199.266,-211.424,-223.301,-234.818,-245.873,-256.348,-266.101,-274.981,-282.818,-289.434,-294.647,-298.27,-300.117,-300.012,-297.787,-293.289,-286.386,-276.969,-264.956,-250.296,-232.973,-213.006,-190.453,-165.411,-138.018,-108.449,-76.921,-43.686,-9.031,26.724,63.234,100.127,137.014,173.493,209.153,243.581,276.369,307.118,335.447,360.995,383.43,402.453,417.804,429.262,436.657,439.863,438.809,433.475,423.895,410.155,392.395,370.805,345.622,317.129,285.647,251.535,215.183,177.004,137.431,96.91,55.893,14.832,-25.827,-65.653,-104.229,-141.167,-176.105,-208.716,-238.71,-265.838,-289.894,-310.719,-328.196,-342.258,-352.882,-360.089,-363.944,-364.549,-362.044,-356.602,-348.423,-337.732,-324.772,-309.8,-293.084,-274.892,-255.494,-235.155,-214.127,-192.65,-170.947,-149.22,-127.649,-106.388,-85.567,-65.289,-45.63,-26.644,-8.357,9.225,26.116,42.347,57.964,73.022,87.583,101.715,115.48,128.941,142.151,155.152,167.973,180.624,193.101,205.376,217.402,229.11,240.41,251.191,261.324,270.661,279.04,286.29,292.228,296.669,299.427,300.32,299.175,295.831,290.146,281.998,271.291,257.958,241.967,223.317,202.047,178.235,151.998,123.493,92.915,60.5,26.517,-8.73,-44.907,-81.656,-118.596,-155.33,-191.451,-226.546,-260.205,-292.023,-321.608,-348.59,-372.621,-393.385,-410.602,-424.031,-433.477,-438.789,-439.871,-436.676,-429.212,-417.537,-401.767,-382.065,-358.646,-331.77,-301.74,-268.896,-233.614,-196.295,-157.364,-117.261,-76.435,-35.34,5.575,45.871,85.122,122.926,158.907,192.721]},"y":{"t":"x","v":[158.189,170.755,180.895,188.409,193.14,194.978,193.862,189.784,182.787,172.965,160.465,145.481,128.249,109.05,88.195,66.028,42.912,19.228,-4.636,-28.293,-51.361,-73.471,-94.277,-113.46,-130.732,-145.844,-158.588,-168.803,-176.372,-181.229,-183.354,-182.774,-179.565,-173.842,-165.76,-155.509,-143.309,-129.405,-114.061,-97.552,-80.163,-62.18,-43.883,-25.546,-7.427,10.233,27.213,43.319,58.379,72.25,84.818,95.996,105.721,113.958,120.695,125.941,129.722,132.08,133.069,132.754,131.204,128.493,124.696,119.886,114.135,107.511,100.077,91.891,83.007,73.475,63.342,52.654,41.458,29.802,17.739,5.327,-7.368,-20.268,-33.286,-46.325,-59.272,-72.003,-84.384,-96.266,-107.494,-117.905,-127.331,-135.603,-142.555,-148.025,-151.865,-153.936,-154.123,-152.329,-148.487,-142.557,-134.534,-124.445,-112.357,-98.371,-82.629,-65.308,-46.62,-26.808,-6.149,15.061,36.501,57.838,78.73,98.833,117.807,135.322,151.069,164.761,176.142,184.991,191.131,194.426,194.791,192.192,186.646,178.221,167.039,153.27,137.129,118.877,98.809,77.253,54.565,31.117,7.294,-16.515,-39.924,-62.558,-84.058,-104.09,-122.351,-138.572,-152.523,-164.02,-172.924,-179.142,-182.632,-183.398,-181.492,-177.009,-170.084,-160.892,-149.638,-136.554,-121.896,-105.934,-88.95,-71.228,-53.053,-34.703,-16.444,1.475,18.821,35.387,50.989,65.471,78.703,90.585,101.043,110.027,117.514,123.503,128.012,131.075,132.742,133.07,132.129,129.989,126.726,122.413,117.124,110.929,103.892,96.075,87.533,78.319,68.481,58.065,47.117,35.685,23.818,11.572,-0.99,-13.797,-26.768,-39.81,-52.817,-65.673,-78.246,-90.396,-101.972,-112.812,-122.752,-131.622,-139.254,-145.485,-150.158,-153.129,-154.272,-153.478,-150.667,-145.784,-138.806,-129.744,-118.645,-105.593,-90.71,-74.154,-56.12,-36.838,-16.567,4.407,25.772,47.203,68.361,88.902,108.482,126.767,143.435,158.189]},"rz":{"t":[0.0,0.0044,0.0089,0.0133,0.0178,0.0222,0.0267,0.0311,0.0356,0.04,0.0445,0.0489,0.0534,0.0578,0.0623,0.0667,0.0712,0.0757,0.0801,0.0845,0.089,0.0934,0.0979,0.1023,0.1068,0.1112,0.1156,0.1201,0.1245,0.129,0.1334,0.1379,0.1423,0.1468,0.1512,0.1557,0.1601,0.1646,0.1691,0.1735,0.178,0.1824,0.1869,0.1913,0.1957,0.2002,0.2046,0.2091,0.2135,0.218,0.2224,0.2269,0.2313,0.2357,0.2402,0.2446,0.2491,0.2535,0.258,0.2625,0.2669,0.2714,0.2758,0.2803,0.2847,0.2892,0.2936,0.2981,0.3025,0.3069,0.3114,0.3158,0.3203,0.3247,0.3292,0.3336,0.3381,0.3425,0.3469,0.3514,0.3559,0.3603,0.3648,0.3692,0.3737,0.3781,0.3826,0.387,0.3915,0.3959,0.4004,0.4048,0.4093,0.4137,0.4181,0.4226,0.427,0.4315,0.4359,0.4404,0.4448,0.4493,0.4537,0.4582,0.4626,0.4671,0.4715,0.476,0.4804,0.4849,0.4894,0.4938,0.4982,0.5027,0.5071,0.5116,0.516,0.5205,0.5249,0.5294,0.5338,0.5382,0.5427,0.5471,0.5516,0.556,0.5605,0.5649,0.5694,0.5738,0.5783,0.5828,0.5872,0.5917,0.5961,0.6006,0.605,0.6094,0.6139,0.6183,0.6228,0.6272,0.6317,0.6361,0.6406,0.645,0.6494,0.6539,0.6583,0.6628,0.6672,0.6717,0.6762,0.6806,0.6851,0.6895,0.694,0.6984,0.7029,0.7073,0.7118,0.7162,0.7206,0.7251,0.7295,0.734,0.7384,0.7429,0.7473,0.7518,0.7562,0.7606,0.7651,0.7696,0.774,0.7785,0.7829,0.7874,0.7918,0.7963,0.8007,0.8052,0.8096,0.8141,0.8185,0.823,0.8274,0.8319,0.8363,0.8407,0.8452,0.8496,0.8541,0.8585,0.863,0.8674,0.8719,0.8763,0.8808,0.8852,0.8897,0.8941,0.8986,0.9031,0.9075,0.9119,0.9164,0.9208,0.9253,0.9297,0.9342,0.9386,0.9431,0.9475,0.9519,0.9564,0.9608,0.9653,0.9697,0.9742,0.9786,0.9831,0.9875,0.992,0.9965,1.0],"v":[90.675,85.96,80.642,74.743,68.38,61.61,54.504,47.141,39.607,31.988,24.373,16.841,9.463,2.297,-4.614,-11.244,-17.582,-23.635,-29.421,-34.971,-40.321,-45.514,-50.591,-55.59,-60.546,-65.483,-70.417,-75.353,-80.284,-85.194,-90.056,-94.839,-99.503,-104.012,-108.325,-112.399,-116.139,-119.483,-122.421,-124.907,-126.893,-128.335,-129.186,-129.399,-128.925,-127.715,-125.722,-122.898,-119.205,-114.613,-109.106,-102.686,-95.378,-87.23,-78.32,-68.751,-58.654,-48.179,-37.491,-26.767,-16.181,-5.902,3.918,13.148,21.682,29.445,36.392,42.507,47.797,52.229,55.846,58.72,60.897,62.419,63.321,63.624,63.338,62.457,60.962,58.826,56.012,52.479,48.139,43.026,37.147,30.505,23.132,15.083,6.446,-2.667,-12.122,-21.766,-31.438,-40.972,-50.209,-59.001,-67.219,-74.754,-81.522,-87.466,-92.556,-96.785,-100.161,-102.704,-104.441,-105.401,-105.615,-105.108,-103.902,-102.012,-99.455,-96.243,-92.391,-87.918,-82.847,-77.162,-70.977,-64.362,-57.382,-50.112,-42.635,-35.04,-27.413,-19.839,-12.391,-5.134,1.883,8.627,15.082,21.247,27.137,32.777,38.202,43.453,48.571,53.597,58.567,63.509,68.443,73.378,78.313,83.234,88.119,92.938,97.654,102.23,106.626,110.801,114.696,118.192,121.298,123.97,126.161,127.827,128.92,129.394,129.2,128.291,126.616,124.13,120.789,116.559,111.419,105.363,98.405,90.585,81.969,72.65,62.747,52.404,41.78,31.05,20.388,9.966,-0.054,-9.534,-18.357,-26.435,-33.713,-40.161,-45.779,-50.563,-54.491,-57.657,-60.107,-61.886,-63.033,-63.574,-63.523,-62.881,-61.635,-59.76,-57.221,-53.981,-49.973,-45.163,-39.591,-33.252,-26.166,-18.379,-9.965,-1.027,8.309,17.896,27.577,37.185,46.56,55.547,64.009,71.828,78.911,85.19,90.624,95.197,98.912,101.785,103.841,105.108,105.618,105.396,104.467,102.849,100.557,97.606,94.007,90.675]},"rx":{"t":[0.0,0.125,0.2501,0.375,0.5,0.625,0.7501,0.875,1.0],"v":[25.0,12.0,32.0,18.0,25.0,12.0,32.0,18.0,25.0]},"ry":{"t":[0.0,0.125,0.2501,0.375,0.5,0.625,0.7501,0.875,1.0],"v":[-30.0,20.0,45.0,-5.0,-30.0,20.0,45.0,-5.0,-30.0]},"wing":{"t":[0.0,0.01,0.0193,0.0286,0.0374,0.0467,0.0554,0.0648,0.0741,0.0834,0.0928,0.1027,0.1139,0.1258,0.1382,0.1519,0.1663,0.18,0.1936,0.2067,0.2186,0.2291,0.2391,0.2484,0.2578,0.2665,0.2752,0.2846,0.2939,0.3032,0.3126,0.3225,0.3325,0.3425,0.3524,0.3624,0.3717,0.3811,0.3898,0.3985,0.4078,0.4166,0.4253,0.4346,0.4433,0.4527,0.462,0.4714,0.4807,0.4907,0.5,0.51,0.5193,0.528,0.5374,0.5467,0.5554,0.5648,0.5735,0.5828,0.5928,0.6027,0.6133,0.6252,0.6382,0.6519,0.6656,0.6793,0.693,0.7067,0.7186,0.7291,0.7391,0.7484,0.7572,0.7665,0.7752,0.7846,0.7933,0.8026,0.8126,0.8225,0.8325,0.8425,0.8524,0.8624,0.8717,0.8804,0.8898,0.8985,0.9072,0.9166,0.9253,0.934,0.9433,0.9527,0.962,0.9714,0.9807,0.9907,1.0],"v":[4.0,77.616,4.0,81.61,4.0,83.506,4.0,80.719,4.0,68.317,4.0,54.317,4.0,40.317,4.0,26.317,4.0,28.882,4.0,42.882,4.0,56.882,4.0,70.882,4.0,83.336,4.0,81.938,4.0,75.638,4.0,69.913,4.0,69.837,4.0,75.725,4.0,82.949,4.0,87.307,4.0,88.0,4.0,85.6,4.0,80.996,4.0,76.678,4.0,75.667,4.0,78.37,4.0,82.178,4.0,83.916,4.0,81.075,4.0,68.594,4.0,54.594,4.0,40.594,4.0,26.594,4.0,28.786,4.0,42.786,4.0,56.786,4.0,70.786,4.0,83.315,4.0,81.986,4.0,75.693,4.0,69.913,4.0,69.792,4.0,75.674,4.0,82.91,4.0,87.273,4.0,87.921,4.0,85.377,4.0,80.533,4.0,75.971,4.0,74.842,4.0]}};
+const SVG = {"left": "<svg preserveAspectRatio=\"none\" overflow=\"visible\" style=\"display: block;\" width=\"88.2026\" height=\"145.614\" viewBox=\"0 0 88.2026 145.614\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\">\n<g id=\"Left wing\">\n<path d=\"M65.6011 38.7458C66.4788 37.9892 86.5818 56.7107 88.1485 58.1745C88.2096 58.2316 88.2177 58.3154 88.179 58.3895L78.6676 76.6126C78.6437 76.6585 78.6019 76.6925 78.5521 76.7065L54.1137 83.5795C54.1137 83.5795 46.3723 83.5 44.8229 80.3535C44.7767 80.2596 44.91 80.1815 44.9871 80.2523C46.5384 81.6761 50.8135 82.6954 53.8876 81.3536C71.3096 73.7494 48.4244 64.1195 26.8336 64.7107C26.6063 64.717 26.5626 64.3818 26.7842 64.3306C42.5035 60.6986 52.3436 63.0163 71.7537 74.2229C74.155 75.6093 79.7318 64.6451 81.2946 59.329C76.9229 53.3373 67.504 40.2138 68.1967 43.572C68.8894 46.9302 67.2398 50.964 63.6142 50.533C59.9886 50.1019 23.5232 30.7087 20.1914 20.7132C17.4077 12.362 24.9372 8.97408 25.1272 7.22187C19.1028 10.4249 1.84023 24.0339 6.06444 35.9738C11.3447 50.8987 34.9079 51.4976 33.5325 46.2934C32.6191 42.8376 23.2982 37.5022 20.2257 35.8245C20.04 35.723 20.1365 35.4672 20.3432 35.5123C23.4369 36.1864 32.8166 38.7388 44.9378 46.8C53.1302 52.2482 68.0014 67.7738 69.2849 65.1344C70.2563 63.1369 67.446 57.9065 62.4207 55.313C62.2371 55.2182 62.3008 54.9731 62.5031 55.0155C66.8307 55.9242 73.6807 61.8045 72.44 68.4502C71.8773 71.464 59.306 62.9353 50.9374 59.625C33.2219 52.6172 9.47326 59.9544 1.79252 42.5201C-6.70462 23.2328 16.8548 7.05961 33.692 0C29.8616 2.41303 36.4252 40.0119 65.1798 46.2275C69.6047 47.184 64.6908 39.5305 65.6011 38.7458Z\" fill=\"white\"/>\n<path d=\"M72.7754 80.6057L78.356 79.0952C78.3897 79.0861 78.4245 79.1051 78.435 79.1383L86.4699 104.495C86.4879 104.551 86.481 104.609 86.4455 104.657C85.8552 105.455 80.4065 112.709 73.5507 117.976C73.463 118.043 73.3639 117.923 73.4342 117.837C84.2538 104.687 85.7073 104.144 80.483 94.7657C79.657 93.2829 70.0003 119.434 66.973 121.895C63.9903 124.32 39.1124 132.815 20.3125 145.582C20.1401 145.699 19.946 145.467 20.0638 145.295C41.9533 113.355 39.3536 115.397 57.4578 101.92C61.8639 98.6401 68.552 94.5902 71.5961 92.7845C71.7907 92.669 71.9977 92.9244 71.8301 93.0766C66.6724 97.7615 48.5664 114.613 44.3365 124.05C44.2687 124.202 44.425 124.343 44.5789 124.282C54.7173 120.227 61.6745 115.204 61.6745 115.204C61.6745 115.204 80.1824 98.1054 75.6577 87.7894C74.4372 85.0066 73.5139 85.3452 73.5139 85.3452C73.5139 85.3452 62.0058 87.6481 45.352 101.147C45.3086 101.182 45.4642 100.78 45.4937 100.732C51.7346 90.6691 61.3452 83.6994 72.7754 80.6057Z\" fill=\"white\"/>\n</g>\n</svg>\n", "right": "<svg preserveAspectRatio=\"none\" overflow=\"visible\" style=\"display: block;\" width=\"88.2026\" height=\"145.614\" viewBox=\"0 0 88.2026 145.614\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\">\n<g id=\"Right wing\">\n<path d=\"M22.6015 38.7458C21.7238 37.9892 1.6208 56.7107 0.0541331 58.1745C-0.00697673 58.2316 -0.0151438 58.3154 0.0235544 58.3895L9.53496 76.6126C9.55889 76.6585 9.6007 76.6925 9.6505 76.7065L34.0889 83.5795C34.0889 83.5795 41.8303 83.5 43.3796 80.3535C43.4259 80.2595 43.2926 80.1815 43.2155 80.2523C41.6642 81.6761 37.3891 82.6954 34.315 81.3536C16.893 73.7494 39.7782 64.1195 61.369 64.7107C61.5963 64.717 61.64 64.3818 61.4184 64.3306C45.6991 60.6986 35.859 63.0163 16.4488 74.2229C14.0476 75.6093 8.47084 64.6451 6.90796 59.329C11.2797 53.3373 20.6986 40.2138 20.0059 43.572C19.3132 46.9302 20.9628 50.964 24.5884 50.5329C28.214 50.1019 64.6794 30.7087 68.0112 20.7132C70.7949 12.362 63.2654 8.97408 63.0754 7.22187C69.0998 10.4249 86.3624 24.0339 82.1381 35.9738C76.8579 50.8987 53.2947 51.4976 54.6701 46.2934C55.5835 42.8376 64.9044 37.5022 67.9769 35.8245C68.1626 35.723 68.0661 35.4672 67.8594 35.5123C64.7657 36.1864 55.386 38.7388 43.2648 46.8C35.0724 52.2482 20.2012 67.7738 18.9177 65.1343C17.9463 63.1369 20.7566 57.9065 25.7819 55.313C25.9655 55.2182 25.9018 54.9731 25.6995 55.0155C21.3719 55.9242 14.5219 61.8045 15.7626 68.4502C16.3252 71.464 28.8966 62.9353 37.2652 59.625C54.9807 52.6172 78.7293 59.9544 86.4101 42.5201C94.9072 23.2328 71.3478 7.05961 54.5106 0C58.341 2.41303 51.7774 40.0119 23.0228 46.2275C18.5979 47.184 23.5117 39.5305 22.6015 38.7458Z\" fill=\"white\"/>\n<path d=\"M15.4272 80.6057L9.84655 79.0952C9.81293 79.0861 9.77812 79.1051 9.7676 79.1383L1.73266 104.495C1.71464 104.551 1.7216 104.609 1.75706 104.657C2.34743 105.455 7.79611 112.709 14.6519 117.976C14.7396 118.043 14.8387 117.923 14.7684 117.837C3.94878 104.687 2.49533 104.144 7.71957 94.7657C8.54558 93.2829 18.2023 119.434 21.2296 121.895C24.2123 124.32 49.0902 132.815 67.8901 145.582C68.0625 145.699 68.2566 145.467 68.1388 145.295C46.2493 113.355 48.849 115.397 30.7448 101.92C26.3387 98.64 19.6506 94.5902 16.6065 92.7845C16.4119 92.669 16.2049 92.9244 16.3725 93.0766C21.5302 97.7615 39.6362 114.613 43.8661 124.05C43.9339 124.201 43.7776 124.343 43.6237 124.282C33.4853 120.227 26.5281 115.204 26.5281 115.204C26.5281 115.204 8.02018 98.1054 12.5448 87.7894C13.7654 85.0065 14.6887 85.3451 14.6887 85.3451C14.6887 85.3451 26.1968 87.6481 42.8506 101.147C42.894 101.182 42.7383 100.78 42.7089 100.732C36.468 90.669 26.8574 83.6994 15.4272 80.6057Z\" fill=\"white\"/>\n</g>\n</svg>\n", "body": "<svg preserveAspectRatio=\"none\" overflow=\"visible\" style=\"display: block;\" width=\"12.6981\" height=\"32.254\" viewBox=\"0 0 12.6981 32.254\" fill=\"none\" xmlns=\"http://www.w3.org/2000/svg\">\n<path id=\"Body\" d=\"M6.34903 0L0 12.2306L6.34903 32.254L12.6981 12.2306L6.34903 0Z\" fill=\"white\"/>\n</svg>\n"};
+
+/* ---------- Design constants, straight from the Figma frame ---------- */
+const FRAME = [1256, 775];          // visible frame
+const FX = { x: -33, y: -182, w: 1322, h: 1280 };   // Glow FX container, frame coords
+const FIGMA_PERSP = 1300;           // perspective on the container in Figma
+const GLOW_R = 18;                  // bloom radius; noise warps it into smoke
+const WARP = 14;                    // how far the smoke pushes the bloom, design px
+const BFLY = { x: 568.13, y: 526.69, w: 185, h: 145.614 };
+const WING = { w: 88.203, h: 145.614, rx: 96.8, hingeL: 92.5, hingeR: -4.297 };
+const BODY = { x: 86.15, y: 65.83, w: 12.698, h: 32.254, z: 0.883 };
+const BG = [4 / 255, 2 / 255, 9 / 255];
+
+const DEFAULTS = {
+  glow: 1.7, soft: 0.55, zTravel: 1, silk: 1, silkLength: 0.55, smoke: 0.7, smokeLife: 0.5, depth: 750, aberration: 4, shimmer: 0.5, cycleSeconds: 4, colorSpread: 1,
+  streaks: 0, sparkles: 0, haze: 0.5, bgSmoke: 1, speed: 1,
+  colorA: '#40f2ff', colorB: '#615cff', colorC: '#ff4dd9',
+};
+const P = { ...DEFAULTS };
+
+const SLIDERS = [
+  ['glow', 'Glow', 0, 2, 0.01],
+  ['soft', 'Soft focus', 0, 1, 0.01],
+  ['zTravel', 'Depth travel', 0, 1.5, 0.01],
+  ['silk', 'Silk streaks', 0, 2, 0.01],
+  ['silkLength', 'Streak length', 0.2, 1, 0.01],
+  ['smoke', 'Smoke', 0, 2, 0.01],
+  ['smokeLife', 'Smoke trail (s)', 0.3, 4, 0.1],
+  ['depth', 'Camera distance', 400, 2400, 10],
+  ['aberration', 'Colour split', 0, 16, 0.5],
+  ['shimmer', 'Shimmer', 0, 1, 0.01],
+  ['cycleSeconds', 'Colour cycle (s)', 1, 20, 0.5],
+  ['colorSpread', 'Colour spread', 0, 1, 0.01],
+  ['streaks', 'Glitch streaks', 0, 1, 0.01],
+  ['sparkles', 'Sparkle dust', 0, 1, 0.01],
+  ['bgSmoke', 'Background smoke', 0, 2, 0.01],
+  ['haze', 'Ambient haze', 0, 1, 0.01],
+  ['speed', 'Speed', 0, 2, 0.01],
+];
+const COLORS = [['colorA', 'A'], ['colorB', 'B'], ['colorC', 'C']];
+
+/* ---------- Motion sampling ---------- */
+// Cubic bezier easing, solved for x then evaluated for y.
+function bezier(x1, y1, x2, y2) {
+  const cx = 3 * x1, bx = 3 * (x2 - x1) - cx, ax = 1 - cx - bx;
+  const cy = 3 * y1, by = 3 * (y2 - y1) - cy, ay = 1 - cy - by;
+  const sx = t => ((ax * t + bx) * t + cx) * t;
+  const sy = t => ((ay * t + by) * t + cy) * t;
+  const dx = t => (3 * ax * t + 2 * bx) * t + cx;
+  return x => {
+    if (x <= 0) return 0;
+    if (x >= 1) return 1;
+    let t = x;
+    for (let i = 0; i < 6; i++) {
+      const e = sx(t) - x, d = dx(t);
+      if (Math.abs(e) < 1e-6) return sy(t);
+      if (Math.abs(d) < 1e-6) break;
+      t -= e / d;
+    }
+    let lo = 0, hi = 1; t = x;
+    for (let i = 0; i < 24; i++) { const v = sx(t); if (v < x) lo = t; else hi = t; t = (lo + hi) / 2; }
+    return sy(t);
+  };
+}
+const easeInOut = bezier(0.42, 0, 0.58, 1);       // motion.dev "easeInOut"
+const wingEase = bezier(0.45, 0, 0.55, 1);        // from the wing tracks
+
+for (const k of ['s', 'y']) if (MOTION[k].t === 'x') MOTION[k].t = MOTION.x.t;
+
+function seg(t, p) {
+  let lo = 0, hi = t.length - 1;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (t[m] <= p) lo = m; else hi = m; }
+  return lo;
+}
+// Baked tracks: a looping Hermite spline through every Figma sample,
+// so the path keeps its exact keys but loses the polyline corners.
+function spline(tr, p) {
+  const { t, v } = tr, n = t.length - 1;      // last key repeats the first
+  const i = seg(t, p);
+  const at = j => { const w = ((j % n) + n) % n, lap = Math.floor(j / n); return [t[w] + lap, v[w]]; };
+  const [t0, v0] = at(i - 1), [t1, v1] = at(i), [t2, v2] = at(i + 1), [t3, v3] = at(i + 2);
+  const h = t2 - t1, u = h > 0 ? (p - t1) / h : 0;
+  const m1 = (v2 - v0) / (t2 - t0) * h, m2 = (v3 - v1) / (t3 - t1) * h;
+  const u2 = u * u, u3 = u2 * u;
+  return (2 * u3 - 3 * u2 + 1) * v1 + (u3 - 2 * u2 + u) * m1 + (-2 * u3 + 3 * u2) * v2 + (u3 - u2) * m2;
+}
+function eased(tr, p, ease) {
+  const { t, v } = tr, i = Math.min(seg(t, p), t.length - 2);
+  const h = t[i + 1] - t[i], u = h > 0 ? (p - t[i]) / h : 0;
+  return v[i] + (v[i + 1] - v[i]) * ease(u);
+}
+function pose(sec) {
+  const p = ((sec / MOTION.dur) % 1 + 1) % 1;
+  return {
+    s: spline(MOTION.s, p), tx: spline(MOTION.x, p), ty: spline(MOTION.y, p),
+    rx: eased(MOTION.rx, p, easeInOut), ry: eased(MOTION.ry, p, easeInOut), rz: spline(MOTION.rz, p),
+    tz: flightZ(p), F: frameAt(p),
+    wing: eased(MOTION.wing, p, wingEase),
+  };
+}
+// The design's resting pose, as the Figma frame shows it without playback.
+const STILL = { s: 1, tx: 0, ty: 0, tz: 0, rx: 25, ry: -30, rz: -12, wing: 15 };
+// In and out toward the camera: two slow waves that close on the 16 s loop.
+// Positive is toward the viewer; kept well short of the camera.
+function depthTravel(p) {
+  const a = 2 * Math.PI * p;
+  const z = 270 * P.zTravel * (0.65 * Math.sin(2 * a + 0.4) + 0.35 * Math.sin(3 * a + 1.7));
+  return Math.min(z, P.depth * 0.55);
+}
+
+/* ---------- Loops: turning around through depth, like a plane ---------- */
+// The six places where the flight reverses left to right (seconds into the loop).
+// Each one becomes a half loop: the butterfly climbs toward the camera (or dives away,
+// alternating), pitches over the top and comes out heading the other way.
+const TURNS = [0.71, 4.14, 6.49, 8.78, 12.21, 14.56];
+const LOOP_H = 190, LOOP_W = 0.6;                 // depth of each half loop (px), half its duration (s)
+function loopZ(p) {
+  const sec = p * MOTION.dur;
+  let z = 0;
+  TURNS.forEach((tt, i) => {
+    let u = (sec - tt) / (2 * LOOP_W) + 0.5;
+    u = Math.min(Math.max(u, 0), 1);
+    z += (i % 2 ? -1 : 1) * LOOP_H * u * u * u * (u * (u * 6 - 15) + 10);
+  });
+  return z - LOOP_H / 2;
+}
+function flightZ(p) {
+  return Math.min(depthTravel(p) * 0.45 + loopZ(p) * P.zTravel, P.depth * 0.55);
+}
+
+// Orientation along the whole loop, worked out once: the body points along the 3D
+// direction of flight, its up vector is carried along the path (so a turn through depth
+// pitches it over the top), and it banks into turns made across the screen.
+const NF = 1606;
+let frames = null, framesKey = '';
+function buildFrames() {
+  const dt = MOTION.dur / NF;
+  const pos = new Float32Array(NF * 3);
+  for (let i = 0; i < NF; i++) {
+    const p = i / NF;
+    pos[i * 3] = spline(MOTION.x, p); pos[i * 3 + 1] = spline(MOTION.y, p); pos[i * 3 + 2] = flightZ(p);
+  }
+  const at = (i, k) => pos[(((i % NF) + NF) % NF) * 3 + k];
+  // velocity, lightly smoothed
+  const vel = new Float32Array(NF * 3);
+  for (let i = 0; i < NF; i++) for (let k = 0; k < 3; k++) {
+    let sum = 0, wsum = 0;
+    for (let j = -6; j <= 6; j++) { const w = Math.exp(-(j * j) / 18); sum += (at(i + j + 1, k) - at(i + j - 1, k)) / (2 * dt) * w; wsum += w; }
+    vel[i * 3 + k] = sum / wsum;
+  }
+  const norm = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const rot = (v, axis, ang) => {           // rotate v about a unit axis
+    const c = Math.cos(ang), s2 = Math.sin(ang), d = dot(axis, v), x = cross(axis, v);
+    return [v[0] * c + x[0] * s2 + axis[0] * d * (1 - c), v[1] * c + x[1] * s2 + axis[1] * d * (1 - c), v[2] * c + x[2] * s2 + axis[2] * d * (1 - c)];
+  };
+  const Ts = [], Ns = [];
+  let T0 = norm([vel[0], vel[1], vel[2]]), Tp = T0;
+  let N = norm([0 - T0[2] * 0, 0, 1]);
+  N = norm([N[0] - dot(N, T0) * T0[0], N[1] - dot(N, T0) * T0[1], N[2] - dot(N, T0) * T0[2]]);
+  for (let i = 0; i < NF; i++) {
+    const v = [vel[i * 3], vel[i * 3 + 1], vel[i * 3 + 2]];
+    const Tn = Math.hypot(...v) > 15 ? norm(v) : Tp;
+    const d = dot(N, Tn);
+    N = norm([N[0] - d * Tn[0], N[1] - d * Tn[1], N[2] - d * Tn[2]]);
+    Ts.push(Tn); Ns.push(N); Tp = Tn;
+  }
+  // close the loop: spread any leftover twist evenly so frame 0 and frame NF meet
+  const d0 = dot(N, T0), Nend = norm([N[0] - d0 * T0[0], N[1] - d0 * T0[1], N[2] - d0 * T0[2]]);
+  const twist = Math.atan2(dot(cross(Nend, Ns[0]), T0), dot(Nend, Ns[0]));
+  // banking: lean into turns made across the screen, none while diving in depth
+  const bank = new Float32Array(NF);
+  for (let i = 0; i < NF; i++) {
+    const a = (k) => (vel[((i + 1) % NF) * 3 + k] - vel[((i - 1 + NF) % NF) * 3 + k]) / (2 * dt);
+    const vx = vel[i * 3], vy = vel[i * 3 + 1], vxy2 = vx * vx + vy * vy, sp = Math.sqrt(vxy2 + vel[i * 3 + 2] ** 2);
+    const w = vxy2 > 100 ? (vx * a(1) - vy * a(0)) / vxy2 : 0;
+    bank[i] = Math.max(-0.9, Math.min(0.9, Math.atan(Math.sqrt(vxy2) * w / 700))) * (sp > 1 ? Math.sqrt(vxy2) / sp : 0);
+  }
+  const out = new Float32Array(NF * 9);
+  for (let i = 0; i < NF; i++) {
+    let bs = 0, ws = 0;
+    for (let j = -10; j <= 10; j++) { const w = Math.exp(-(j * j) / 40); bs += bank[(i + j + NF) % NF] * w; ws += w; }
+    const T1 = Ts[i];
+    const Nn = rot(Ns[i], T1, twist * i / NF + bs / ws);
+    const e1 = [-T1[0], -T1[1], -T1[2]];                  // local +y (the tail) points back along the path
+    const e0 = cross(e1, Nn);                              // wing span
+    out.set([e0[0], e0[1], e0[2], e1[0], e1[1], e1[2], Nn[0], Nn[1], Nn[2]], i * 9);
+  }
+  return out;
+}
+function frameAt(p) {
+  const key = P.zTravel + ':' + P.depth;
+  if (!frames || framesKey !== key) { frames = buildFrames(); framesKey = key; }
+  const f = p * NF, i = Math.floor(f) % NF, j = (i + 1) % NF, u = f - Math.floor(f);
+  const g = k => frames[i * 9 + k] + (frames[j * 9 + k] - frames[i * 9 + k]) * u;
+  // blend two neighbours and square it up again
+  let e1 = [g(3), g(4), g(5)], e2 = [g(6), g(7), g(8)];
+  let l = Math.hypot(...e1); e1 = e1.map(v => v / l);
+  const d = e2[0] * e1[0] + e2[1] * e1[1] + e2[2] * e1[2];
+  e2 = [e2[0] - d * e1[0], e2[1] - d * e1[1], e2[2] - d * e1[2]]; l = Math.hypot(...e2); e2 = e2.map(v => v / l);
+  const e0 = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+  return new Float32Array([e0[0], e0[1], e0[2], 0, e1[0], e1[1], e1[2], 0, e2[0], e2[1], e2[2], 0, 0, 0, 0, 1]);
+}
+
+/* ---------- 4x4 matrices in CSS space (y down, z toward the viewer) ---------- */
+const D2R = Math.PI / 180;
+const mul = (a, b) => {
+  const o = new Float32Array(16);
+  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++)
+    o[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3];
+  return o;
+};
+const T = (x, y, z = 0) => new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, x,y,z,1]);
+const S = (x, y = x, z = 1) => new Float32Array([x,0,0,0, 0,y,0,0, 0,0,z,0, 0,0,0,1]);
+const RX = d => { const c = Math.cos(d * D2R), s = Math.sin(d * D2R); return new Float32Array([1,0,0,0, 0,c,s,0, 0,-s,c,0, 0,0,0,1]); };
+const RY = d => { const c = Math.cos(d * D2R), s = Math.sin(d * D2R); return new Float32Array([c,0,-s,0, 0,1,0,0, s,0,c,0, 0,0,0,1]); };
+const RZ = d => { const c = Math.cos(d * D2R), s = Math.sin(d * D2R); return new Float32Array([c,s,0,0, -s,c,0,0, 0,0,1,0, 0,0,0,1]); };
+const chain = (...m) => m.reduce(mul);
+
+// Unit quad to container space, for the two wings and the body.
+function models(q) {
+  const cx = BFLY.w / 2, cy = BFLY.h / 2;
+  // In flight the body follows its 3D path (with a little of the design's tilt kept);
+  // the still pose keeps the Figma angles.
+  const B = q.F
+    ? chain(T(BFLY.x + cx, BFLY.y + cy), T(q.tx, q.ty, q.tz || 0), S(q.s, q.s, 1), q.F, RX(q.rx * 0.45), RY(q.ry * 0.45), T(-cx, -cy))
+    : chain(T(BFLY.x + cx, BFLY.y + cy), T(q.tx, q.ty, q.tz || 0), S(q.s, q.s, 1), RX(q.rx), RY(q.ry), RZ(q.rz), T(-cx, -cy));
+  const L = chain(B, T(WING.hingeL, cy), RY(q.wing), T(-WING.hingeL, -cy), S(WING.w, WING.h));
+  const R = chain(B, T(WING.rx, 0), T(WING.hingeR, cy), RY(-q.wing), T(-WING.hingeR, -cy), S(WING.w, WING.h));
+  const C = chain(B, T(BODY.x, BODY.y, BODY.z), S(BODY.w, BODY.h));
+  return [L, R, C];
+}
+
+/* ---------- GL ---------- */
+const canvas = document.getElementById('gl');
+const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+const hash = () => location.hash.slice(1);
+const still = () => reduce.matches || hash() === 'still';
+
+const VS_QUAD = `#version 300 es
+in vec2 aP;
+uniform mat4 uM;
+uniform vec4 uStage;   // container origin (device px, y down), K, perspective
+uniform vec2 uPO;      // perspective origin, container px
+uniform vec2 uRes;
+out vec2 vUv;
+void main(){
+  vec4 p = uM * vec4(aP, 0., 1.);
+  float w = (uStage.w - p.z) / uStage.w;
+  vec2 s = uPO + (p.xy - uPO) / w;
+  vec2 d = uStage.xy + s * uStage.z;
+  vec2 ndc = vec2(d.x / uRes.x * 2. - 1., 1. - d.y / uRes.y * 2.);
+  gl_Position = vec4(ndc * w, 0., w);
+  vUv = aP;
+}`;
+const FS_QUAD = `#version 300 es
+precision highp float;
+uniform sampler2D uTex;
+in vec2 vUv;
+out vec4 o;
+void main(){ o = texture(uTex, vUv); }`;
+
+const VS_FULL = `#version 300 es
+in vec2 aP;
+void main(){ gl_Position = vec4(aP * 2. - 1., 0., 1.); }`;
+
+// Smoke: density that the wings feed, carried by a curling noise field
+// that drifts upward, fading over the trail time.
+const NOISE = `
+float hash12(vec2 p){
+  uvec2 q = uvec2(p + 4096.);
+  uint h = (q.x * 1597334677u) ^ (q.y * 3812015801u);
+  h = (h ^ (h >> 16u)) * 2246822519u;
+  h ^= h >> 13u;
+  return float(h) * (1. / 4294967295.);
+}
+float vnoise(vec2 p){
+  vec2 i = floor(p), f = fract(p), u = f * f * (3. - 2. * f);
+  return mix(mix(hash12(i), hash12(i + vec2(1, 0)), u.x), mix(hash12(i + vec2(0, 1)), hash12(i + vec2(1, 1)), u.x), u.y);
+}
+float fbm(vec2 p){ float s = 0., a = .5; for (int i = 0; i < 3; i++) { s += a * vnoise(p); p = p * 2.03 + vec2(17.1, 9.2); a *= .5; } return s; }
+`;
+const FS_SMOKE = `#version 300 es
+precision highp float;
+uniform sampler2D uPrev, uWings, uSilk;
+uniform vec2 uSim, uCanvas, uOrigin;
+uniform vec4 uS;      // dt, time, K, decay
+uniform vec3 uTint;   // wing colour right now
+uniform float uAct;   // how much the flight speed lets the effect show
+out vec4 o;
+${NOISE}
+void main(){
+  float dt = uS.x, t = uS.y, K = uS.z;
+  vec2 uv = gl_FragCoord.xy / uSim;
+  vec2 dev = uv * uCanvas;
+  vec2 cpx = (vec2(dev.x, uCanvas.y - dev.y) - uOrigin) / K;
+
+  // Curl of a slowly moving potential: swirls that never pile up
+  vec2 q = cpx / 120. + vec2(t * .05, t * .16);
+  float e = .3;
+  vec2 curl = vec2(fbm(q + vec2(0., e)) - fbm(q - vec2(0., e)), fbm(q - vec2(e, 0.)) - fbm(q + vec2(e, 0.))) / (2. * e);
+  vec2 vel = curl * 70. + vec2(0., -24.);                 // design px/s, y down
+  vec2 back = vec2(vel.x, -vel.y) * K / uCanvas * dt;
+
+  // Advect, then let it spread a little so it billows instead of streaking
+  vec2 src = uv - back, tx = 1. / uSim;
+  vec3 d = texture(uPrev, src).rgb;
+  vec3 n = texture(uPrev, src + vec2(tx.x, 0.)).rgb + texture(uPrev, src - vec2(tx.x, 0.)).rgb
+         + texture(uPrev, src + vec2(0., tx.y)).rgb + texture(uPrev, src - vec2(0., tx.y)).rgb;
+  d = mix(d, n * .25, clamp(dt * 9., 0., .6));
+  d = max(d * uS.w - dt * .6, 0.);          // firm end, no lingering tail
+
+  // Feed from a soft read of the wings, broken into wisps
+  vec2 r = 7. * K / uCanvas;
+  float a = texture(uWings, uv).a * .2;
+  float cloud = 0.;
+  for (int k = 0; k < 8; k++) {
+    float ang = float(k) * .785398;
+    vec2 dir = vec2(cos(ang), sin(ang));
+    a += texture(uWings, uv + dir * r).a * .1;
+    cloud += texture(uWings, uv + dir * r * 3.2).a * .125;   // a wider cloud around the butterfly
+  }
+  float wisp = .35 + 1.1 * fbm(cpx / 34. + vec2(t * .3, -t * .55));
+  vec3 silk = texture(uSilk, uv).rgb;
+  d += (uTint * (a * 4.5 + cloud * 7.) * mix(.1, 1., uAct) + silk * 2.4) * mix(1., wisp, .6) * dt;
+  o = vec4(min(d, vec3(3.)), 1.);
+}`;
+
+// Silk strands: each one is the recent path of a point on the wings,
+// drawn as a thin ribbon of light that fades with age.
+const PALETTE = `
+uniform vec3 uColA, uColB, uColC;
+vec3 palette(float t){
+  float x = fract(t) * 3.;
+  float f = smoothstep(0., 1., fract(x));
+  float s = floor(x);
+  vec3 ab = mix(uColA, uColB, f), bc = mix(uColB, uColC, f), ca = mix(uColC, uColA, f);
+  return s < .5 ? ab : (s < 1.5 ? bc : ca);
+}`;
+const VS_SILK = `#version 300 es
+in vec2 aP;           // centre, container px
+in vec4 aD;           // side, age, hue, brightness
+in vec2 aN;           // half width along the normal
+in vec2 aF;           // how much shows: strand, smoke
+uniform vec2 uOrigin, uRes;
+uniform float uK, uWide;
+out vec4 vD;
+out vec2 vF;
+void main(){
+  vec2 d = uOrigin + (aP + aN * aD.x * uWide) * uK;
+  gl_Position = vec4(d.x / uRes.x * 2. - 1., 1. - d.y / uRes.y * 2., 0., 1.);
+  vD = aD;
+  vF = aF;
+}`;
+const FS_SILK = `#version 300 es
+precision highp float;
+in vec4 vD;
+in vec2 vF;
+uniform vec4 uU;      // colour cycle, amount, length, mode (0 strand, 1 smoke feed)
+out vec4 o;
+${PALETTE}
+void main(){
+  float side = vD.x, age = vD.y;
+  float life = clamp(1. - age / uU.z, 0., 1.);
+  float k;
+  if (uU.w < .5) {
+    // The strand: soft edged, spreading and dimming as it ages
+    float spread = 1. + 4. * pow(age, 1.2);
+    k = exp(-side * side * 2.) * pow(life, 3.2) * smoothstep(0., .05, age) / spread * 1.9;
+  } else {
+    // What it hands to the smoke: rises as the strand fades, so it becomes smoke
+    k = exp(-side * side * 1.4) * (.55 + .45 * smoothstep(.05, .5, age / uU.z)) * pow(max(1. - age, 0.), .7);
+  }
+  vec3 col = palette(vD.z + uU.x * .35);
+  col = mix(vec3(dot(col, vec3(.3, .5, .2))), col, .78);   // calmer colour
+  o = vec4(col * k * vD.w * (uU.w < .5 ? vF.x : vF.y) * uU.y, 0.);
+}`;
+
+// "Prism Wing Glow", ported from the Figma effect's WGSL. Same maths and
+// parameters; sizes are in design px and scaled by K (device px per design px),
+// which plays the part of the effect's renderScale.
+const FS_GLOW = `#version 300 es
+precision highp float;
+uniform sampler2D uIn;
+uniform vec2 uRes;
+uniform vec4 uA;      // time s, K, haze, fade
+uniform vec4 uB;      // glow, glow radius, aberration, streaks
+uniform vec4 uC;      // sparkles, cycle seconds, colour spread, shimmer
+uniform vec3 uColA, uColB, uColC, uBg;
+uniform vec2 uOrigin; // container origin, device px, y down
+uniform vec4 uBox;    // where the effect can be non zero, device px, y down
+uniform vec2 uHalo;   // butterfly centre, container px
+uniform sampler2D uSmoke, uSilk;
+uniform vec2 uAmt;    // smoke, silk
+uniform float uSoft;  // soft focus on the butterfly
+uniform float uNear;  // 1 close to the camera, 0 far away
+uniform float uSmk;   // background smoke
+uniform float uShow;  // 1 butterfly shown, 0 only the smoke
+uniform float uST;    // shared smoke clock
+out vec4 o;
+
+float hash21(vec2 p){
+  vec2 q = fract(p * vec2(123.34, 456.21));
+  q += dot(q, q + 45.32);
+  return fract(q.x * q.y);
+}
+vec3 palette(float t){
+  float x = fract(t) * 3.;
+  float f = smoothstep(0., 1., fract(x));
+  float s = floor(x);
+  vec3 ab = mix(uColA, uColB, f), bc = mix(uColB, uColC, f), ca = mix(uColC, uColA, f);
+  return s < .5 ? ab : (s < 1.5 ? bc : ca);
+}
+float alphaAt(vec2 p){ return textureLod(uIn, clamp(p, 0., 1.), 0.).a; }
+// A blurred read from the mip chain, four taps so it stays round.
+float softAt(vec2 p, float lod, vec2 r){
+  return (textureLod(uIn, clamp(p + r, 0., 1.), lod).a + textureLod(uIn, clamp(p - r, 0., 1.), lod).a
+        + textureLod(uIn, clamp(p + vec2(r.x, -r.y), 0., 1.), lod).a + textureLod(uIn, clamp(p + vec2(-r.x, r.y), 0., 1.), lod).a) * .25;
+}
+${NOISE}
+void main(){
+  float t = uA.x, K = max(uA.y, 1e-4);
+  vec2 frag = gl_FragCoord.xy;
+  vec2 top = vec2(frag.x, uRes.y - frag.y);
+  vec2 cpx = (top - uOrigin) / K;               // container px
+  vec2 uv = cpx / vec2(1322., 1280.);           // the effect's own uv
+  vec2 suv = frag / uRes;                       // where to read the wings
+  vec2 px = 1. / uRes;
+  float cyc = t / max(uC.y, .1);
+
+  // Ambient: a faint wash of the wing colour in the dark around it
+  float hd = length(cpx - uHalo) / 260.;
+  vec3 bg = uBg + palette(cyc + .5) * exp(-hd * hd) * .03 * uA.z * uShow;
+
+  // Background smoke: dark wisps drifting up, lit in the butterfly's own colour near it
+  vec2 sq2 = top / uRes.y;                                          // screen heights
+  float sT = uST * .035;
+  vec2 sw2 = vec2(fbm(sq2 * 1.7 + vec2(sT, -sT * 1.6)), fbm(sq2 * 1.7 + vec2(4.3, 1.7) - vec2(sT * .8, sT * 1.3)));
+  float sn = fbm(sq2 * 1.25 + sw2 * 1.6 + vec2(0., sT * 1.2));
+  float ridge = 1. - abs(fbm(sq2 * 2.6 + sw2 * 2.2 + vec2(sT * .5, sT * 2.)) * 2. - 1.);
+  float sDen = smoothstep(.3, .85, sn) * .7 + pow(ridge, 4.) * .45;  // body plus fine filaments
+  float lr = length(cpx - uHalo) / 775.;                           // distance to the butterfly, screen heights
+  float lit = exp(-lr * lr / .045) + .35 / (1. + lr * lr * 40.);
+  vec2 uvB = uHalo / vec2(1322., 1280.);                           // the wing colour where the butterfly is
+  vec3 lightCol = mix(palette(cyc + (uvB.x * .6 + uvB.y * .4) * uC.z + .06), vec3(1.), .25);
+  bg += sDen * (vec3(.065, .055, .11) + lightCol * lit * .3 * uShow) * uSmk * uA.w;
+  // a thin veil that drifts in front of the butterfly so it sits inside the smoke
+  float vn = fbm(sq2 * 2. - sw2 * 1.3 + vec2(-sT * .7, sT * 2.4));
+  float veil = smoothstep(.45, .9, vn) * .32 * min(uSmk, 1.5) * uA.w;
+  vec3 veilCol = (vec3(.06, .05, .1) + lightCol * lit * .35 * uShow) * smoothstep(.45, .9, vn);
+
+  // Smoke, coloured by the silk and the wings, drifting under the butterfly
+  vec3 sm = (1. - exp(-texture(uSmoke, suv).rgb * uAmt.x * 1.3)) * uA.w * uShow;
+  sm = max(mix(vec3(dot(sm, vec3(.3, .5, .2))), sm, 1.1), 0.);
+  bg = sm * .85 + bg * (1. - max(sm.r, max(sm.g, sm.b)) * .8);
+
+  // Silk: soft light strands, read through a small blur
+  vec2 bl = 1.8 * K * px;
+  vec3 silk = texture(uSilk, suv).rgb * .4
+    + (texture(uSilk, suv + vec2(bl.x, 0.)).rgb + texture(uSilk, suv - vec2(bl.x, 0.)).rgb
+     + texture(uSilk, suv + vec2(0., bl.y)).rgb + texture(uSilk, suv - vec2(0., bl.y)).rgb) * .15;
+  silk = (1. - exp(-silk * 1.1)) * uA.w * uShow;
+
+  vec3 rgb = vec3(0.);
+  float a = 0.;
+  if (top.x >= uBox.x && top.y >= uBox.y && top.x <= uBox.z && top.y <= uBox.w) {
+    // Glitch bands
+    float row = floor(top.y / (5. * K));
+    float bandRnd = hash21(vec2(row, floor(t * 9.)));
+    float bandOn = step(.8, bandRnd) * uB.w;
+    vec2 uvj = suv + vec2(bandOn * (bandRnd - .9) * .05 * 1322. * K * px.x, 0.);
+
+    // Chromatic split
+    float abOff = uB.z * K * px.x;
+    float ar = alphaAt(uvj + vec2(abOff, 0.));
+    float ag = alphaAt(uvj);
+    float ab = alphaAt(uvj - vec2(abOff, 0.));
+
+    // Soft focus: a blurred copy, pushed about by rising smoke, replaces part of the sharp shape
+    float blurPx = mix(1.5 + 5.5 * uSoft, 2. + 11. * uSoft, uNear) * K;
+    float lodS = log2(max(blurPx, 1.));
+    vec2 sq = cpx / 16. + vec2(t * .3, t * 1.1);
+    vec2 sw = (vec2(fbm(sq), fbm(sq + vec2(3.1, 7.7))) - .44) * 2. * (1. + 4. * uSoft) * K * px;
+    vec2 rr = blurPx * .5 * px;
+    float sr = softAt(uvj + sw + vec2(abOff, 0.), lodS, rr);
+    float sg = softAt(uvj + sw, lodS, rr);
+    float sb = softAt(uvj + sw - vec2(abOff, 0.), lodS, rr);
+    float mixS = mix(.75 * uSoft, min(1.2 * uSoft, .95), uNear);
+    ar = mix(ar, sr * 1.15, mixS); ag = mix(ag, sg * 1.15, mixS); ab = mix(ab, sb * 1.15, mixS);
+    ar = min(ar, 1.); ag = min(ag, 1.); ab = min(ab, 1.);
+    float fgA = max(ar, max(ag, ab));
+
+    // Motion streaks trailing to the right
+    float streak = 0.;
+    if (uB.w > 0.) {
+      for (int i = 1; i <= 14; i++) {
+        float fi = float(i);
+        streak += alphaAt(suv - vec2(fi * 7. * K * px.x, 0.)) * (1. - fi / 15.);
+      }
+    }
+    streak = clamp(streak / 5., 0., 1.) * bandOn;
+
+    // Bloom from rings of samples, pushed around by a rising noise field
+    // so the halo breaks into smoke instead of a clean ring
+    vec2 wq = cpx / 22. + vec2(t * .25, t * .9);
+    vec2 warp = (vec2(fbm(wq), fbm(wq + vec2(5.2, 1.3))) - .44) * 2. * ${WARP.toFixed(1)} * K;
+    warp.y = abs(warp.y) * .6 + warp.y * .4;   // lean upward, like rising smoke
+    vec2 wsuv = suv + vec2(warp.x, warp.y) * px;
+    float glow = 0.;
+    for (int r = 1; r <= 3; r++) {
+      float fr = float(r);
+      float rad = uB.y * K * fr / 3.;
+      for (int k = 0; k < 12; k++) {
+        float ang = float(k) * .5235988 + fr * .41;
+        vec2 off = vec2(cos(ang), -sin(ang)) * rad * px;
+        glow += alphaAt((fr > 1.5 ? wsuv : suv) + off) * (1.2 - fr * .3);
+      }
+    }
+    glow /= 21.6;
+    glow *= .6 + .8 * fbm(cpx / 30. + vec2(-t * .2, t * .7));
+    // A wide smoky haze from far down the mip chain
+    float wide = softAt(suv + sw * 2.5, lodS + mix(2.2, 2.4, uNear), rr * mix(4., 4.5, uNear));
+    glow += wide * mix(.55, .95, uNear) * uSoft;
+
+    // Iridescent colour drifting over time and across the wings
+    float hueT = cyc + (uv.x * .6 + uv.y * .4) * uC.z + .08 * sin(t * 2.3 + uv.y * 14.);
+    vec3 col = palette(hueT);
+    float band = .5 + .5 * sin(uv.x * 38. + uv.y * 22. - t * 6.);
+    float hot = clamp(.3 + uC.w * pow(band, 6.), 0., 1.);
+    vec3 core = mix(col * 1.15, vec3(1.), hot);
+    vec3 fg = vec3(core.r * ar, core.g * ag, core.b * ab);
+
+    vec3 glowCol = palette(hueT + .12) * glow * uB.x * 1.5;
+    vec3 streakCol = mix(palette(hueT + .3), vec3(1.), .25) * streak * .85;
+
+    // Sparkle dust
+    vec2 ptc = cpx;
+    float cs = 7.;
+    vec2 cell = floor(ptc / cs);
+    float h = hash21(cell), h2 = hash21(cell + vec2(17.3, 3.1));
+    vec2 ctr = (cell + vec2(.2 + .6 * h, .2 + .6 * h2)) * cs;
+    float dd = length(ptc - ctr);
+    float tw = .5 + .5 * sin(t * (2. + h * 6.) + h2 * 40.);
+    float near = clamp(glow * 3., 0., 1.);
+    float dens = mix(.988, .86, near);
+    float spark = smoothstep(1.3, 0., dd) * step(dens, h) * tw * (.18 + near) * uC.x;
+    vec3 sparkCol = mix(vec3(1.), col, .35) * spark;
+
+    float grain = (hash21(ptc + vec2(fract(t * 13.) * 91., 0.)) - .5) * .08 * near;
+
+    rgb = max(fg + glowCol + streakCol + sparkCol + vec3(grain * near), 0.);
+    a = max(fgA, max(glow * uB.x * .9, max(streak * .8, spark)));
+    a = clamp(max(a, max(rgb.r, max(rgb.g, rgb.b))), 0., 1.);
+    rgb = min(rgb, vec3(a));
+  }
+  rgb *= uA.w * uShow; a *= uA.w * uShow;
+  vec3 c = rgb + bg * (1. - a) + silk * (1. - a * .5);
+  c = c * (1. - veil * .45) + veilCol * veil;
+  c += (hash21(frag + fract(t) * 517.) - .5) / 255.;   // dither, no banding in the falloff
+  o = vec4(c, 1.);
+}`;
+
+const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, premultipliedAlpha: false, powerPreference: 'high-performance' });
+
+if (!gl) {
+  // No WebGL2: show the design's still pose in CSS 3D.
+  canvas.hidden = true;
+  const fb = document.getElementById('fb');
+  const [l, r, c] = fb.querySelectorAll('img');
+  l.src = url(SVG.left); r.src = url(SVG.right); c.src = url(SVG.body);
+  fb.hidden = false;
+} else {
+  run();
+}
+
+function url(svg) { return URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' })); }
+
+function run() {
+  let R = null;          // GPU resources, rebuilt after a context loss
+  let images = null;     // decoded SVGs, kept across losses
+  let W = 0, H = 0, K = 1, origin = [0, 0], dprScale = 1;
+  let show = WINX.show, clock = 0, simT = 0, last = performance.now(), playing = true, fade = 0, raf = 0;
+  const po = { x: FX.w / 2, y: FX.h / 2, tx: FX.w / 2, ty: FX.h / 2 };
+  const perf = { n: 0, sum: 0 };
+
+  function sh(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    return s;
+  }
+  function prog(vs, fs) {
+    const p = gl.createProgram();
+    gl.attachShader(p, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs));
+    gl.bindAttribLocation(p, 0, 'aP');
+    gl.bindAttribLocation(p, 1, 'aD');
+    gl.bindAttribLocation(p, 2, 'aN');
+    gl.bindAttribLocation(p, 3, 'aF');
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+    const u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+    for (let i = 0; i < n; i++) { const nm = gl.getActiveUniform(p, i).name; u[nm] = gl.getUniformLocation(p, nm); }
+    return { p, u };
+  }
+  function texFrom(img, w, h) {
+    // Rasterise the vector at high density so it stays sharp at any size.
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    c.getContext('2d').drawImage(img, 0, 0, w, h);
+    const t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    const an = gl.getExtension('EXT_texture_filter_anisotropic');
+    if (an) gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(an.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+    return t;
+  }
+
+  function build() {
+    const quad = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
+    const vao = gl.createVertexArray();
+    gl.bindVertexArray(vao);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    const D = 8; // texels per design px
+    R = {
+      vao,
+      wings: prog(VS_QUAD, FS_QUAD),
+      glow: prog(VS_FULL, FS_GLOW),
+      smoke: prog(VS_FULL, FS_SMOKE),
+      silkP: prog(VS_SILK, FS_SILK),
+      silkBuf: gl.createBuffer(), silkVao: gl.createVertexArray(), silkT: null, feedT: null,
+      half: !!gl.getExtension('EXT_color_buffer_float'),
+      sim: [], cur: 0, sw: 0, sh: 0, warm: false,
+      tex: [
+        texFrom(images.left, Math.ceil(WING.w * D), Math.ceil(WING.h * D)),
+        texFrom(images.right, Math.ceil(WING.w * D), Math.ceil(WING.h * D)),
+        texFrom(images.body, Math.ceil(BODY.w * D), Math.ceil(BODY.h * D)),
+      ],
+      fbo: gl.createFramebuffer(), rt: null, rw: 0, rh: 0,
+    };
+    gl.bindVertexArray(R.silkVao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, R.silkBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, silk.verts.byteLength, gl.DYNAMIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 40, 0);
+    gl.enableVertexAttribArray(1);
+    gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 40, 8);
+    gl.enableVertexAttribArray(2);
+    gl.vertexAttribPointer(2, 2, gl.FLOAT, false, 40, 24);
+    gl.enableVertexAttribArray(3);
+    gl.vertexAttribPointer(3, 2, gl.FLOAT, false, 40, 32);
+    gl.bindVertexArray(null);
+    W = 0; // force a resize
+  }
+
+  function resize() {
+    const cw = canvas.clientWidth, ch = canvas.clientHeight;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2) * dprScale;
+    const w = Math.max(1, Math.round(cw * dpr)), h = Math.max(1, Math.round(ch * dpr));
+    // Fit the frame inside the window; on tall screens let the flight path run a little wider.
+    let k = Math.min(cw / FRAME[0], ch / FRAME[1]);
+    if (cw < ch) k = Math.max(k, Math.min(cw / 900, ch / FRAME[1]));
+    K = k * dpr;
+    origin = [(w - FRAME[0] * K) / 2 + FX.x * K, (h - FRAME[1] * K) / 2 + FX.y * K + WINX.num('oy', 0) * h];
+    if (w === W && h === H) return;
+    W = canvas.width = w; H = canvas.height = h;
+    if (R.rt) gl.deleteTexture(R.rt);
+    R.rt = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, R.rt);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, W, H, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, R.fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, R.rt, 0);
+    // Smoke, the strands and the strands' smoke feed all run at half resolution.
+    for (const b of [...R.sim, R.silkT, R.feedT]) if (b) { gl.deleteTexture(b.t); gl.deleteFramebuffer(b.f); }
+    R.sw = Math.ceil(W / 2); R.sh = Math.ceil(H / 2);
+    [R.silkT, R.feedT, ...R.sim] = [0, 1, 2, 3].map(() => {
+      const t = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      if (R.half) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, R.sw, R.sh, 0, gl.RGBA, gl.HALF_FLOAT, null);
+      else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, R.sw, R.sh, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      const f = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      return { t, f };
+    });
+    R.sim = R.sim.slice(0, 2);
+    R.cur = 0; R.warm = false;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+
+  function stepSmoke(dt) {
+    const ps = R.smoke, src = R.sim[R.cur], dst = R.sim[1 - R.cur];
+    gl.bindFramebuffer(gl.FRAMEBUFFER, dst.f);
+    gl.viewport(0, 0, R.sw, R.sh);
+    gl.useProgram(ps.p);
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, R.feedT.t);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, R.rt);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, src.t);
+    gl.uniform1i(ps.u.uPrev, 0);
+    gl.uniform1i(ps.u.uWings, 1);
+    gl.uniform1i(ps.u.uSilk, 2);
+    gl.uniform1f(ps.u.uAct, silk.act);
+    gl.uniform3fv(ps.u.uTint, palette(simT / Math.max(P.cycleSeconds, 0.1) + 0.6));
+    gl.uniform2f(ps.u.uSim, R.sw, R.sh);
+    gl.uniform2f(ps.u.uCanvas, W, H);
+    gl.uniform2f(ps.u.uOrigin, origin[0], origin[1]);
+    gl.uniform4f(ps.u.uS, dt, simT, K, Math.exp(-dt / Math.max(P.smokeLife, 0.05)));
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    R.cur = 1 - R.cur;
+    simT += dt;
+  }
+
+  /* ---------- Silk strands (CPU) ---------- */
+  const SN = 150, SH = 50, BASE = 34, STEP = 1 / 60;   // strands, points kept, base life in steps, sim step
+  const silk = {
+    em: new Float32Array(SN * 3), hue: new Float32Array(SN), bri: new Float32Array(SN), wid: new Float32Array(SN),
+    px: new Float32Array(SN * SH), py: new Float32Array(SN * SH), vx: new Float32Array(SN * SH), vy: new Float32Array(SN * SH),
+    ls: new Float32Array(SN * SH).fill(1), pi: new Float32Array(SN * SH), pf: new Float32Array(SN * SH), lat: new Float32Array(SN), act: 0,
+    head: 0, filled: 0, acc: 0, t: 0, ready: false, speed: 0, prev: null,
+    verts: new Float32Array(SN * (SH * 2 + 2) * 10), count: 0,
+  };
+  // Emitters: random points inside the wing shapes, weighted toward the tail end.
+  function seedSilk() {
+    const c = document.createElement('canvas'), w = Math.round(WING.w * 2), h = Math.round(WING.h * 2);
+    c.width = w; c.height = h;
+    const x2 = c.getContext('2d', { willReadFrequently: true });
+    const pools = [images.left, images.right].map(img => {
+      x2.clearRect(0, 0, w, h); x2.drawImage(img, 0, 0, w, h);
+      const d = x2.getImageData(0, 0, w, h).data, pts = [];
+      for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2) if (d[(y * w + x) * 4 + 3] > 140) pts.push([x / w, y / h]);
+      return pts;
+    });
+    let rnd = 7;
+    const rand = () => (rnd = (rnd * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < SN; i++) {
+      const side = i % 2, pool = pools[side];
+      let pt;
+      for (let tries = 0; tries < 30; tries++) { pt = pool[(rand() * pool.length) | 0]; if (rand() < 0.2 + 0.8 * pt[1] ** 1.6) break; }
+      silk.em.set([side, pt[0], pt[1]], i * 3);
+      // Colour by where the strand starts, so neighbours share a colour and form bands.
+      const band = (pt[0] * 1.6 + pt[1] * 2.3 + side * 0.5 + rand() * 0.25) % 1;
+      const base = band < 0.42 ? 2 / 3 : band < 0.78 ? 0 : 1 / 3;
+      silk.hue[i] = base + (rand() - 0.5) * 0.07;
+      silk.sp = silk.sp || new Float32Array(SN);
+      silk.sp[i] = 0.7 + 0.6 * rand();
+      silk.lat[i] = rand() * 2 - 1;
+      silk.bri[i] = 0.35 + 0.65 * rand() ** 0.7;
+      silk.wid[i] = 0.7 + 1.1 * rand();
+    }
+  }
+  // Container position after perspective, for a point on a quad.
+  function projC(M, x, y) {
+    const px = M[0] * x + M[4] * y + M[12], py = M[1] * x + M[5] * y + M[13], pz = M[2] * x + M[6] * y + M[14];
+    const w = (P.depth - pz) / P.depth;
+    return [po.x + (px - po.x) / w, po.y + (py - po.y) / w];
+  }
+  // The smoke's velocity field, the same maths as the smoke shader, on a grid.
+  // Rebuilt a slice at a time so no frame pays for all of it.
+  const FG = 16, FX0 = -420, FY0 = -420, FNX = Math.ceil((FX.w + 840) / FG) + 1, FNY = Math.ceil((FX.h + 840) / FG) + 1;
+  const field = { vx: new Float32Array(FNX * FNY), vy: new Float32Array(FNX * FNY), nx: new Float32Array(FNX * FNY), ny: new Float32Array(FNX * FNY), row: 0, t: 0, ok: false };
+  function hash12(x, y) {
+    let h = (Math.imul((x + 4096) >>> 0, 1597334677) ^ Math.imul((y + 4096) >>> 0, 3812015801)) >>> 0;
+    h = Math.imul(h ^ (h >>> 16), 2246822519) >>> 0;
+    h = (h ^ (h >>> 13)) >>> 0;
+    return h / 4294967295;
+  }
+  function vnoise(x, y) {
+    const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy;
+    const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+    const a = hash12(ix, iy), b = hash12(ix + 1, iy), c = hash12(ix, iy + 1), d = hash12(ix + 1, iy + 1);
+    return (a + (b - a) * ux) + ((c + (d - c) * ux) - (a + (b - a) * ux)) * uy;
+  }
+  function fbm(x, y) {
+    let s = 0, a = 0.5;
+    for (let i = 0; i < 3; i++) { s += a * vnoise(x, y); x = x * 2.03 + 17.1; y = y * 2.03 + 9.2; a *= 0.5; }
+    return s;
+  }
+  function smokeVel(x, y, t) {
+    const qx = x / 120 + t * 0.05, qy = y / 120 + t * 0.16, e = 0.3;
+    const cx = (fbm(qx, qy + e) - fbm(qx, qy - e)) / (2 * e), cy = (fbm(qx - e, qy) - fbm(qx + e, qy)) / (2 * e);
+    return [cx * 70, cy * 70 - 24];
+  }
+  function fieldRows(n, t) {
+    for (let k = 0; k < n; k++) {
+      const j = field.row;
+      for (let i = 0; i < FNX; i++) {
+        const [vx, vy] = smokeVel(FX0 + i * FG, FY0 + j * FG, t);
+        field.nx[j * FNX + i] = vx; field.ny[j * FNX + i] = vy;
+      }
+      if (++field.row === FNY) {
+        field.row = 0;
+        [field.vx, field.nx] = [field.nx, field.vx];
+        [field.vy, field.ny] = [field.ny, field.vy];
+        field.ok = true;
+      }
+    }
+  }
+  let sfx = 0, sfy = 0;
+  function sampleField(x, y) {
+    let gx = (x - FX0) / FG, gy = (y - FY0) / FG;
+    gx = Math.min(Math.max(gx, 0), FNX - 1.001); gy = Math.min(Math.max(gy, 0), FNY - 1.001);
+    const i = gx | 0, j = gy | 0, fx = gx - i, fy = gy - j, o = j * FNX + i;
+    const w00 = (1 - fx) * (1 - fy), w10 = fx * (1 - fy), w01 = (1 - fx) * fy, w11 = fx * fy;
+    const a = field.vx, c = field.vy;
+    sfx = a[o] * w00 + a[o + 1] * w10 + a[o + FNX] * w01 + a[o + FNX + 1] * w11;
+    sfy = c[o] * w00 + c[o + 1] * w10 + c[o + FNX] * w01 + c[o + FNX + 1] * w11;
+  }
+  function stepSilk(ms) {
+    const dt = STEP, damp = Math.exp(-dt * 3.6);
+    if (!field.ok) fieldRows(FNY, simT); else fieldRows(Math.ceil(FNY / 8), simT);
+    const { px, py, vx, vy } = silk;
+    // Each point eases from its launch speed into the smoke's own motion.
+    for (let i = 0; i < SN * SH; i++) {
+      sampleField(px[i], py[i]);
+      vx[i] = sfx + (vx[i] - sfx) * damp;
+      vy[i] = sfy + (vy[i] - sfy) * damp;
+      px[i] += vx[i] * dt; py[i] += vy[i] * dt;
+    }
+    // Strands leave toward the tail, down the body axis.
+    const a = projC(ms[2], 0.5, 0), b = projC(ms[2], 0.5, 1);
+    let tx = b[0] - a[0], ty = b[1] - a[1];
+    const tl = Math.hypot(tx, ty) || 1; tx /= tl; ty /= tl;
+    // How fast the butterfly is moving on screen, smoothed: 0 hovering, 1 full flight.
+    const c = projC(ms[2], 0.5, 0.5);
+    if (silk.prev && silk.filled > 0) {
+      const v = Math.hypot(c[0] - silk.prev[0], c[1] - silk.prev[1]) / dt;
+      silk.speed += (v - silk.speed) * (1 - Math.exp(-dt * 5));
+    }
+    silk.prev = c;
+    // Speed gate: starts at 165 px/s (the median flight speed is about 310), full by 575.
+    const u = Math.min(Math.max((silk.speed - 165) / 410, 0), 1), sn = u * u * (3 - 2 * u);
+    // The smoke has its own, looser gate: from 60 px/s, full by 420, never below a quarter.
+    const us = Math.min(Math.max((silk.speed - 60) / 360, 0), 1), ss = us * us * (3 - 2 * us);
+    silk.act = ss;
+    const smoky = 0.25 + 0.75 * ss;
+    // Fast: strands launch harder, fan out, live longer and show. Slow: they draw in and all but vanish.
+    const launch = 210 * (0.5 + 0.9 * sn), fan = 110 * sn, life = 0.3 + 1.1 * sn, shown = 0.1 + 0.9 * sn;
+    const h = silk.head = (silk.head + 1) % SH;
+    for (let s = 0; s < SN; s++) {
+      const [x, y] = projC(ms[silk.em[s * 3]], silk.em[s * 3 + 1], silk.em[s * 3 + 2]);
+      const j = s * SH + h, sp = launch * silk.sp[s], lt = fan * silk.lat[s];
+      if (silk.filled === 0) for (let k = 0; k < SH; k++) { px[s * SH + k] = x; py[s * SH + k] = y; vx[s * SH + k] = 0; vy[s * SH + k] = 0; silk.ls[s * SH + k] = life; silk.pi[s * SH + k] = shown; silk.pf[s * SH + k] = smoky; }
+      px[j] = x; py[j] = y; vx[j] = tx * sp - ty * lt; vy[j] = ty * sp + tx * lt;
+      silk.ls[j] = life;
+      silk.pi[j] = shown;
+      silk.pf[j] = smoky;
+    }
+    silk.filled = Math.min(silk.filled + 1, SH);
+    silk.t += dt;
+  }
+  // Ribbons as one strip, joined by repeated vertices.
+  function buildSilk() {
+    const v = silk.verts, { px, py } = silk, n = silk.filled, minW = 2.2 / K;
+    let o = 0;
+    if (n < 2) { silk.count = 0; return; }
+    for (let s = 0; s < SN; s++) {
+      const base = s * SH, hue = silk.hue[s], bri = silk.bri[s], wid = silk.wid[s];
+      let nx = 0, ny = 1;
+      for (let k = 0; k < n; k++) {
+        const i = base + (silk.head - k + SH) % SH;
+        const ip = base + (silk.head - Math.max(k - 1, 0) + SH) % SH, inx = base + (silk.head - Math.min(k + 1, n - 1) + SH) % SH;
+        const dx = px[inx] - px[ip], dy = py[inx] - py[ip], l = Math.hypot(dx, dy);
+        if (l > 1e-4) { nx = -dy / l; ny = dx / l; }
+        const age = Math.min(k / (BASE - 1) / silk.ls[i], 1.2), hw = Math.max(wid * (1.1 + 6 * Math.min(age, 1) ** 1.2), minW);
+        for (const sd of [-1, 1]) {
+          v[o++] = px[i]; v[o++] = py[i];
+          v[o++] = sd; v[o++] = age; v[o++] = hue; v[o++] = bri;
+          v[o++] = nx * hw; v[o++] = ny * hw;
+          v[o++] = silk.pi[i]; v[o++] = silk.pf[i];
+          if (k === 0 && sd === -1 && s > 0) { v.copyWithin(o, o - 10, o); o += 10; }   // join from the last strand
+        }
+      }
+      if (s < SN - 1) { v.copyWithin(o, o - 10, o); o += 10; }
+    }
+    silk.count = o / 10;
+  }
+  function advanceSilk(simDt) {
+    if (!silk.ready) return;
+    silk.acc += simDt;
+    let n = 0;
+    while (silk.acc >= STEP && n < 5) {
+      silk.acc -= STEP; n++;
+      stepSilk(models(pose(clock - silk.acc)));
+    }
+    if (silk.acc > STEP) silk.acc = 0;
+  }
+  function palette(t) {
+    const cs = [hex(P.colorA), hex(P.colorB), hex(P.colorC)];
+    const x = (((t % 1) + 1) % 1) * 3, s = Math.floor(x), f0 = x - s, f = f0 * f0 * (3 - 2 * f0);
+    const a = cs[s % 3], b = cs[(s + 1) % 3];
+    return a.map((c, i) => c + (b[i] - c) * f);
+  }
+
+  // Where the effect can light up: projected corners plus the glow's reach.
+  function project(M, x, y) {
+    const px = M[0] * x + M[4] * y + M[12], py = M[1] * x + M[5] * y + M[13], pz = M[2] * x + M[6] * y + M[14];
+    const w = (P.depth - pz) / P.depth;
+    return [origin[0] + (po.x + (px - po.x) / w) * K, origin[1] + (po.y + (py - po.y) / w) * K];
+  }
+  function box(ms) {
+    if (P.sparkles > 0) return [0, 0, W, H];
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const M of ms) for (const [u, v] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+      const [x, y] = project(M, u, v);
+      x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
+    }
+    const m = (GLOW_R + WARP * 2 + P.aberration + 4 + 90 * P.soft) * K;
+    const sx = P.streaks > 0 ? 14 * 7 * K + 0.005 * 1322 * K : 0;
+    return [x0 - m - sx, y0 - m, x1 + m + sx, y1 + m];
+  }
+
+  const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
+
+  function draw(simDt) {
+    const q = still() ? STILL : pose(clock);
+    const ms = models(q);
+    const t = still() ? 0 : clock;
+
+    // Pass 1: the wings and body as 3D planes, into the offscreen target.
+    gl.bindFramebuffer(gl.FRAMEBUFFER, R.fbo);
+    gl.viewport(0, 0, W, H);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.bindVertexArray(R.vao);
+    const pw = R.wings;
+    gl.useProgram(pw.p);
+    gl.uniform4f(pw.u.uStage, origin[0], origin[1], K, P.depth);
+    gl.uniform2f(pw.u.uPO, po.x, po.y);
+    gl.uniform2f(pw.u.uRes, W, H);
+    gl.uniform1i(pw.u.uTex, 0);
+    gl.activeTexture(gl.TEXTURE0);
+    ms.forEach((M, i) => {
+      gl.bindTexture(gl.TEXTURE_2D, R.tex[i]);
+      gl.uniformMatrix4fv(pw.u.uM, false, M);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    });
+    gl.disable(gl.BLEND);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.bindTexture(gl.TEXTURE_2D, R.rt);
+    gl.generateMipmap(gl.TEXTURE_2D);   // feeds the soft focus
+
+    // Silk: step the strands, then draw them additively into their target.
+    if (!R.warm && still()) { silk.filled = 0; for (let i = 0; i < SH; i++) stepSilk(ms); }
+    else advanceSilk(simDt);
+    buildSilk();
+    gl.viewport(0, 0, R.sw, R.sh);
+    for (const b of [R.silkT, R.feedT]) { gl.bindFramebuffer(gl.FRAMEBUFFER, b.f); gl.clear(gl.COLOR_BUFFER_BIT); }
+    if (silk.count && P.silk > 0) {
+      const pk = R.silkP;
+      gl.useProgram(pk.p);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE);
+      gl.bindVertexArray(R.silkVao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, R.silkBuf);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, silk.verts, 0, silk.count * 10);
+      gl.uniform2f(pk.u.uOrigin, origin[0], origin[1]);
+      gl.uniform2f(pk.u.uRes, W, H);
+      gl.uniform1f(pk.u.uK, K);
+      gl.uniform3fv(pk.u.uColA, hex(P.colorA));
+      gl.uniform3fv(pk.u.uColB, hex(P.colorB));
+      gl.uniform3fv(pk.u.uColC, hex(P.colorC));
+      const cyc = t / Math.max(P.cycleSeconds, 0.1);
+      // The strands you see
+      gl.bindFramebuffer(gl.FRAMEBUFFER, R.silkT.f);
+      gl.uniform1f(pk.u.uWide, 1);
+      gl.uniform4f(pk.u.uU, cyc, P.silk * 0.216, P.silkLength, 0);   // strands at 60% of their earlier opacity
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, silk.count);
+      // What they leave behind in the smoke, wider and softer
+      gl.bindFramebuffer(gl.FRAMEBUFFER, R.feedT.f);
+      gl.uniform1f(pk.u.uWide, 1.8);
+      gl.uniform4f(pk.u.uU, cyc, P.silk * 0.13, P.silkLength, 1);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, silk.count);
+      gl.disable(gl.BLEND);
+      gl.bindVertexArray(R.vao);
+    }
+
+    // Smoke step. A still frame gets a settled plume up front.
+    if (!R.warm) { if (still()) for (let i = 0; i < 150; i++) stepSmoke(1 / 60); R.warm = true; }
+    else if (simDt > 0) stepSmoke(simDt);
+
+    // Pass 2: the prism glow, composited over the ground.
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    const pg = R.glow;
+    gl.useProgram(pg.p);
+    gl.viewport(0, 0, W, H);
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, R.silkT.t);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, R.sim[R.cur].t);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, R.rt);
+    gl.uniform1i(pg.u.uSmoke, 1);
+    gl.uniform1i(pg.u.uSilk, 2);
+    gl.uniform2f(pg.u.uAmt, P.smoke, 1);
+    gl.uniform1f(pg.u.uSoft, P.soft);
+    const Mc = ms[2], cz = Mc[2] * 0.5 + Mc[6] * 0.5 + Mc[14];
+    const size = q.s * P.depth / Math.max(P.depth - cz, 1);
+    const nu = Math.min(Math.max((size - 0.85) / 0.55, 0), 1);
+    gl.uniform1f(pg.u.uNear, nu * nu * (3 - 2 * nu));
+    const b = box(ms);
+    const [cx, cy] = projC(ms[2], 0.5, 0.5);
+    gl.uniform1f(pg.u.uSmk, P.bgSmoke);
+    gl.uniform1f(pg.u.uShow, show);
+    gl.uniform1f(pg.u.uST, WINX.smokeT(t));
+    gl.uniform1i(pg.u.uIn, 0);
+    gl.uniform2f(pg.u.uRes, W, H);
+    gl.uniform4f(pg.u.uA, t, K, P.haze, fade);
+    gl.uniform4f(pg.u.uB, P.glow, GLOW_R, P.aberration, P.streaks);
+    gl.uniform4f(pg.u.uC, P.sparkles, P.cycleSeconds, P.colorSpread, P.shimmer);
+    gl.uniform3fv(pg.u.uColA, hex(P.colorA));
+    gl.uniform3fv(pg.u.uColB, hex(P.colorB));
+    gl.uniform3fv(pg.u.uColC, hex(P.colorC));
+    gl.uniform3fv(pg.u.uBg, BG);
+    gl.uniform2f(pg.u.uOrigin, origin[0], origin[1]);
+    gl.uniform4f(pg.u.uBox, b[0], b[1], b[2], b[3]);
+    gl.uniform2f(pg.u.uHalo, cx, cy);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+
+  function frame(now) {
+    raf = 0;
+    const dt = Math.min((now - last) / 1000, 0.1);   // no jump after a hidden tab
+    last = now;
+    const simDt = playing && !still() ? dt * P.speed : 0;
+    clock += simDt;
+    fade = still() || WINX.embed ? 1 : Math.min(1, fade + dt / 1.4);
+    show += (WINX.show - show) * Math.min(1, dt * 2.2);
+    po.x += (po.tx - po.x) * Math.min(1, dt * 3);
+    po.y += (po.ty - po.y) * Math.min(1, dt * 3);
+    resize();
+    draw(simDt);
+    // Drop resolution a step if the GPU cannot keep up.
+    perf.sum += dt; perf.n++;
+    if (perf.n === 90) {
+      if (perf.sum / perf.n > 1 / 40 && dprScale > 0.6) { dprScale -= 0.2; W = 0; }
+      perf.n = 0; perf.sum = 0;
+    }
+    if ((playing && !still()) || Math.abs(po.tx - po.x) + Math.abs(po.ty - po.y) > 0.05 || fade < 1) schedule();
+  }
+  function schedule() { if (!raf && R) raf = requestAnimationFrame(frame); }
+
+  // Gentle parallax: the eye point leans toward the pointer.
+  addEventListener('pointermove', e => {
+    if (still()) return;
+    po.tx = FX.w / 2 + (e.clientX / innerWidth - 0.5) * 90;
+    po.ty = FX.h / 2 + (e.clientY / innerHeight - 0.5) * 60;
+    schedule();
+  });
+  document.addEventListener('pointerleave', () => { po.tx = FX.w / 2; po.ty = FX.h / 2; schedule(); });
+  new ResizeObserver(() => { W = 0; schedule(); }).observe(canvas);
+  reduce.addEventListener('change', schedule);
+
+  canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); cancelAnimationFrame(raf); raf = 0; R = null; });
+  canvas.addEventListener('webglcontextrestored', () => { build(); last = performance.now(); schedule(); });
+
+  // Panel controls
+  const ui = tune({
+    toggle() { playing = !playing; last = performance.now(); schedule(); return playing; },
+    changed() { if (still() && R) R.warm = false; schedule(); },
+  });
+  addEventListener('keydown', e => {
+    if (e.target.closest && e.target.closest('input,button')) return;
+    if (e.code === 'Space') { e.preventDefault(); ui.toggle(); }
+    if (e.key === 't' || e.key === 'T') ui.show(document.getElementById('tune').hidden);
+  });
+  addEventListener('hashchange', () => { ui.show(hash() === 'tune'); schedule(); });
+
+  Promise.all(['left', 'right', 'body'].map(k => {
+    const img = new Image();
+    img.src = url(SVG[k]);
+    return img.decode().then(() => img);
+  })).then(([left, right, body]) => {
+    images = { left, right, body };
+    seedSilk();
+    silk.ready = true;
+    build();
+    last = performance.now();
+    schedule();
+  });
+}
+
+function tune(api) {
+  const el = document.getElementById('tune');
+  const fmt = (k, v) => k === 'speed' ? v.toFixed(2) + 'x' : (Number.isInteger(v) ? String(v) : v.toFixed(2));
+  document.getElementById('sl').innerHTML = SLIDERS.map(([k, l, a, b, s]) =>
+    `<label>${l}<output id="o-${k}"></output><input type="range" id="i-${k}" min="${a}" max="${b}" step="${s}"></label>`).join('');
+  document.getElementById('cl').innerHTML = COLORS.map(([k, l]) =>
+    `<label>Colour ${l}<input type="color" id="i-${k}"></label>`).join('');
+  const sync = () => {
+    for (const [k] of SLIDERS) { document.getElementById('i-' + k).value = P[k]; document.getElementById('o-' + k).textContent = fmt(k, P[k]); }
+    for (const [k] of COLORS) document.getElementById('i-' + k).value = P[k];
+  };
+  el.addEventListener('input', e => {
+    const k = e.target.id.slice(2);
+    if (!(k in P)) return;
+    P[k] = e.target.type === 'range' ? parseFloat(e.target.value) : e.target.value;
+    const out = document.getElementById('o-' + k);
+    if (out) out.textContent = fmt(k, P[k]);
+    api.changed();
+  });
+  const play = document.getElementById('play');
+  const toggle = () => { play.textContent = api.toggle() ? 'Pause' : 'Play'; };
+  play.addEventListener('click', toggle);
+  document.getElementById('reset').addEventListener('click', () => { Object.assign(P, DEFAULTS); sync(); api.changed(); });
+  document.getElementById('copy').addEventListener('click', async e => {
+    const b = e.currentTarget;
+    try { await navigator.clipboard.writeText(JSON.stringify(P, null, 2)); b.textContent = 'Copied'; }
+    catch { b.textContent = 'Copy failed'; }
+    setTimeout(() => { b.textContent = 'Copy'; }, 1400);
+  });
+  const show = on => { el.hidden = !on; };
+  sync();
+  show(location.hash === '#tune');
+  return { toggle, show };
+}
+}
+</script>
+</body>
+</html>

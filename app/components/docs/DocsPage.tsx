@@ -123,8 +123,8 @@ export function DocsPage() {
               </div>
               <div role="row">
                 <span role="cell">Margin</span>
-                <span role="cell">USDG</span>
-                <span role="cell">USDC</span>
+                <span role="cell">USDW</span>
+                <span role="cell">USDW</span>
               </div>
               <div role="row">
                 <span role="cell">Who sees the trade</span>

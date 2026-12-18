@@ -116,7 +116,7 @@ export function TradeSuccessModal({
         <h2 id="trade-success-title">
           {unshielded ? (
             <>
-              {SHOW_CURRENCY ? "USDG" : "Funds"}
+              {SHOW_CURRENCY ? "USDG" : "USDW"}
               <br />
               unshielded
             </>

@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Smoke eyes</title>
+<meta name="theme-color" content="#040209">
+<style>
+html,body{margin:0;height:100%;background:#040209;overflow:hidden}
+#gl{position:fixed;inset:0;width:100%;height:100%;display:block}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+
+/* Fallback when WebGL2 is missing: two glowing slits that blink */
+#fb{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;gap:16vh;padding-bottom:12vh;
+  background:radial-gradient(60% 50% at 40% 40%,#120d24,transparent),radial-gradient(50% 60% at 70% 70%,#0f0b1f,transparent),#040209}
+#fb[hidden]{display:none}
+#fb i{width:15vh;height:5vh;border-radius:50%;background:radial-gradient(#fff6d8,#ffd23f 45%,#c98a00 80%);
+  box-shadow:0 0 3vh #ffd23f,0 0 12vh rgba(255,190,40,.45);animation:blink 18s ease-in-out infinite}
+#fb i:first-child{transform:rotate(7deg)} #fb i:last-child{transform:rotate(-7deg)}
+@keyframes blink{0%,100%{scale:1 0}20%,72%{scale:1 1}92%{scale:1 0}}
+@media (prefers-reduced-motion:reduce){#fb i{animation:none}}
+</style>
+<script>
+(() => {
+  const qs = new URLSearchParams(location.search);
+  const W = window.WINX = { embed: qs.has('embed'), active: !qs.has('embed'), show: 1, base: null, onRestart: null };
+  W.num = (k, d) => qs.has(k) ? parseFloat(qs.get(k)) : d;
+  W.smokeT = own => W.base === null ? own : W.base + performance.now() / 1000;
+  if (!W.embed) return;
+  W.show = W.num('show', 1);
+  const raf = requestAnimationFrame.bind(window), wait = [];
+  window.requestAnimationFrame = cb => W.active ? raf(cb) : (wait.push(cb), -1);
+  addEventListener('message', e => {
+    const m = e.data;
+    if (!m || m.winx !== 1) return;
+    if ('t' in m) W.base = m.t - performance.now() / 1000;
+    if ('show' in m) W.show = m.show;
+    if (m.restart && W.onRestart) W.onRestart();
+    if ('active' in m) { W.active = m.active; if (W.active) wait.splice(0).forEach(cb => raf(cb)); }
+  });
+  parent.postMessage({ winx: 1, ready: true }, '*');
+})();
+</script>
+</head>
+<body>
+<h1 class="sr">Eyes in the smoke</h1>
+<canvas id="gl" role="img" aria-label="Dark drifting smoke with a pair of glowing gold eyes that slowly open, look left and right, and close"></canvas>
+<div id="fb" hidden aria-hidden="true"><i></i><i></i></div>
+
+<script>
+{
+/* ---------- Look and timing ---------- */
+// The smoke is a cold blue violet (about 253 degrees of hue).
+// The eyes give off the opposing colour on the wheel: a warm gold (about 73 degrees).
+const SMOKE = [0.065, 0.055, 0.11];
+const BG = [4 / 255, 2 / 255, 9 / 255];
+const EYE = [1.0, 0.82, 0.25];        // #ffd23f
+const EYE_HOT = [1.0, 0.97, 0.86];     // the white gold centre of each eye
+
+// One slow loop, in seconds. Lids open, the eyes look left, then right, then the lids close.
+const LOOP = 20;
+const OPEN = [[0, 0], [2.0, 0], [6.0, 1], [15.0, 1], [19.0, 0], [20, 0]];
+const LOOK = [[0, 0], [6.5, 0], [8.5, -1], [10.5, -1], [12.8, 1], [14.6, 1], [16.5, 0], [20, 0]];
+
+function ease(x) { return x * x * (3 - 2 * x); }
+function track(keys, t) {
+  for (let i = 1; i < keys.length; i++) {
+    const [t1, v1] = keys[i], [t0, v0] = keys[i - 1];
+    if (t <= t1) return v0 + (v1 - v0) * ease((t - t0) / Math.max(t1 - t0, 1e-6));
+  }
+  return keys[keys.length - 1][1];
+}
+
+/* ---------- Shaders ---------- */
+const VS = `#version 300 es
+in vec2 aP;
+void main(){ gl_Position = vec4(aP, 0., 1.); }`;
+
+const FS = `#version 300 es
+precision highp float;
+uniform vec2 uRes;
+uniform float uT;
+uniform vec2 uEye;        // openness 0..1, look -1 (left) .. 1 (right)
+uniform float uST;        // shared smoke clock
+uniform vec2 uLay;        // where the eyes sit (share of the height), how big (1 = original)
+uniform vec3 uBg, uSmokeCol, uEyeCol, uEyeHot;
+out vec4 o;
+
+float hash12(vec2 p){
+  uvec2 q = uvec2(p + 4096.);
+  uint h = (q.x * 1597334677u) ^ (q.y * 3812015801u);
+  h = (h ^ (h >> 16u)) * 2246822519u;
+  h ^= h >> 13u;
+  return float(h) * (1. / 4294967295.);
+}
+float vnoise(vec2 p){
+  vec2 i = floor(p), f = fract(p), u = f * f * (3. - 2. * f);
+  return mix(mix(hash12(i), hash12(i + vec2(1, 0)), u.x), mix(hash12(i + vec2(0, 1)), hash12(i + vec2(1, 1)), u.x), u.y);
+}
+float fbm(vec2 p){ float s = 0., a = .5; for (int i = 0; i < 3; i++) { s += a * vnoise(p); p = p * 2.03 + vec2(17.1, 9.2); a *= .5; } return s; }
+float hash21(vec2 p){
+  vec2 q = fract(p * vec2(123.34, 456.21));
+  q += dot(q, q + 45.32);
+  return fract(q.x * q.y);
+}
+
+// An almond eye: the space between two circle arcs that meet at the corners.
+// p is in eye space (y up). w is half the width, up and dn are how far the lids sit from the middle line.
+float almond(vec2 p, float w, float up, float dn){
+  up = max(up, 1e-4); dn = max(dn, 1e-4);
+  float ru = (w * w + up * up) / (2. * up);
+  float rd = (w * w + dn * dn) / (2. * dn);
+  float du = length(p - vec2(0., up - ru)) - ru;
+  float dd = length(p - vec2(0., rd - dn)) - rd;
+  return max(max(du, dd), abs(p.x) - w);
+}
+
+void main(){
+  vec2 frag = gl_FragCoord.xy;
+  vec2 top = vec2(frag.x, uRes.y - frag.y);
+  vec2 sq2 = top / uRes.y;                // screen heights, y down (same space as the original smoke)
+  float t = uT;
+  float open = uEye.x, look = uEye.y;
+  float aspect = uRes.x / uRes.y;
+
+  /* Background smoke, as in the butterfly piece */
+  float sT = uST * .035;
+  vec2 sw2 = vec2(fbm(sq2 * 1.7 + vec2(sT, -sT * 1.6)), fbm(sq2 * 1.7 + vec2(4.3, 1.7) - vec2(sT * .8, sT * 1.3)));
+  float sn = fbm(sq2 * 1.25 + sw2 * 1.6 + vec2(0., sT * 1.2));
+  float ridge = 1. - abs(fbm(sq2 * 2.6 + sw2 * 2.2 + vec2(sT * .5, sT * 2.)) * 2. - 1.);
+  float sDen = smoothstep(.3, .85, sn) * .7 + pow(ridge, 4.) * .45;
+  float vn = fbm(sq2 * 2. - sw2 * 1.3 + vec2(-sT * .7, sT * 2.4));
+  float veilAmt = smoothstep(.45, .9, vn);
+
+  /* The eyes */
+  vec2 mid = vec2(.5 * aspect, uLay.x);                 // between the eyes
+  vec2 q = vec2(sq2.x - mid.x, mid.y - sq2.y) / uLay.y;   // y up from here on
+  // Looking: the whole face drifts and turns a little, so the far eye narrows.
+  float down = abs(look);
+  q.x -= look * .034;
+  q.y += down * .022;
+  float sep = .165 * (1. - .06 * abs(look));
+  float W = .082;
+  float H = .036;
+  float lidUp = H * open * (1. - .3 * down);
+  float lidDn = H * .62 * open;
+
+  // Smoke pushes the outer glow around so the light breaks up like vapour
+  vec2 wq = sq2 * 7. + vec2(t * .05, t * .22);
+  vec2 warp = (vec2(fbm(wq), fbm(wq + vec2(5.2, 1.3))) - .44) * .028;
+  warp.y = abs(warp.y) * .6 + warp.y * .4;
+
+  float px = 1. / uRes.y / uLay.y;
+  vec3 fill = vec3(0.);
+  vec3 hotFill = vec3(0.);
+  float glowNear = 0., glowWide = 0., light = 0.;
+
+  for (int e = 0; e < 2; e++) {
+    float side = e == 0 ? -1. : 1.;                 // -1 viewer's left eye, 1 right eye
+    vec2 c = vec2(side * sep, 0.);
+    // the eye on the side the face turns toward is the far one: narrower and a little lower in light
+    float far = max(0., look * side);
+    float w = W * (1. - .2 * far);
+    float gain = 1. - .2 * far;
+    vec2 p = q - c;
+    // slant: outer corners raised a little for a watchful look
+    float a = side * .13;
+    p = mat2(cos(a), -sin(a), sin(a), cos(a)) * p;
+
+    float aa = 2.5 * px;                            // a soft edge so the eyes sit in the smoke
+    float dG = almond(p, w, lidUp, lidDn);
+    vec3 inside = vec3(smoothstep(aa, -aa, dG));
+
+    // No pupils: the eye is lit solid. The light leans the way it looks, broad and soft.
+    float lean = p.x / w - look * .45;
+    float hot = exp(-lean * lean * 1.6) * smoothstep(.0, -.6 * max(lidUp, 1e-4), dG - .2 * lidUp);
+    float ly = (p.y + down * .7 * lidDn) / max(lidUp + lidDn, 1e-4);
+    hot *= mix(1., exp(-ly * ly * 3.), down);
+    fill += inside * gain;
+    hotFill += inside * hot * gain;
+
+    // Glow: a tight halo and a wide smoky one, cut above by the brow, spilling the way it looks
+    float dW = almond(p + warp * 1.4, w, lidUp, lidDn);
+    float brow = mix(1., .4, smoothstep(.0, .05, p.y - lidUp));
+    float spill = 1. + .7 * look * clamp(p.x / (w * 2.), -1., 1.);
+    glowNear += exp(-max(dG, 0.) / .007) * gain * brow;
+    glowWide += exp(-max(dW, 0.) / .04) * gain * brow * spill;
+
+    // Light thrown onto the smoke around each eye
+    vec2 lp = (p + warp * 2. - vec2(look * .06, -.02 - down * .06)) / vec2(.26, .19);
+    light += exp(-dot(lp, lp)) * gain;
+  }
+
+  // Lids give light as they open
+  float emit = smoothstep(0., .35, open) * (.92 + .08 * fbm(vec2(t * .9, 3.)));
+
+  /* Silhouette: the smoke thins into a dark hollow where the face sits */
+  vec2 fp = (q - vec2(0., -.02)) / vec2(.46, .34);
+  float face = exp(-dot(fp, fp) * 1.4);
+  float hollow = 1. - .55 * face;
+
+  vec3 bg = uBg + sDen * uSmokeCol * hollow;
+  bg *= mix(1., .55, face * .6);                   // a deeper shade over the head shape
+  // the eyes light the wisps around them in their own colour
+  bg += sDen * uEyeCol * light * emit * .3;
+  bg += uEyeCol * light * emit * .012;             // and a faint warm haze in the gaps
+
+  vec3 eyeCol = mix(uEyeCol * 1.1, uEyeHot * 1.25, clamp(hotFill, 0., 1.));
+  vec3 eyes = eyeCol * fill * emit;
+  vec3 halo = uEyeCol * (glowNear * .55 + glowWide * .28) * emit;
+  float cover = clamp(max(fill.r, max(fill.g, fill.b)) * emit, 0., 1.);
+
+  vec3 c = bg * (1. - cover) + eyes + halo * (1. - cover);
+
+  // the thin veil of smoke drifts in front of everything, eyes included
+  float veil = veilAmt * .32;
+  vec3 veilCol = (vec3(.06, .05, .1) + uEyeCol * light * emit * .25) * veilAmt;
+  c = c * (1. - veil * .45) + veilCol * veil;
+
+  // soft roll off above .7 so the bright centres stay smooth, the dark smoke is left as it was
+  vec3 k = max(c - .7, 0.);
+  c = min(c, .7) + .3 * (1. - exp(-k / .3));
+  c += (hash21(frag + fract(t) * 517.) - .5) / 255.;
+  o = vec4(c, 1.);
+}`;
+
+/* ---------- GL ---------- */
+const canvas = document.getElementById('gl');
+const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' });
+const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+
+if (!gl) {
+  canvas.hidden = true;
+  document.getElementById('fb').hidden = false;
+} else {
+  const sh = (type, src) => {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    return s;
+  };
+  const pg = gl.createProgram();
+  gl.attachShader(pg, sh(gl.VERTEX_SHADER, VS));
+  gl.attachShader(pg, sh(gl.FRAGMENT_SHADER, FS));
+  gl.linkProgram(pg);
+  if (!gl.getProgramParameter(pg, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(pg));
+  gl.useProgram(pg);
+  const u = {};
+  for (const n of ['uRes', 'uT', 'uEye', 'uBg', 'uSmokeCol', 'uEyeCol', 'uEyeHot', 'uST', 'uLay']) u[n] = gl.getUniformLocation(pg, n);
+
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(pg, 'aP');
+  gl.enableVertexAttribArray(loc);
+  gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+
+  gl.uniform3fv(u.uBg, BG);
+  gl.uniform3fv(u.uSmokeCol, SMOKE);
+  gl.uniform3fv(u.uEyeCol, EYE);
+  gl.uniform3fv(u.uEyeHot, EYE_HOT);
+
+  // ?t=8 starts at that second of the loop; #still holds the eyes open and centred
+  const qs = new URLSearchParams(location.search);
+  const start = parseFloat(qs.get('t')) || 0;
+  let clock = start, last = performance.now(), playing = true;
+  WINX.onRestart = () => { clock = WINX.num('t0', 0); last = performance.now(); };
+
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.max(1, Math.round(canvas.clientWidth * dpr));
+    const h = Math.max(1, Math.round(canvas.clientHeight * dpr));
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    gl.viewport(0, 0, w, h);
+    gl.uniform2f(u.uRes, w, h);
+  }
+
+  function frame(now) {
+    const dt = Math.min((now - last) / 1000, 0.1); last = now;
+    if (playing) clock += dt;
+    resize();
+    const still = reduce.matches || location.hash === '#still';
+    const lt = ((clock % LOOP) + LOOP) % LOOP;
+    const open = still ? 1 : track(OPEN, lt);
+    const look = still ? 0 : track(LOOK, lt);
+    if (WINX.embed) parent.postMessage({ winx: 1, look, open }, '*');   // the onboarding blurs the number the eyes look at
+    gl.uniform1f(u.uT, still ? 40 : clock + 40);
+    gl.uniform2f(u.uEye, open, look);
+    gl.uniform1f(u.uST, WINX.smokeT(still ? 40 : clock + 40));
+    const esAuto = new URLSearchParams(location.search).get('es') === 'auto';
+    gl.uniform2f(u.uLay, WINX.num('ey', .44), esAuto ? Math.min(1, Math.max(.55, canvas.width / canvas.height * 1.22)) : WINX.num('es', 1));
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    requestAnimationFrame(frame);
+  }
+  addEventListener('keydown', e => { if (e.code === 'Space') { playing = !playing; e.preventDefault(); } });
+  requestAnimationFrame(frame);
+}
+}
+</script>
+</body>
+</html>
