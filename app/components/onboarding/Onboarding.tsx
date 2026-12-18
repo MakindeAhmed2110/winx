@@ -9,9 +9,8 @@ import {
   type PointerEvent,
 } from "react";
 import { createPortal } from "react-dom";
-import { useNavigate } from "react-router";
 import { loadSourceBalances } from "../../lib/hyperliquid/funding";
-import { onboardingParam, onboardingStage, setOnboardingStage } from "../../lib/onboarding";
+import { onboardingProgress, saveOnboardingProgress } from "../../lib/onboarding";
 import { usePrivyStatus } from "../auth/privy-status";
 import { SettingsMenu } from "../trade/SettingsMenu";
 import { ART, Coin, Ticket } from "./OnboardingArt";
@@ -38,10 +37,6 @@ const STEPS: VisualStep[] = [
 const CODE_LENGTH = 6;
 const RESEND_SECONDS = 30;
 
-// The page remounts once when Privy's own chunk arrives, so a half-typed email
-// is kept outside the component.
-let draftEmail = "";
-
 function errorText(err: unknown) {
   const text = err instanceof Error ? err.message : String(err);
   if (/invalid.*(code|combination)|incorrect/i.test(text)) return "That code isn't right. Check it and try again.";
@@ -61,16 +56,27 @@ async function copyText(text: string) {
   }
 }
 
+function Arrow() {
+  return (
+    <svg viewBox="0 0 16 16" width="16" height="16" fill="none" aria-hidden>
+      <path d="M13.5 8h-11M7 3.5 2.5 8 7 12.5" stroke="currentColor" strokeWidth="1.5" />
+    </svg>
+  );
+}
+
 /**
  * The first thing a new visitor sees on a phone: sign in by email, three
  * screens about Winx, then the address to add money to. See lib/onboarding.ts
  * for who gets it.
  */
 export default function Onboarding({ onDone }: { onDone: () => void }) {
-  const navigate = useNavigate();
   const privyStatus = usePrivyStatus();
-  const [asked] = useState(onboardingParam);
-  const [step, setStep] = useState(() => asked ?? (onboardingStage() === "intro" ? TRADE : EMAIL));
+  // Kept for this tab: the page remounts once when Privy's own chunk arrives,
+  // and phones may reload it while you fetch the code from your mail.
+  const [saved] = useState(onboardingProgress);
+  const asked = saved?.asked ?? false;
+  // A code can't be checked after a reload, so that starts from the email again.
+  const [step, setStep] = useState(saved?.step === CODE && !asked ? EMAIL : (saved?.step ?? EMAIL));
   const [back, setBack] = useState(false);
   const [leaving, setLeaving] = useState(false);
 
@@ -89,13 +95,10 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
   );
 
   const finish = useCallback(() => {
-    setOnboardingStage("done");
+    saveOnboardingProgress(null);
     setLeaving(true);
-    window.setTimeout(() => {
-      if (asked !== null) navigate(window.location.pathname, { replace: true });
-      onDone();
-    }, 500);
-  }, [asked, navigate, onDone]);
+    window.setTimeout(onDone, 500);
+  }, [onDone]);
 
   // The saved session decides where to start: someone already signed in isn't
   // new, and someone whose session ended midway has to sign in again.
@@ -103,18 +106,17 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
   useEffect(() => {
     if (settled.current || !session.ready) return;
     settled.current = true;
-    if (asked !== null) {
+    if (asked) {
       if (session.authenticated && step < TRADE) go(TRADE);
     } else if (session.authenticated && step < TRADE) finish();
     else if (!session.authenticated && step >= TRADE) go(EMAIL);
   }, [session, step, asked, go, finish]);
 
   /* ---------- Email and code ---------- */
-  const [email, setEmailState] = useState(draftEmail);
-  const setEmail = (value: string) => {
-    draftEmail = value;
-    setEmailState(value);
-  };
+  const [email, setEmail] = useState(saved?.email ?? "");
+  useEffect(() => {
+    if (!leaving) saveOnboardingProgress({ step, asked, email: step <= CODE ? email : "" });
+  }, [step, asked, email, leaving]);
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -162,8 +164,6 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
         setCode("");
         throw err;
       }
-      setOnboardingStage("intro");
-      draftEmail = "";
       codeInput.current?.blur();
       go(TRADE);
     });
@@ -344,6 +344,9 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
   }, []);
 
   const screen = (on: boolean, extra = "") => `o-screen ${extra}${on ? " o-on" : ""}${back ? " o-back" : ""}`;
+  const intro = step >= TRADE && step <= VAULT;
+  // Stays on its last dot while it fades out.
+  const shownDot = Math.min(Math.max(step, TRADE), VAULT);
   const place = (left: number, top: number, r: string) => ({ left, top, "--r": r }) as CSSProperties;
   const pair = (d: string, transformOrigin: string) => ({ "--d": d, transformOrigin }) as CSSProperties;
 
@@ -470,7 +473,7 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
           </div>
         </section>
 
-        <section className={screen(step === TRADE)} aria-label="Trade perp markets privately">
+        <section className={screen(step === TRADE, "o-intro")} aria-label="Trade perp markets privately">
           <div className="o-fade-bottom" />
           <div className="o-pane">
             <Ticket />
@@ -480,7 +483,7 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
           </div>
         </section>
 
-        <section className={screen(step === SHIELD)} aria-label="Private trades are shielded">
+        <section className={screen(step === SHIELD, "o-intro")} aria-label="Private trades are shielded">
           <div className="o-fade-bottom" />
           <div className="o-pane">
             <div className="o-numpair" style={pair(".35s", "278px 367px")}>
@@ -507,7 +510,7 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
           </div>
         </section>
 
-        <section className={screen(step === VAULT)} aria-label="All leveraged private trades are by our own vault">
+        <section className={screen(step === VAULT, "o-intro")} aria-label="All leveraged private trades are by our own vault">
           <div className="o-fade-bottom" />
           <div className="o-pane">
             <h2 className="o-title o-orb o-trim o-rise" style={{ top: "calc(100% - 208.58px)", width: 330.918 }}>
@@ -529,7 +532,10 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
             </p>
             <div className="o-form">
               <div className="o-addr o-sat">
-                <label>Address</label>
+                <label>
+                  Address
+                  <img className="o-addr-coin" src="/assets/usdg.png" alt="USDG" />
+                </label>
                 <div className={showFull ? "o-full" : undefined}>
                   <span>
                     {!address
@@ -568,12 +574,30 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
           <SettingsMenu />
         </header>
 
-        {/* These three move on a tap anywhere; this is the same for keyboards and screen readers. */}
-        {step >= TRADE && step < ADD ? (
-          <button type="button" className="o-next o-orb" onClick={next}>
-            Next
+        {/* Screens 1 to 3: where you are, and an arrow either way. A tap anywhere also goes on. */}
+        <p className={`o-hint o-sat${intro ? " o-on" : ""}`}>Touch screen to continue</p>
+        <nav className={`o-pager${intro ? " o-on" : ""}`} aria-label="Introduction" inert={!intro}>
+          <button type="button" className="o-arrow" aria-label="Back" disabled={step <= TRADE} onClick={previous}>
+            <Arrow />
           </button>
-        ) : null}
+          {[TRADE, SHIELD, VAULT].map((target, i) => (
+            <button
+              key={target}
+              type="button"
+              className={`o-dot${shownDot === target ? " o-on" : ""}`}
+              aria-label={`Screen ${i + 1} of 3`}
+              aria-current={shownDot === target ? "step" : undefined}
+              onClick={() => go(target)}
+            >
+              <span>
+                <b>{i + 1}</b>
+              </span>
+            </button>
+          ))}
+          <button type="button" className="o-arrow o-forward" aria-label="Next" onClick={next}>
+            <Arrow />
+          </button>
+        </nav>
       </div>
     </main>,
     document.body,

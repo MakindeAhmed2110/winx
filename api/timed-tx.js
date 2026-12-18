@@ -31093,7 +31093,7 @@ async function minimumWinksFee() {
   });
   const mids = await res.json();
   const px = Number(mids?.ETH);
-  if (!Number.isFinite(px) || px <= 0) throw new Error("Couldn't price the Winks fee.");
+  if (!Number.isFinite(px) || px <= 0) throw new Error("Couldn't price the Winx fee.");
   const raw = BigInt(Math.max(1e4, Math.ceil(eth * px * ROUND_UP * 1e6)));
   cachedFee = { at: Date.now(), raw };
   return raw;
@@ -31104,9 +31104,9 @@ async function takeWinksFee(fee) {
   const account = privateKeyToAccount(key);
   const publicClient = client();
   const balance = await publicClient.getBalance({ address: account.address });
-  if (balance < WINKS_MIN_FLOAT) throw new Error("The Winks fee can't be covered right now.");
+  if (balance < WINKS_MIN_FLOAT) throw new Error("The Winx fee can't be covered right now.");
   const least = await minimumWinksFee();
-  if (fee.value < least) throw new Error("The Winks fee changed. Confirm it again.");
+  if (fee.value < least) throw new Error("The Winx fee changed. Confirm it again.");
   const { createWalletClient: createWalletClient2, defineChain: defineChain2 } = await Promise.resolve().then(() => (init_esm2(), esm_exports2));
   const chainId2 = Number(process.env.VITE_CHAIN_ID || process.env.CHAIN_ID || 4663);
   const chain2 = defineChain2({
@@ -31130,7 +31130,7 @@ async function takeWinksFee(fee) {
     args: [fee.owner, account.address, fee.value]
   });
   const receipt = await publicClient.waitForTransactionReceipt({ hash: pull });
-  if (receipt.status !== "success") throw new Error("The Winks fee was not paid. Nothing was sent.");
+  if (receipt.status !== "success") throw new Error("The Winx fee was not paid. Nothing was sent.");
 }
 async function refundWinksFee(owner, value) {
   const key = loadFaucetPrivateKey();
@@ -31199,7 +31199,7 @@ async function refillWinksEth(usdgRaw) {
   const back = Number(out) / 1e18 * px;
   const paid = Number(usdgRaw) / 1e6;
   if (!Number.isFinite(px) || back < paid * 0.9) {
-    throw new Error("Buying the ETH back costs more than the Winks fee.");
+    throw new Error("Buying the ETH back costs more than the Winx fee.");
   }
   const chainId2 = Number(process.env.VITE_CHAIN_ID || process.env.CHAIN_ID || 4663);
   const chain2 = defineChain({
@@ -31354,7 +31354,7 @@ async function sendCloseInSecond(data, closedAt) {
   const gas = 1600000n;
   const balance = await publicClient.getBalance({ address: account.address });
   if (balance < WINKS_MIN_FLOAT || balance < gas * maxFeePerGas) {
-    throw new Error("The Winks fee can't be covered right now.");
+    throw new Error("The Winx fee can't be covered right now.");
   }
   const [pending, latest] = await Promise.all([
     publicClient.getTransactionCount({ address: account.address, blockTag: "pending" }),
@@ -31420,7 +31420,7 @@ async function sendRelayedOpen(data) {
   const gas = 1600000n;
   const balance = await publicClient.getBalance({ address: account.address });
   if (balance < WINKS_MIN_FLOAT || balance < gas * maxFeePerGas) {
-    throw new Error("The Winks fee can't be covered right now.");
+    throw new Error("The Winx fee can't be covered right now.");
   }
   const hash3 = await withFaucetSenderLock(async () => {
     const [pending, latest] = await Promise.all([
@@ -31540,7 +31540,7 @@ async function handleTimedTxRequest(req, res) {
     const value = fee?.value;
     const deadline = fee?.deadline;
     if (typeof owner !== "string" || !isAddress(owner) || typeof value !== "string" || !/^\d+$/.test(value) || typeof deadline !== "string" || !/^\d+$/.test(deadline) || typeof fee?.v !== "number" || typeof fee.r !== "string" || typeof fee.s !== "string" || !isHex(fee.r) || !isHex(fee.s)) {
-      json(res, 400, { error: "Missing Winks fee" });
+      json(res, 400, { error: "Missing Winx fee" });
       return;
     }
     try {
@@ -31554,7 +31554,7 @@ async function handleTimedTxRequest(req, res) {
       });
       json(res, 200, { ok: sent.ok, hash: sent.hash, status: sent.status });
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Winks fee failed";
+      const message = error instanceof Error ? error.message : "Winx fee failed";
       json(res, 400, { error: message.replace(/0x[0-9a-fA-F]{64}/g, "0x\u2026") });
     }
     return;

@@ -2,6 +2,12 @@
 
 Backend and integration changes, newest first.
 
+## 2026-12-18 — Open the dev site on a phone
+
+`node scripts/phone.mjs` serves the running dev server to phones on the same
+Wi-Fi at `https://<this computer>:5175`. It is HTTPS because Privy refuses
+plain HTTP anywhere but localhost. Dev only; nothing on the live site changes.
+
 ## 2026-12-18 — The "Where's $USDW?" card is gone
 
 The card at the bottom right of the trade page is removed, with its styles
@@ -14,9 +20,10 @@ time now shows six screens: email, code, three about Winx, and Add money.
 Email and code use the same Privy calls as the Log in window, and the new
 wallet is created by the same code as before. No server or contract changed.
 
-It is stored per browser as `winx.onboarding.v1` (`intro` after sign-in,
-`done` at the end). People already signed in, or who used a wallet in this
-browser before, skip it. `?onboarding` shows it again; `?onboarding=3` opens
+It shows once per browser: `winx.onboarding.v1` is set the moment it opens,
+finished or not. Reloading the same tab partway carries on where it was.
+People already signed in, or who used a wallet in this browser before, skip
+it. `?onboarding` shows it again; `?onboarding=3` opens
 one screen. The design said to add USDG/USDC on Ethereum. The screen says
 USDG on Robinhood Chain, because that is the only balance Winx reads.
 

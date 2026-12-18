@@ -3,39 +3,61 @@ import { rememberedExternalWallets } from "./injected-wallets";
 import { privyAppId } from "./privy-env";
 
 /**
- * Phone onboarding: who sees it, and where they were if the page reloads.
- *
- * - no value: never seen it
- * - "intro":  signed in, still going through the screens
- * - "done":   finished, or was already a user before it existed
+ * Phone onboarding: shown once per browser. It counts as seen the moment it
+ * opens, finished or not. Reloading the same tab partway through (phones do
+ * that when you switch to your mail for the code) carries on where you were.
  *
  * `?onboarding` shows it again on any device; `?onboarding=3` opens screen 3.
  */
-const KEY = "winx.onboarding.v1";
+const SEEN_KEY = "winx.onboarding.v1";
+/** This tab's progress: gone once it ends or the tab closes. */
+const PROGRESS_KEY = "winx.onboarding.progress";
 /** Below this width the app uses its phone layout (Tailwind's lg). */
 const PHONE = "(max-width: 1023.98px)";
 
-export type OnboardingStage = "intro" | "done" | null;
+export type OnboardingProgress = {
+  step: number;
+  /** Opened with `?onboarding`, so it shows to people who are signed in too. */
+  asked: boolean;
+  email: string;
+};
 
-export function onboardingStage(): OnboardingStage {
+export function onboardingProgress(): OnboardingProgress | null {
   try {
-    const value = window.localStorage.getItem(KEY);
-    return value === "intro" || value === "done" ? value : null;
+    const saved = JSON.parse(window.sessionStorage.getItem(PROGRESS_KEY) ?? "null") as OnboardingProgress | null;
+    return saved && Number.isInteger(saved.step) && saved.step >= 0 && saved.step <= 5 ? saved : null;
   } catch {
     return null;
   }
 }
 
-export function setOnboardingStage(stage: "intro" | "done") {
+export function saveOnboardingProgress(progress: OnboardingProgress | null) {
   try {
-    window.localStorage.setItem(KEY, stage);
+    if (progress) window.sessionStorage.setItem(PROGRESS_KEY, JSON.stringify(progress));
+    else window.sessionStorage.removeItem(PROGRESS_KEY);
+  } catch {
+    // Storage blocked: a reload starts over.
+  }
+}
+
+function markSeen() {
+  try {
+    window.localStorage.setItem(SEEN_KEY, "done");
   } catch {
     // Storage blocked: it shows again next visit.
   }
 }
 
+function seen() {
+  try {
+    return window.localStorage.getItem(SEEN_KEY) !== null;
+  } catch {
+    return false;
+  }
+}
+
 /** The screen asked for in the address (0-based), or null when it isn't asked for. */
-export function onboardingParam(): number | null {
+function onboardingParam(): number | null {
   const value = new URLSearchParams(window.location.search).get("onboarding");
   if (value === null) return null;
   const n = Number.parseInt(value, 10);
@@ -56,14 +78,20 @@ function hasSession() {
 export function shouldShowOnboarding(): boolean {
   // Without Privy there is no sign-in to offer, so never stand in the way.
   if (typeof window === "undefined" || !privyAppId || demoActive()) return false;
-  if (onboardingParam() !== null) return true;
-  const stage = onboardingStage();
-  if (stage === "done" || !window.matchMedia(PHONE).matches) return false;
-  if (stage === "intro") return true;
-  // Already signed in, or has used a wallet here before: not new.
-  if (hasSession() || rememberedExternalWallets().length > 0) {
-    setOnboardingStage("done");
-    return false;
+  const asked = onboardingParam();
+  if (asked !== null) {
+    saveOnboardingProgress({ step: asked, asked: true, email: "" });
+    // Out of the address, so a reload doesn't start it over.
+    const url = new URL(window.location.href);
+    url.searchParams.delete("onboarding");
+    window.history.replaceState(window.history.state, "", url);
+    return true;
   }
+  if (onboardingProgress()) return true;
+  if (seen() || !window.matchMedia(PHONE).matches) return false;
+  markSeen();
+  // Already signed in, or has used a wallet here before: not new.
+  if (hasSession() || rememberedExternalWallets().length > 0) return false;
+  saveOnboardingProgress({ step: 0, asked: false, email: "" });
   return true;
 }

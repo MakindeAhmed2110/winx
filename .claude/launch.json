@@ -1,1 +1,24 @@
-﻿{"version":"0.0.1","configurations":[{"name":"winx-dev","runtimeExecutable":"npx","runtimeArgs":["-y","pnpm@10.15.0","dev"],"port":5174}]}
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "winx-dev",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "-y",
+        "pnpm@10.15.0",
+        "dev"
+      ],
+      "port": 5174
+    },
+    {
+      "name": "winx-phone",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "scripts/phone.mjs"
+      ],
+      "port": 5175,
+      "url": "https://localhost:5175"
+    }
+  ]
+}
