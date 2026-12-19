@@ -2,6 +2,24 @@
 
 Backend and integration changes, newest first.
 
+## 2026-12-19 — Winx covers the fee, and takes it back at unshield
+
+A Private order pays its Winx fee from unshielded money, so someone with only
+shielded money couldn't trade. Now, when unshielded money can't pay the fee,
+Winx's wallet does, and the total is taken when the wallet unshields. If
+unshielded money can pay it, it still does. No contract or proof changed.
+
+- `server/fee-tab.ts`, table `winx_fee_tab` in Supabase: one row per covered
+  fee and per payment. `POST /api/timed-tx` gained `covered-open`, `fees-owed`
+  and `pay-fees`; `GET` says whether Winx covers fees right now (`covers`).
+- The wallet signs a message for each covered order, and to see its total.
+- Limits: $1 owed per wallet, and $1 of fees a day over everyone. Past either,
+  or without the database, the fee is paid from unshielded money as before.
+- The order is tried out first, so one that would fail is never paid for.
+- Unshield asks the wallet to approve the total before anything moves. If the
+  server doesn't answer, the unshield still goes through.
+- Nothing on chain enforces paying back. What can be lost is the limits above.
+
 ## 2026-12-19 — Private orders can use part of your shielded money
 
 A payout comes back as one shielded note, and an order could only use a note of

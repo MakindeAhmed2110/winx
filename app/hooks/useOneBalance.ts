@@ -12,6 +12,7 @@ import {
   useHlAccount,
   type HlCash,
 } from "../lib/hyperliquid/account";
+import { tabIsFull } from "../lib/fee-tab";
 import { HL_TRADE_TESTNET } from "../lib/hyperliquid/client";
 import { chainClient } from "../lib/hyperliquid/funding";
 import { clearMoveNotice, pendingFor, resumeMove, useMoves } from "../lib/moves";
@@ -19,7 +20,7 @@ import {
   costTooHigh,
   maxMargin,
   placeWithOneBalance,
-  planOrder,
+  planWithCover,
   privateNeed,
   sideName,
   totalUsd,
@@ -196,6 +197,8 @@ export type OneBalance = {
   /** Shielded money a Private order can use. Null in Public, where it can't be used. */
   shieldedUsd: number | null;
   publicCross: boolean;
+  /** Winx pays this order's fee, because unshielded money can't. Paid back at unshield. */
+  feeCovered: boolean;
   plan: Plan;
   /** "Moves $15.50 from Private first, about 8¢", or why there isn't enough. Shown above the button. */
   planText: string | null;
@@ -213,6 +216,7 @@ const OFF: OneBalance = {
   publicUsd: null,
   shieldedUsd: 0,
   publicCross: false,
+  feeCovered: false,
   plan: { kind: "none" },
   planText: null,
   note: null,
@@ -308,23 +312,32 @@ export function useOneBalance<T extends DeskInput>(desk: T): T & { money: OneBal
     };
   }, [candidateKey]);
 
-  // A Private order also pays the Winx fee from the wallet.
+  // A Private order also pays the Winx fee from the wallet. If that can't pay
+  // it, Winx covers it until the wallet unshields.
   const [fee, setFee] = useState(0);
+  const [coverable, setCoverable] = useState(false);
   const wantsFee = on && !publicOn && margin > 0;
   useEffect(() => {
     if (!wantsFee) return;
     let cancelled = false;
     quoteWinksFee()
-      .then((quote) => !cancelled && setFee(quote.usd))
+      .then((quote) => {
+        if (cancelled) return;
+        setFee(quote.usd);
+        setCoverable(quote.covered && !tabIsFull(user));
+      })
       .catch(() => undefined);
     return () => {
       cancelled = true;
     };
-  }, [wantsFee]);
+  }, [wantsFee, user]);
 
-  const plan: Plan = useMemo(
-    () => (on && user ? planOrder(money, side, { margin, leverage: desk.leverage, hasNote, fee, noteMax, noteSum }) : { kind: "none" }),
-    [on, user, money, side, margin, desk.leverage, hasNote, fee, noteMax, noteSum],
+  const { plan, covered } = useMemo<{ plan: Plan; covered: boolean }>(
+    () =>
+      on && user
+        ? planWithCover(money, side, { margin, leverage: desk.leverage, hasNote, fee, noteMax, noteSum }, coverable)
+        : { plan: { kind: "none" }, covered: false },
+    [on, user, money, side, margin, desk.leverage, hasNote, fee, noteMax, noteSum, coverable],
   );
 
   const orderKey = () => {
@@ -352,15 +365,16 @@ export function useOneBalance<T extends DeskInput>(desk: T): T & { money: OneBal
     // Winx fee is priced again too, so the move brings enough for it.
     let noteNow = false;
     let feeNow = 0;
+    let coverNow = false;
     if (side === "private" && margin > 0) {
       setStatus({ kind: "work", text: "Checking your balance…" });
       getWorking.current = true;
       try {
-        [noteNow, feeNow] = await Promise.all([
+        [noteNow, [feeNow, coverNow]] = await Promise.all([
           findTradingNote(chainClient(robinhoodChain), candidatesRef.current, 0n).then(Boolean),
           quoteWinksFee().then(
-            (quote) => quote.usd,
-            () => fee,
+            (quote): [number, boolean] => [quote.usd, quote.covered && !tabIsFull(user)],
+            (): [number, boolean] => [fee, coverable],
           ),
         ]);
       } catch {
@@ -373,7 +387,8 @@ export function useOneBalance<T extends DeskInput>(desk: T): T & { money: OneBal
       setStatus(null);
     }
     const order = { margin, leverage: latest.current.leverage, hasNote: noteNow, fee: feeNow, noteMax, noteSum };
-    const plan = planOrder(money, side, order);
+    const { plan, covered: byWinx } = planWithCover(money, side, order, coverNow);
+    if (byWinx) order.fee = 0;
     if (plan.kind === "none") return latest.current.onOpen();
     if (plan.kind === "short") {
       setStatus({ kind: "err", text: plan.text });
@@ -454,7 +469,7 @@ export function useOneBalance<T extends DeskInput>(desk: T): T & { money: OneBal
     if (result.moved) clearMoveNotice();
     // orderKey reads the latest desk through a ref.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [on, user, money, side, margin, fee, noteMax, noteSum, candidateKey, move, switchChainAsync]);
+  }, [on, user, money, side, margin, fee, coverable, noteMax, noteSum, candidateKey, move, switchChainAsync]);
 
   const note = (() => {
     if (!on || working) return null;
@@ -477,7 +492,7 @@ export function useOneBalance<T extends DeskInput>(desk: T): T & { money: OneBal
         // One order is paid either from one shielded note or from the wallet.
         max: Math.max(
           maxMargin(money, side, desk.leverage, side === "private" ? fee : 0),
-          noteMax > 0 && planOrder(money, side, { margin: noteMax, leverage: desk.leverage, hasNote: true, fee }).kind !== "short"
+          noteMax > 0 && planWithCover(money, side, { margin: noteMax, leverage: desk.leverage, hasNote: true, fee }, coverable).plan.kind !== "short"
             ? Math.floor(noteMax * 100 + 1e-6) / 100
             : 0,
         ),
@@ -486,6 +501,7 @@ export function useOneBalance<T extends DeskInput>(desk: T): T & { money: OneBal
         publicUsd: money.publicUsd,
         shieldedUsd: publicOn ? null : noteSum,
         publicCross: money.publicCross,
+        feeCovered: covered && !checking,
         plan,
         planText:
           checking

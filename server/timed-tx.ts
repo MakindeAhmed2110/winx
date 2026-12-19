@@ -12,7 +12,8 @@ import { engineAbi } from "../app/lib/abis.ts";
 import { withFaucetSenderLock } from "./faucet.server.ts";
 import { loadFaucetPrivateKey } from "./faucet-key.ts";
 import { loadTraderPrivateKey } from "./trader-key.ts";
-import { refundWinksFee, takeWinksFee, WINKS_MIN_FLOAT, type WinksPermit } from "./winks-fee.ts";
+import { coverFee, payFees } from "./fee-tab.ts";
+import { minimumWinksFee, refundWinksFee, takeWinksFee, WINKS_MIN_FLOAT, type WinksPermit } from "./winks-fee.ts";
 import { refillWinksEth } from "./winks-refill.ts";
 
 const ENGINE = (process.env.VITE_ENGINE ||
@@ -281,6 +282,37 @@ export async function relayOpenWithWinksFee(data: Hex, fee: WinksPermit) {
     await refundWinksFee(fee.owner, fee.value).catch(() => undefined);
     throw error;
   }
+}
+
+/** Submit an open with Winx paying for it. The fee goes on the wallet's tab (fee-tab.ts). */
+export async function relayCoveredOpen(
+  data: Hex,
+  claim: { owner: `0x${string}`; fee: bigint; deadline: string; signature: Hex },
+) {
+  if (!data.startsWith(OPEN_SELECTOR)) throw new Error("Only an open can be relayed here");
+  const relayer = relayerAddress();
+  if (!relayer) throw new Error("Open relayer is not configured");
+  return coverFee(
+    { ...claim, data },
+    await minimumWinksFee(),
+    async () => {
+      await chainClient()
+        .call({ account: relayer, to: ENGINE, data, gas: 1_600_000n })
+        .catch(() => {
+          throw new Error("The order would not go through. Try again.");
+        });
+    },
+    () => sendRelayedOpen(data),
+  );
+}
+
+/** Take back covered fees with the wallet's permit. Returns what is still owed. */
+export async function collectCoveredFees(fee: WinksPermit) {
+  const left = await payFees(fee.owner, fee.value, () => takeWinksFee(fee, 1n));
+  await refillWinksEth(fee.value).catch((error) => {
+    console.info("[winks] refill skipped", error instanceof Error ? error.message.split("\n")[0] : "failed");
+  });
+  return left;
 }
 
 /** Zero-value self transfer used to prove a broadcast lands in a chosen second. */

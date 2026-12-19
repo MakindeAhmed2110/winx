@@ -128,7 +128,9 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
     let cancelled = false;
     quoteWinksFee()
       .then((fee) => {
-        if (!cancelled) setWinksFee(`Winx fee ${fee.usd.toLocaleString("en-US", { style: "currency", currency: "USD" })}`);
+        if (cancelled) return;
+        const usd = fee.usd.toLocaleString("en-US", { style: "currency", currency: "USD" });
+        setWinksFee(`Winx fee ${usd}`);
       })
       .catch(() => {
         if (!cancelled) setWinksFee(null);
@@ -486,7 +488,7 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
                 note={
                   [
                     marginCapped ? `Capped at $${USDG_MAX_MARGIN} margin on ${USDG_MAX_LEVERAGE}x.` : "",
-                    winksFee ?? "",
+                    winksFee ? `${winksFee}${money.feeCovered ? ", paid when you unshield." : ""}` : "",
                   ]
                     .filter(Boolean)
                     .join(" ") || undefined

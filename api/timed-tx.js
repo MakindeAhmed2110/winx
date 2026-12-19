@@ -30694,6 +30694,246 @@ var init_esm2 = __esm({
 // server/timed-tx-middleware.ts
 init_esm2();
 
+// server/fee-tab.ts
+init_esm2();
+
+// app/lib/fee-tab-message.ts
+function coverFeeMessage(args) {
+  return [
+    `Winx covers the $${(Number(args.fee) / 1e6).toFixed(2)} fee for this order.`,
+    "You pay it back when you unshield.",
+    "",
+    `Wallet: ${args.owner.toLowerCase()}`,
+    `Order: ${args.orderHash.toLowerCase()}`,
+    `Fee: ${args.fee}`,
+    `Expires: ${args.deadline}`
+  ].join("\n");
+}
+function viewFeesMessage(args) {
+  return ["Show the Winx fees I owe.", "", `Wallet: ${args.owner.toLowerCase()}`, `Expires: ${args.deadline}`].join("\n");
+}
+
+// server/backup-db.ts
+import { Client } from "pg";
+function safeDecode(value) {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+function connectionConfig() {
+  const raw = (process.env.SUPABASE_CONNECTION_STRING || "").trim().replace(/^["']|["']$/g, "");
+  const scheme = raw.indexOf("://");
+  const at = raw.lastIndexOf("@");
+  if (scheme < 0 || at < 0) throw new Error("SUPABASE_CONNECTION_STRING is missing");
+  const userinfo = raw.slice(scheme + 3, at);
+  const colon = userinfo.indexOf(":");
+  if (colon < 0) throw new Error("SUPABASE_CONNECTION_STRING is missing a password");
+  const user = safeDecode(userinfo.slice(0, colon));
+  const password = safeDecode(userinfo.slice(colon + 1));
+  const hostpart = raw.slice(at + 1).split("?")[0];
+  const slash = hostpart.indexOf("/");
+  const hostPort = slash >= 0 ? hostpart.slice(0, slash) : hostpart;
+  const database = slash >= 0 ? hostpart.slice(slash + 1) : "postgres";
+  const portColon = hostPort.lastIndexOf(":");
+  const host = portColon >= 0 ? hostPort.slice(0, portColon) : hostPort;
+  const port = portColon >= 0 ? Number(hostPort.slice(portColon + 1)) : 5432;
+  return { host, port, user, password, database, ssl: { rejectUnauthorized: false } };
+}
+function hasDb() {
+  return Boolean((process.env.SUPABASE_CONNECTION_STRING || "").trim());
+}
+async function withClient(fn) {
+  const client2 = new Client(connectionConfig());
+  await client2.connect();
+  try {
+    return await fn(client2);
+  } finally {
+    await client2.end();
+  }
+}
+function withDb(fn) {
+  return withClient(fn);
+}
+
+// server/fee-tab.ts
+var WALLET_LIMIT_RAW = 1000000n;
+var DAY_LIMIT_RAW = 1000000n;
+var TabFull = class extends Error {
+};
+var memory = /* @__PURE__ */ new Map();
+var memoryAllowed = () => process.env.WINX_FEE_TAB_MEMORY === "1" && process.env.VERCEL !== "1";
+var available = () => hasDb() || memoryAllowed();
+var schemaReady = null;
+function ensureSchema() {
+  if (!hasDb()) return Promise.resolve();
+  schemaReady ??= withDb(async (client2) => {
+    await client2.query(`
+      create table if not exists winx_fee_tab (
+        id text primary key,
+        wallet text not null,
+        kind text not null,
+        amount bigint not null,
+        status text not null,
+        tx text,
+        at timestamptz not null default now()
+      )
+    `);
+    await client2.query("create index if not exists winx_fee_tab_wallet on winx_fee_tab (wallet)");
+  }).catch((err) => {
+    schemaReady = null;
+    throw err;
+  });
+  return schemaReady;
+}
+var DAY_MS = 24 * 60 * 6e4;
+var owedSql = `
+  coalesce(sum(amount) filter (where wallet = $1 and kind = 'fee' and status <> 'void'), 0)
+  - coalesce(sum(amount) filter (where wallet = $1 and kind = 'paid' and status <> 'void'), 0)`;
+var daySql = "coalesce(sum(amount) filter (where kind = 'fee' and at > now() - interval '24 hours'), 0)";
+function memoryOwed(wallet) {
+  let sum = 0n;
+  for (const r of memory.values()) {
+    if (r.wallet === wallet && r.status !== "void") sum += r.kind === "fee" ? r.amount : -r.amount;
+  }
+  return sum;
+}
+function memoryDay() {
+  let sum = 0n;
+  for (const r of memory.values()) if (r.kind === "fee" && Date.now() - r.at < DAY_MS) sum += r.amount;
+  return sum;
+}
+async function owed(wallet) {
+  const key = wallet.toLowerCase();
+  if (!hasDb()) return memoryOwed(key);
+  await ensureSchema();
+  const result = await withDb((client2) => client2.query(`select (${owedSql})::text as owed from winx_fee_tab`, [key]));
+  return BigInt(result.rows[0]?.owed ?? "0");
+}
+var dayCache = null;
+async function tabOpen(fee) {
+  if (!available()) return false;
+  if (dayCache && Date.now() - dayCache.at < 15e3) return dayCache.open;
+  try {
+    let day;
+    if (!hasDb()) day = memoryDay();
+    else {
+      await ensureSchema();
+      const result = await withDb((client2) => client2.query(`select (${daySql})::text as day from winx_fee_tab`));
+      day = BigInt(result.rows[0]?.day ?? "0");
+    }
+    dayCache = { at: Date.now(), open: day + fee <= DAY_LIMIT_RAW };
+  } catch (error) {
+    console.info("[fee-tab]", error instanceof Error ? error.message.split("\n")[0] : "unavailable");
+    dayCache = { at: Date.now(), open: false };
+  }
+  return dayCache.open;
+}
+async function book(id, wallet, fee) {
+  const full = (walletOwes, day) => {
+    if (walletOwes + fee > WALLET_LIMIT_RAW) {
+      throw new TabFull("Winx has covered $1 of fees for you. Unshield to pay them back, then trade again.");
+    }
+    if (day + fee > DAY_LIMIT_RAW) throw new TabFull("Winx has covered its limit of fees for today.");
+  };
+  if (!hasDb()) {
+    if (memory.has(id)) throw new Error("This order was already sent.");
+    full(memoryOwed(wallet), memoryDay());
+    memory.set(id, { id, wallet, kind: "fee", amount: fee, status: "pending", tx: null, at: Date.now() });
+    return;
+  }
+  await ensureSchema();
+  await withDb(async (client2) => {
+    await client2.query("begin");
+    try {
+      await client2.query("select pg_advisory_xact_lock(hashtext('winx_fee_tab'))");
+      const sums = await client2.query(
+        `select (${owedSql})::text as owed, (${daySql})::text as day from winx_fee_tab`,
+        [wallet]
+      );
+      full(BigInt(sums.rows[0]?.owed ?? "0"), BigInt(sums.rows[0]?.day ?? "0"));
+      const added = await client2.query(
+        `insert into winx_fee_tab (id, wallet, kind, amount, status) values ($1, $2, 'fee', $3, 'pending')
+         on conflict (id) do nothing`,
+        [id, wallet, fee.toString()]
+      );
+      if (added.rowCount !== 1) throw new Error("This order was already sent.");
+      await client2.query("commit");
+    } catch (error) {
+      await client2.query("rollback").catch(() => void 0);
+      throw error;
+    }
+  });
+}
+async function setStatus(id, status, tx) {
+  if (!hasDb()) {
+    const row = memory.get(id);
+    if (row) Object.assign(row, { status, tx });
+    return;
+  }
+  await withDb((client2) => client2.query("update winx_fee_tab set status = $2, tx = $3 where id = $1", [id, status, tx]));
+}
+var soon = (deadline) => {
+  const left = Number(deadline) - Date.now() / 1e3;
+  return left > 0 && left < 60 * 60;
+};
+async function signedBy(owner, message, signature) {
+  const signer = await recoverMessageAddress({ message, signature }).catch(() => null);
+  if (signer?.toLowerCase() !== owner.toLowerCase()) throw new Error("The signature doesn't match your wallet.");
+}
+async function coverFee(claim, least, check, send) {
+  if (!available()) throw new TabFull("Winx can't cover fees right now.");
+  const orderHash = keccak256(claim.data);
+  if (!soon(claim.deadline)) throw new Error("The order took too long to sign. Try again.");
+  await signedBy(
+    claim.owner,
+    coverFeeMessage({ owner: claim.owner, orderHash, fee: claim.fee.toString(), deadline: claim.deadline }),
+    claim.signature
+  );
+  if (claim.fee < least || claim.fee > least * 3n) throw new Error("The Winx fee changed. Try again.");
+  await check();
+  await book(orderHash, claim.owner.toLowerCase(), claim.fee);
+  dayCache = null;
+  let sent;
+  try {
+    sent = await send();
+    if (!sent.ok) throw new Error("The order did not land.");
+  } catch (error) {
+    await setStatus(orderHash, "void", null).catch(() => void 0);
+    throw error;
+  }
+  await setStatus(orderHash, "done", sent.hash).catch((error) => console.error("[fee-tab] booked as pending", error));
+  return sent;
+}
+async function viewFees(claim) {
+  if (!available()) return 0n;
+  if (!soon(claim.deadline)) throw new Error("That request expired. Try again.");
+  await signedBy(claim.owner, viewFeesMessage(claim), claim.signature);
+  const total = await owed(claim.owner);
+  return total > 0n ? total : 0n;
+}
+async function payFees(owner, value, collect) {
+  const wallet = owner.toLowerCase();
+  const total = await owed(wallet);
+  if (total <= 0n) throw new Error("You don't owe any Winx fees.");
+  if (value <= 0n || value > total) throw new Error("That isn't what you owe. Try again.");
+  const tx = await collect();
+  const row = { id: tx, wallet, kind: "paid", amount: value, status: "done", tx, at: Date.now() };
+  if (!hasDb()) memory.set(tx, row);
+  else {
+    const save = () => withDb(
+      (client2) => client2.query(
+        `insert into winx_fee_tab (id, wallet, kind, amount, status, tx) values ($1, $2, 'paid', $3, 'done', $1)
+           on conflict (id) do nothing`,
+        [tx, wallet, value.toString()]
+      )
+    );
+    await save().catch(save);
+  }
+  return total - value;
+}
+
 // server/timed-tx.ts
 init_esm2();
 
@@ -31098,14 +31338,14 @@ async function minimumWinksFee() {
   cachedFee = { at: Date.now(), raw };
   return raw;
 }
-async function takeWinksFee(fee) {
+async function takeWinksFee(fee, minimum) {
   const key = loadFaucetPrivateKey();
   if (!key) throw new Error("Open relayer is not configured");
   const account = privateKeyToAccount(key);
   const publicClient = client();
   const balance = await publicClient.getBalance({ address: account.address });
   if (balance < WINKS_MIN_FLOAT) throw new Error("The Winx fee can't be covered right now.");
-  const least = await minimumWinksFee();
+  const least = minimum ?? await minimumWinksFee();
   if (fee.value < least) throw new Error("The Winx fee changed. Confirm it again.");
   const { createWalletClient: createWalletClient2, defineChain: defineChain2 } = await Promise.resolve().then(() => (init_esm2(), esm_exports2));
   const chainId2 = Number(process.env.VITE_CHAIN_ID || process.env.CHAIN_ID || 4663);
@@ -31131,6 +31371,7 @@ async function takeWinksFee(fee) {
   });
   const receipt = await publicClient.waitForTransactionReceipt({ hash: pull });
   if (receipt.status !== "success") throw new Error("The Winx fee was not paid. Nothing was sent.");
+  return pull;
 }
 async function refundWinksFee(owner, value) {
   const key = loadFaucetPrivateKey();
@@ -31481,6 +31722,28 @@ async function relayOpenWithWinksFee(data, fee) {
     throw error;
   }
 }
+async function relayCoveredOpen(data, claim) {
+  if (!data.startsWith(OPEN_SELECTOR)) throw new Error("Only an open can be relayed here");
+  const relayer = relayerAddress();
+  if (!relayer) throw new Error("Open relayer is not configured");
+  return coverFee(
+    { ...claim, data },
+    await minimumWinksFee(),
+    async () => {
+      await chainClient().call({ account: relayer, to: ENGINE, data, gas: 1600000n }).catch(() => {
+        throw new Error("The order would not go through. Try again.");
+      });
+    },
+    () => sendRelayedOpen(data)
+  );
+}
+async function collectCoveredFees(fee) {
+  const left = await payFees(fee.owner, fee.value, () => takeWinksFee(fee, 1n));
+  await refillWinksEth(fee.value).catch((error) => {
+    console.info("[winks] refill skipped", error instanceof Error ? error.message.split("\n")[0] : "failed");
+  });
+  return left;
+}
 
 // server/timed-tx-middleware.ts
 function json(res, status, body) {
@@ -31498,6 +31761,14 @@ function readBody(req) {
     req.on("error", reject);
   });
 }
+var isOwner = (v) => typeof v === "string" && isAddress(v);
+var isDigits = (v) => typeof v === "string" && /^\d{1,30}$/.test(v);
+var isSignature = (v) => typeof v === "string" && isHex(v) && v.length === 132;
+function permitOf(fee) {
+  if (!fee || !isOwner(fee.owner) || !isDigits(fee.value) || !isDigits(fee.deadline) || typeof fee.v !== "number") return null;
+  if (typeof fee.r !== "string" || typeof fee.s !== "string" || !isHex(fee.r) || !isHex(fee.s)) return null;
+  return { owner: fee.owner, value: BigInt(fee.value), deadline: BigInt(fee.deadline), v: fee.v, r: fee.r, s: fee.s };
+}
 async function handleTimedTxRequest(req, res) {
   const method = (req.method || "GET").toUpperCase();
   if (method === "OPTIONS") {
@@ -31507,14 +31778,16 @@ async function handleTimedTxRequest(req, res) {
   }
   if (method === "GET") {
     let fee = null;
+    let covers = false;
     try {
       const raw = await minimumWinksFee();
       fee = { raw: raw.toString(), usd: Number(raw) / 1e6 };
+      covers = relayerAddress() != null && await tabOpen(raw);
     } catch (error) {
       console.info("[winks] fee", error instanceof Error ? error.message.split("\n")[0] : "failed");
       fee = null;
     }
-    json(res, 200, { address: traderAddress(), relayer: relayerAddress(), fee });
+    json(res, 200, { address: traderAddress(), relayer: relayerAddress(), fee, covers });
     return;
   }
   if (method !== "POST") {
@@ -31529,9 +31802,56 @@ async function handleTimedTxRequest(req, res) {
     json(res, 400, { error: "Invalid JSON" });
     return;
   }
+  const failed = (error, fallback2) => {
+    const message = error instanceof Error ? error.message : fallback2;
+    json(res, 400, {
+      error: message.split("\n")[0].replace(/0x[0-9a-fA-F]{64}/g, "0x\u2026"),
+      ...error instanceof TabFull && { code: "tab-full" }
+    });
+  };
+  if (payload.kind === "fees-owed") {
+    const { owner, deadline, signature } = payload.claim ?? {};
+    if (!isOwner(owner) || !isDigits(deadline) || !isSignature(signature)) {
+      json(res, 400, { error: "Missing signature" });
+      return;
+    }
+    try {
+      json(res, 200, { ok: true, owed: (await viewFees({ owner, deadline, signature })).toString() });
+    } catch (error) {
+      failed(error, "Couldn't read your Winx fees");
+    }
+    return;
+  }
+  if (payload.kind === "pay-fees") {
+    const fee = permitOf(payload.fee);
+    if (!fee) {
+      json(res, 400, { error: "Missing Winx fee" });
+      return;
+    }
+    try {
+      json(res, 200, { ok: true, owed: (await collectCoveredFees(fee)).toString() });
+    } catch (error) {
+      failed(error, "The Winx fees were not paid");
+    }
+    return;
+  }
   const data = payload.data;
   if (typeof data !== "string" || !isHex(data) || data.length < 10) {
     json(res, 400, { error: "Missing transaction data" });
+    return;
+  }
+  if (payload.kind === "covered-open") {
+    const { owner, fee, deadline, signature } = payload.claim ?? {};
+    if (!isOwner(owner) || !isDigits(fee) || !isDigits(deadline) || !isSignature(signature)) {
+      json(res, 400, { error: "Missing signature" });
+      return;
+    }
+    try {
+      const sent = await relayCoveredOpen(data, { owner, fee: BigInt(fee), deadline, signature });
+      json(res, 200, { ok: sent.ok, hash: sent.hash, status: sent.status });
+    } catch (error) {
+      failed(error, "The order was not placed");
+    }
     return;
   }
   if (payload.kind === "winks-open") {

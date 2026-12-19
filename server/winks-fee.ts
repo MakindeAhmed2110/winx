@@ -75,15 +75,18 @@ export type WinksPermit = {
   s: Hex;
 };
 
-/** Take the signed Winx fee into the relayer wallet. The open is sent after this. */
-export async function takeWinksFee(fee: WinksPermit) {
+/**
+ * Take the signed Winx fee into the relayer wallet. The open is sent after this.
+ * Covered fees paid back at unshield come in here too, with their own minimum.
+ */
+export async function takeWinksFee(fee: WinksPermit, minimum?: bigint): Promise<Hex> {
   const key = loadFaucetPrivateKey();
   if (!key) throw new Error("Open relayer is not configured");
   const account = privateKeyToAccount(key);
   const publicClient = client();
   const balance = await publicClient.getBalance({ address: account.address });
   if (balance < WINKS_MIN_FLOAT) throw new Error("The Winx fee can't be covered right now.");
-  const least = await minimumWinksFee();
+  const least = minimum ?? (await minimumWinksFee());
   if (fee.value < least) throw new Error("The Winx fee changed. Confirm it again.");
 
   const { createWalletClient, defineChain } = await import("viem");
@@ -110,6 +113,7 @@ export async function takeWinksFee(fee: WinksPermit) {
   });
   const receipt = await publicClient.waitForTransactionReceipt({ hash: pull });
   if (receipt.status !== "success") throw new Error("The Winx fee was not paid. Nothing was sent.");
+  return pull;
 }
 
 /** Give a collected fee back when the open does not land. */

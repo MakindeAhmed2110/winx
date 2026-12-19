@@ -17,15 +17,17 @@ export type WinksFee = {
   raw: bigint;
   usd: number;
   eth: number;
+  /** Winx can pay it now, to be paid back at unshield (lib/fee-tab.ts). */
+  covered: boolean;
 };
 
 /** Dollar cost of a relayed private open, priced by the server. */
 export async function quoteWinksFee(): Promise<WinksFee> {
   const res = await fetch("/api/timed-tx");
   if (!res.ok) throw new Error("Couldn't price the Winx fee.");
-  const json = (await res.json()) as { fee?: { raw?: string; usd?: number } };
+  const json = (await res.json()) as { fee?: { raw?: string; usd?: number }; covers?: boolean };
   if (!json.fee?.raw) throw new Error("Couldn't price the Winx fee.");
-  return { raw: BigInt(json.fee.raw), usd: Number(json.fee.usd) || Number(json.fee.raw) / 1e6, eth: 0 };
+  return { raw: BigInt(json.fee.raw), usd: Number(json.fee.usd) || Number(json.fee.raw) / 1e6, eth: 0, covered: json.covers === true };
 }
 
 export async function winksNonce(publicClient: PublicClient, owner: Address) {

@@ -154,6 +154,24 @@ export function planOrder(
   };
 }
 
+/**
+ * planOrder, with Winx covering the fee as a last resort: only when unshielded
+ * money, on either side, can't pay it. `coverable`: Winx can cover one now.
+ */
+export function planWithCover(
+  money: Money,
+  side: Side,
+  order: Parameters<typeof planOrder>[2],
+  coverable: boolean,
+): { plan: Plan; covered: boolean } {
+  const plan = planOrder(money, side, order);
+  // Don't cover a fee just because a balance hasn't loaded yet.
+  const known = money.privateUsd != null && money.publicUsd != null;
+  if (plan.kind !== "short" || side !== "private" || !coverable || !known || !order.fee) return { plan, covered: false };
+  const without = planOrder(money, side, { ...order, fee: 0 });
+  return without.kind === "short" ? { plan, covered: false } : { plan: without, covered: true };
+}
+
 export type PlaceDeps = {
   plan: Extract<Plan, { kind: "move" }>;
   side: Side;

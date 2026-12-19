@@ -11,6 +11,7 @@ import {
 import {
   createPublicClient,
   createWalletClient,
+  type WalletClient,
   custom,
   encodeFunctionData,
   http,
@@ -90,6 +91,7 @@ import {
 import { findTradingNote, tradableNotes } from "../lib/privacy/tradable";
 import { appendLeafAfterInsert, resyncVaultLeaves } from "../lib/privacy/vaultSync";
 import { requestKeeperMarkSync, requestServerMarkSync, settlementUpdatedAt, syncAggregatorMarks } from "../lib/syncMarks";
+import { loadOwedFees, payOwedFees, sendCoveredOpen, tabIsFull, TabFullError } from "../lib/fee-tab";
 import { loadWinksRelayer, sendRelayedOpen, sendTimedClose, sendWinksOpen } from "../lib/timed-tx";
 import { quoteWinksFee, WINKS_PERMIT_DOMAIN, WINKS_PERMIT_TYPES, winksNonce } from "../lib/winks-fee";
 import { useDemoDesk } from "./useDemoDesk";
@@ -261,6 +263,38 @@ function saveChangeNote(
     createdAt: Date.now(),
   });
 }
+
+/** Lets Winx's wallet take exactly `value` USDG, once. */
+async function signFeePermit(
+  wallet: WalletClient,
+  publicClient: PublicClient,
+  owner: `0x${string}`,
+  spender: `0x${string}`,
+  value: bigint,
+) {
+  const nonce = await winksNonce(publicClient, owner);
+  const deadline = BigInt(Math.floor(Date.now() / 1000) + 30 * 60);
+  const signature = await wallet.signTypedData({
+    account: owner,
+    domain: WINKS_PERMIT_DOMAIN,
+    types: WINKS_PERMIT_TYPES,
+    primaryType: "Permit",
+    message: { owner, spender, value, nonce, deadline },
+  });
+  let v = Number.parseInt(signature.slice(130, 132), 16);
+  if (v < 27) v += 27;
+  return {
+    owner,
+    value,
+    deadline,
+    v,
+    r: `0x${signature.slice(2, 66)}` as `0x${string}`,
+    s: `0x${signature.slice(66, 130)}` as `0x${string}`,
+  };
+}
+
+const userSaidNo = (error: unknown) =>
+  /user rejected|denied|rejected the request/i.test(error instanceof Error ? error.message : String(error));
 
 export type TradeStatus = { kind: "idle" | "work" | "ok" | "err"; text: string };
 export type { MarketKey };
@@ -988,6 +1022,38 @@ export function useTradeDesk() {
     };
   }, [privateUpkeep, address, publicClient, walletClient, signStop, refreshLocal, pushBackup]);
 
+  const walletClientRef = useRef(walletClient);
+  walletClientRef.current = walletClient;
+  /**
+   * The permit that pays back the fees Winx covered, signed before anything is
+   * unshielded. If Winx's server doesn't answer, the unshield goes on without
+   * it: people must always be able to get their money out.
+   */
+  const signOwedFees = useCallback(
+    async (unshielding: bigint) => {
+      if (!address || !publicClient) return null;
+      // Coming from Public mode, the wallet may still be switching networks.
+      for (let i = 0; i < 40 && !walletClientRef.current; i++) await new Promise((r) => setTimeout(r, 100));
+      const wallet = walletClientRef.current;
+      if (!wallet) return null;
+      try {
+        const relayer = await loadWinksRelayer();
+        if (!relayer) return null;
+        setStatus({ kind: "work", text: "Checking your Winx fees…" });
+        const owed = await loadOwedFees(address, (message) => wallet.signMessage({ account: address, message }));
+        const value = owed < unshielding ? owed : unshielding;
+        if (value <= 0n) return null;
+        setStatus({ kind: "work", text: `Approve $${(Number(value) / 1e6).toFixed(2)} in Winx fees from your orders.` });
+        return await signFeePermit(wallet, publicClient, address, relayer, value);
+      } catch (error) {
+        if (userSaidNo(error)) throw new Error("Not unshielded. Approve the Winx fees from your orders to unshield.");
+        console.warn("[winx] fees not collected", error);
+        return null;
+      }
+    },
+    [address, publicClient],
+  );
+
   const onWithdraw = useCallback(async (only?: LocalNote) => {
     if (!(await ensureSigner())) return;
     const reserved = reservedNoteCommitments();
@@ -1019,6 +1085,7 @@ export function useTradeDesk() {
       let withdrawn = 0n;
       let lastHash: `0x${string}` | undefined;
       let i = 0;
+      const owedFees = await signOwedFees(toWithdraw.reduce((sum, n) => sum + BigInt(n.amount), 0n));
 
       setStatus({ kind: "work", text: "Syncing vault leaves…" });
       const syncedOnce = await resyncVaultLeaves(publicClient);
@@ -1126,14 +1193,25 @@ export function useTradeDesk() {
           text: `No shielded notes left to unshield.${backupNote(backed)}`,
         });
       } else {
+        // Pay back what Winx covered, out of what just arrived. Not awaited: the
+        // unshield is done either way, and a failed payment stays on the tab.
+        const paid = owedFees && owedFees.value <= withdrawn ? owedFees.value : 0n;
+        if (owedFees && paid > 0n) {
+          void payOwedFees(owedFees)
+            .then(() => refetchUsdw())
+            .catch((error) => console.warn("[winx] fees stay on the tab", error));
+        }
+        const net = withdrawn - paid;
         setSuccess({
           kind: "unshield",
           txHash: lastHash,
-          amount: withdrawn.toString(),
+          amount: net.toString(),
         });
         setStatus({
           kind: "ok",
-          text: `Unshielded ${withCoin(formatUsdw(formatUnits(withdrawn, 6)), "USDG")} to your wallet.${backupNote(backed)}`,
+          text: `Unshielded ${withCoin(formatUsdw(formatUnits(net, 6)), "USDG")} to your wallet${
+            paid > 0n ? `, after $${(Number(paid) / 1e6).toFixed(2)} in Winx fees` : ""
+          }.${backupNote(backed)}`,
         });
       }
       setBottomTab("positions");
@@ -1141,7 +1219,7 @@ export function useTradeDesk() {
       refreshLocal();
       setStatus({ kind: "err", text: txError(e) });
     }
-  }, [ensureSigner, writeContractAsync, refreshLocal, refetchUsdw, address, publicClient, pushBackup]);
+  }, [ensureSigner, writeContractAsync, refreshLocal, refetchUsdw, address, publicClient, pushBackup, signOwedFees]);
 
   const onDownloadNotes = useCallback(() => {
     downloadNotesFile();
@@ -1730,7 +1808,7 @@ export function useTradeDesk() {
           : new Error("Settlement mark changed. Swipe again.");
       }
 
-      setStatus({ kind: "work", text: "Confirm the Winx fee." });
+      setStatus({ kind: "work", text: "Confirm the order." });
       const openArgs = [
         provedOpen.proof,
         {
@@ -1749,21 +1827,32 @@ export function useTradeDesk() {
       const relayer = await loadWinksRelayer();
       if (relayer && walletClient && address) {
         const fee = await quoteWinksFee();
-        const nonce = await winksNonce(publicClient, address);
-        const deadline = BigInt(Math.floor(Date.now() / 1000) + 10 * 60);
-        const signature = await walletClient.signTypedData({
-          account: address,
-          domain: WINKS_PERMIT_DOMAIN,
-          types: WINKS_PERMIT_TYPES,
-          primaryType: "Permit",
-          message: { owner: address, spender: relayer, value: fee.raw, nonce, deadline },
-        });
-        const r = `0x${signature.slice(2, 66)}` as `0x${string}`;
-        const s = `0x${signature.slice(66, 130)}` as `0x${string}`;
-        let v = Number.parseInt(signature.slice(130, 132), 16);
-        if (v < 27) v += 27;
-        saveChangeNote(provedOpen, address);
-        hash = await sendWinksOpen({ data: openData, owner: address, value: fee.raw, deadline, v, r, s });
+        const ready = provedOpen;
+        const payNow = async () => {
+          setStatus({ kind: "work", text: "Confirm the Winx fee." });
+          const permit = await signFeePermit(walletClient, publicClient, address, relayer, fee.raw);
+          saveChangeNote(ready, address);
+          return sendWinksOpen({ data: openData, ...permit });
+        };
+        const { data: held } = await refetchUsdw();
+        if (held === undefined) throw new Error("Robinhood Chain isn't answering. Try again in a moment.");
+        if (held < fee.raw && fee.covered && !tabIsFull(address)) {
+          // Unshielded money can't pay the fee, so Winx does, and takes it back
+          // when this wallet unshields.
+          try {
+            hash = await sendCoveredOpen({
+              data: openData,
+              owner: address,
+              fee: fee.raw,
+              sign: (message) => walletClient.signMessage({ account: address, message }),
+              beforeSend: () => saveChangeNote(ready, address),
+            });
+          } catch (error) {
+            throw error instanceof TabFullError ? new Error(error.message) : error;
+          }
+        } else {
+          hash = await payNow();
+        }
       } else {
         saveChangeNote(provedOpen, address);
         hash = await writeContractAsync({

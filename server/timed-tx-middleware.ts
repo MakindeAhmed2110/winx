@@ -1,6 +1,15 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { isAddress, isHex, type Address, type Hex } from "viem";
-import { relayOpenWithWinksFee, relayerAddress, sendCloseInSecond, sendRelayedOpen, traderAddress } from "./timed-tx.ts";
+import { TabFull, tabOpen, viewFees } from "./fee-tab.ts";
+import {
+  collectCoveredFees,
+  relayCoveredOpen,
+  relayOpenWithWinksFee,
+  relayerAddress,
+  sendCloseInSecond,
+  sendRelayedOpen,
+  traderAddress,
+} from "./timed-tx.ts";
 import { minimumWinksFee } from "./winks-fee.ts";
 
 function json(res: ServerResponse, status: number, body: unknown) {
@@ -20,6 +29,18 @@ function readBody(req: IncomingMessage): Promise<string> {
   });
 }
 
+type FeeBody = { owner?: unknown; value?: unknown; deadline?: unknown; v?: unknown; r?: unknown; s?: unknown };
+
+const isOwner = (v: unknown): v is Address => typeof v === "string" && isAddress(v);
+const isDigits = (v: unknown): v is string => typeof v === "string" && /^\d{1,30}$/.test(v);
+const isSignature = (v: unknown): v is Hex => typeof v === "string" && isHex(v) && v.length === 132;
+
+function permitOf(fee: FeeBody | undefined) {
+  if (!fee || !isOwner(fee.owner) || !isDigits(fee.value) || !isDigits(fee.deadline) || typeof fee.v !== "number") return null;
+  if (typeof fee.r !== "string" || typeof fee.s !== "string" || !isHex(fee.r) || !isHex(fee.s)) return null;
+  return { owner: fee.owner, value: BigInt(fee.value), deadline: BigInt(fee.deadline), v: fee.v, r: fee.r, s: fee.s };
+}
+
 export function isTimedTxPath(url: string | undefined) {
   const path = (url || "").split("?")[0];
   return path === "/api/timed-tx";
@@ -34,14 +55,16 @@ export async function handleTimedTxRequest(req: IncomingMessage, res: ServerResp
   }
   if (method === "GET") {
     let fee: { raw: string; usd: number } | null = null;
+    let covers = false;
     try {
       const raw = await minimumWinksFee();
       fee = { raw: raw.toString(), usd: Number(raw) / 1e6 };
+      covers = relayerAddress() != null && (await tabOpen(raw));
     } catch (error) {
       console.info("[winks] fee", error instanceof Error ? error.message.split("\n")[0] : "failed");
       fee = null;
     }
-    json(res, 200, { address: traderAddress(), relayer: relayerAddress(), fee });
+    json(res, 200, { address: traderAddress(), relayer: relayerAddress(), fee, covers });
     return;
   }
   if (method !== "POST") {
@@ -53,26 +76,73 @@ export async function handleTimedTxRequest(req: IncomingMessage, res: ServerResp
     kind?: unknown;
     data?: unknown;
     closedAt?: unknown;
-    fee?: { owner?: unknown; value?: unknown; deadline?: unknown; v?: unknown; r?: unknown; s?: unknown };
+    fee?: FeeBody;
+    claim?: { owner?: unknown; fee?: unknown; deadline?: unknown; signature?: unknown };
   };
   try {
     const raw = await readBody(req);
     payload = raw.trim()
-      ? (JSON.parse(raw) as {
-          kind?: unknown;
-          data?: unknown;
-          closedAt?: unknown;
-          fee?: { owner?: unknown; value?: unknown; deadline?: unknown; v?: unknown; r?: unknown; s?: unknown };
-        })
+      ? (JSON.parse(raw) as typeof payload)
       : {};
   } catch {
     json(res, 400, { error: "Invalid JSON" });
     return;
   }
 
+  const failed = (error: unknown, fallback: string) => {
+    const message = error instanceof Error ? error.message : fallback;
+    json(res, 400, {
+      error: message.split("\n")[0].replace(/0x[0-9a-fA-F]{64}/g, "0x…"),
+      ...(error instanceof TabFull && { code: "tab-full" }),
+    });
+  };
+
+  if (payload.kind === "fees-owed") {
+    const { owner, deadline, signature } = payload.claim ?? {};
+    if (!isOwner(owner) || !isDigits(deadline) || !isSignature(signature)) {
+      json(res, 400, { error: "Missing signature" });
+      return;
+    }
+    try {
+      json(res, 200, { ok: true, owed: (await viewFees({ owner, deadline, signature })).toString() });
+    } catch (error) {
+      failed(error, "Couldn't read your Winx fees");
+    }
+    return;
+  }
+
+  if (payload.kind === "pay-fees") {
+    const fee = permitOf(payload.fee);
+    if (!fee) {
+      json(res, 400, { error: "Missing Winx fee" });
+      return;
+    }
+    try {
+      json(res, 200, { ok: true, owed: (await collectCoveredFees(fee)).toString() });
+    } catch (error) {
+      failed(error, "The Winx fees were not paid");
+    }
+    return;
+  }
+
   const data = payload.data;
   if (typeof data !== "string" || !isHex(data) || data.length < 10) {
     json(res, 400, { error: "Missing transaction data" });
+    return;
+  }
+
+  if (payload.kind === "covered-open") {
+    const { owner, fee, deadline, signature } = payload.claim ?? {};
+    if (!isOwner(owner) || !isDigits(fee) || !isDigits(deadline) || !isSignature(signature)) {
+      json(res, 400, { error: "Missing signature" });
+      return;
+    }
+    try {
+      const sent = await relayCoveredOpen(data, { owner, fee: BigInt(fee), deadline, signature });
+      json(res, 200, { ok: sent.ok, hash: sent.hash, status: sent.status });
+    } catch (error) {
+      failed(error, "The order was not placed");
+    }
     return;
   }
 
