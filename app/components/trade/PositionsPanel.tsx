@@ -135,6 +135,16 @@ function GlassButton({
   );
 }
 
+/** Where a close started from this panel is. */
+type CloseState = {
+  phase: "closing" | "closed" | "failed";
+  /** The position's size when it was closed, to spot a partial close. */
+  size: string;
+  /** The desk's message before the close, so an old error isn't blamed on it. */
+  before?: string;
+  text?: string;
+};
+
 export function PositionsPanel({
   desk,
   variant = "trade",
@@ -197,12 +207,65 @@ export function PositionsPanel({
     setClosingAll(true);
     try {
       for (const position of picked) {
-        await onClosePosition(position);
+        await closeOne(position);
       }
     } finally {
       setClosingAll(false);
     }
   };
+
+  // A close takes a while and can fail, so the phone card says where it is:
+  // "closing" from the tap on, "closed" while it folds away (Hyperliquid's
+  // list updates a moment later), "failed" with the reason, back in full.
+  const [closes, setCloses] = useState<Record<string, CloseState>>({});
+  const statusRef = useRef(desk.status);
+  statusRef.current = desk.status;
+  const closeRunning = useRef(false);
+  const closingOne = Object.values(closes).some((c) => c.phase === "closing");
+  const closeOne = async (p: LocalPosition) => {
+    if (closeRunning.current) return;
+    closeRunning.current = true;
+    const before = statusRef.current.text;
+    const mark = (state: CloseState) => setCloses((all) => ({ ...all, [p.commitment]: state }));
+    mark({ phase: "closing", size: p.size });
+    let ok = false;
+    try {
+      ok = (await onClosePosition(p)) === true;
+    } catch {
+      // Shown on the card as failed.
+    } finally {
+      closeRunning.current = false;
+    }
+    mark(ok ? { phase: "closed", size: p.size } : { phase: "failed", size: p.size, before });
+  };
+  useEffect(() => {
+    setCloses((all) => {
+      let changed = false;
+      const next: Record<string, CloseState> = {};
+      for (const [id, c] of Object.entries(all)) {
+        const position = positions.find((p) => p.commitment === id);
+        if (c.phase !== "closing" && (!position || (c.phase === "closed" && position.size !== c.size))) {
+          // Gone from the list, or only partly closed: nothing left to say.
+          changed = true;
+        } else if (c.phase === "failed" && c.text === undefined) {
+          // The desk's own reason, unless that message was already there.
+          const { kind, text } = statusRef.current;
+          next[id] = { ...c, text: kind === "err" && text !== c.before ? text : "The close didn't go through. Try again." };
+          changed = true;
+        } else next[id] = c;
+      }
+      return changed ? next : all;
+    });
+  }, [closes, positions]);
+  // Never hide a position for good: if it's still listed, show it again.
+  useEffect(() => {
+    if (!Object.values(closes).some((c) => c.phase === "closed")) return;
+    const timer = window.setTimeout(
+      () => setCloses((all) => Object.fromEntries(Object.entries(all).filter(([, c]) => c.phase !== "closed"))),
+      15_000,
+    );
+    return () => window.clearTimeout(timer);
+  }, [closes]);
 
   const openTpSlEditor = (pos: LocalPosition) => {
     const meta = marketById(pos.marketId);
@@ -390,8 +453,15 @@ export function PositionsPanel({
               const up = pnl >= 0;
               const pair = marketById(p.marketId)?.label ?? `Market ${p.marketId}`;
               const money = Math.abs(pnl).toLocaleString(undefined, { maximumFractionDigits: 0 });
+              const close = closes[p.commitment];
+              const closing = close?.phase === "closing";
               return (
-                <div key={p.commitment} className="pos-card">
+                <div
+                  key={p.commitment}
+                  className={`pos-card ${close ? `is-${close.phase}` : ""}`}
+                  aria-busy={closing}
+                  inert={close?.phase === "closed"}
+                >
                   <div className="pos-card-top">
                     <span className="pos-card-pair">{pair}</span>
                     <span className={`pos-card-pnl ${up ? "is-up" : "is-down"}`}>
@@ -417,22 +487,41 @@ export function PositionsPanel({
                       <button
                         type="button"
                         className="pos-card-sell"
-                        disabled={busy || !address}
-                        onClick={() => void onClosePosition(p)}
+                        disabled={busy || closingOne || closingAll || !address}
+                        onClick={() => void closeOne(p)}
                       >
                         {/* Close the position (a long is sold, a short bought back). */}
-                        Close
+                        {closing ? (
+                          <>
+                            <span className="pos-card-spinner" aria-hidden />
+                            Closing
+                          </>
+                        ) : (
+                          "Close"
+                        )}
                       </button>
-                      <button
-                        type="button"
-                        className="pos-card-gear"
-                        aria-label="Edit TP/SL"
-                        onClick={() => openTpSlEditor(p)}
-                      >
-                        <img src="/logo/gear.svg" alt="" width={16} height={16} />
-                      </button>
+                      {/* While closing, the button takes the gear's place too. */}
+                      {closing ? null : (
+                        <button
+                          type="button"
+                          className="pos-card-gear"
+                          aria-label="Edit TP/SL"
+                          onClick={() => openTpSlEditor(p)}
+                        >
+                          <img src="/logo/gear.svg" alt="" width={16} height={16} />
+                        </button>
+                      )}
                     </div>
                   </div>
+                  {closing ? (
+                    <p className="pos-card-note" role="status">
+                      {desk.status.kind === "work" ? desk.status.text : "Starting the close…"}
+                    </p>
+                  ) : close?.phase === "failed" && close.text ? (
+                    <p className="pos-card-note" role="alert">
+                      {close.text}
+                    </p>
+                  ) : null}
                   {(p.takeProfitPrice || p.stopLossPrice) && (
                     <div className="mt-2 flex items-center justify-between border-t border-white/[0.06] pt-1.5 text-[11px] tabular-nums">
                       <span className="text-fog">Private TP/SL</span>

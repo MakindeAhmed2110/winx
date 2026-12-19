@@ -7243,6 +7243,88 @@ button.markets-head-cell:hover span {
   height: 16px;
 }
 
+/* A position being closed: its numbers fade back, the button turns with a
+   spinner over the width of Close + gear (so nothing shifts), and a line says
+   which step it's on. Once closed, the card folds away. */
+.pos-card-top,
+.pos-card-meta {
+  transition: opacity 200ms ease-out;
+}
+
+.pos-card.is-closing .pos-card-top,
+.pos-card.is-closing .pos-card-meta {
+  opacity: 0.4;
+}
+
+.pos-card.is-closing .pos-card-sell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 90px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  opacity: 1;
+}
+
+.pos-card-spinner {
+  width: 12px;
+  height: 12px;
+  border: 1.5px solid rgba(255, 255, 255, 0.25);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: pos-card-spin 800ms linear infinite;
+}
+
+@keyframes pos-card-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.pos-card-note {
+  margin: 0;
+  font-size: 12px;
+  letter-spacing: -0.24px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.pos-card.is-failed .pos-card-note {
+  color: #f63d6d;
+}
+
+.pos-card.is-closed {
+  overflow: hidden;
+  animation: pos-card-fold 280ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes pos-card-fold {
+  from {
+    max-height: 130px;
+  }
+  to {
+    max-height: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pos-card-top,
+  .pos-card-meta {
+    transition: none;
+  }
+  .pos-card-spinner {
+    animation: none;
+  }
+  .pos-card.is-closed {
+    animation-duration: 1ms;
+  }
+}
+
 /* Portfolio "Positions" pane: count on the left, close-all on the right. */
 .pos-summary {
   display: flex;

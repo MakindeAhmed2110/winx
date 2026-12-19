@@ -128,12 +128,6 @@ export function PortfolioPage() {
     : desk.usdwBal !== undefined
       ? Number(desk.usdwBal) / 1e6
       : 0;
-  const ethText =
-    view === "shielded"
-      ? (0).toFixed(6)
-      : picked
-        ? picked.eth.toFixed(6)
-        : desk.ethDisplay;
   // Wallet USDG on Robinhood Chain, read for the trading address in both venues.
   const { data: walletUsdwRaw } = useReadContract({
     address: addresses.usdw,
@@ -394,27 +388,14 @@ export function PortfolioPage() {
               </div>
             ) : null}
             <div className="portfolio-chips">
-              {/* One trading currency for now, with the USDW mark. ETH stays separate: it is gas, not that currency. */}
+              {/* One trading currency for now, with the USDW mark. Wallet ETH has no
+                  chip (it is gas); its dollar value still counts in the total above. */}
               <span>
                 <BlurMorph morphKey={view} variant="stage">
                   <img src="/assets/usdw.svg" alt="" width={16} height={16} />
                   {money(connected ? headline - (view === "shielded" ? 0 : ethUsd) : 0, 2)}
                 </BlurMorph>
               </span>
-              {view !== "shielded" ? (
-                <>
-                  <i />
-                  <span>
-                    <BlurMorph morphKey={view} variant="stage">
-                      <img src="/assets/eth.svg" alt="" width={16} height={16} />
-                      {ethText}
-                      {ethText !== "—" && ethPrice != null && ethPrice > 0 ? (
-                        <span className="opacity-50">{` / $${money(ethUsd)}`}</span>
-                      ) : null}
-                    </BlurMorph>
-                  </span>
-                </>
-              ) : null}
             </div>
           </div>
           <div className="portfolio-overview-chart">
