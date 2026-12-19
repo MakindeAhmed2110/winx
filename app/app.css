@@ -11815,68 +11815,7 @@ html.is-resizing-x * {
   background: rgba(47, 214, 167, 0.14);
 }
 
-/* Private orders: shielded amounts to trade with (ShieldedPicker). */
-.shielded-pick {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  font-size: 12px;
-  letter-spacing: -0.24px;
-  line-height: 1.35;
-}
-
-.shielded-pick.is-inset {
-  padding: 0 10px;
-}
-
-.shielded-pick-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-
-.shielded-pick-row > span {
-  margin-right: 4px;
-  text-transform: uppercase;
-}
-
-.shielded-pick-row > span,
-.shielded-pick p {
-  color: rgba(255, 255, 255, 0.5);
-}
-
-.shielded-pick p {
-  margin: 0;
-}
-
-.shielded-pick button {
-  padding: 6px 10px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: rgba(255, 255, 255, 0.05);
-  color: #fff;
-  font-variant-numeric: tabular-nums;
-  cursor: pointer;
-  transition: background 0.15s ease;
-}
-
-.shielded-pick button:hover {
-  background: rgba(255, 255, 255, 0.1);
-}
-
-.shielded-pick button.is-on {
-  border-color: #fff;
-  background: #fff;
-  color: #000;
-}
-
-@media (max-width: 1023.98px) {
-  .shielded-pick button {
-    padding: 9px 12px;
-  }
-}
-
-/* One balance (BalanceSplit): a single dollar total. */
+/* One balance (BalanceSplit): the total, and in Private its two parts. */
 .balance-split-head {
   display: flex;
   width: 100%;

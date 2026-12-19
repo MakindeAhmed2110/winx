@@ -102,8 +102,11 @@ export type Plan =
 export function planOrder(
   money: Money,
   side: Side,
-  /** `fee`: the Winx fee of a Private order, in dollars. `hasNote`: a usable shielded note pays the margin. */
-  order: { margin: number; leverage: number; hasNote?: boolean; fee?: number },
+  /**
+   * Private only. `fee`: the Winx fee, in dollars. `hasNote`: one shielded note
+   * covers the margin. `noteMax`: the largest one, `noteSum`: all of them.
+   */
+  order: { margin: number; leverage: number; hasNote?: boolean; fee?: number; noteMax?: number; noteSum?: number },
 ): Plan {
   const { margin, leverage } = order;
   const own = balance(money, side);
@@ -123,20 +126,31 @@ export function planOrder(
     return { kind: "move", from, gross, cost: moveCost(from, gross) + fee };
   }
 
+  if (side === "private" && order.hasNote) {
+    return {
+      kind: "short",
+      text: `The Winx fee (${usd(need)}) is paid from unshielded money, and there isn't enough. Receive at least ${usd(Math.max(1, ceilCents(need - own)))} first.`,
+    };
+  }
   if (from === "public" && money.publicCross && there > 0) {
     return { kind: "short", text: "Your Public money is backing a cross-margin position, so Winx won't move it. Use Swap if you're sure." };
   }
-  if (most === 0 && there > 0.01) {
+  if (most === 0 && there > 0.01 && !order.noteMax) {
     return {
       kind: "short",
       text: `Moving money into ${sideName(side)} takes at least about ${usd(from === "private" ? 6 : 1)}, and ${sideName(from)} has ${usd(there)}.`,
     };
   }
-  const max = maxMargin(money, side, leverage, order.fee);
+  const noteMax = side === "private" ? floorCents(order.noteMax ?? 0) : 0;
+  const max = Math.max(maxMargin(money, side, leverage, order.fee), noteMax);
+  // Enough in total, but an order is paid from one place.
+  const split = side === "private" && noteMax > 0 && (order.noteSum ?? 0) + own + there >= margin;
   const shielded = side === "public" && money.shieldedUsd > 0 ? " Shielded money isn't moved, to keep it private." : "";
   return {
     kind: "short",
-    text: (max > 0 ? `You can use up to ${usd(max)} for this order.` : "Add money to trade. Your balance is empty.") + shielded,
+    text:
+      (max > 0 ? `You can use up to ${usd(max)} for this order.` : "Add money to trade. Your balance is empty.") +
+      (split ? " One order can't combine separate shielded amounts, or shielded with unshielded money." : shielded),
   };
 }
 
@@ -176,7 +190,7 @@ export async function placeWithOneBalance(d: PlaceDeps): Promise<{ moved: boolea
     await d.preflight();
     await d.move(d.plan.gross);
     moved = true;
-    d.step("Money arrived. Updating your balance…");
+    d.step("Getting your order ready…");
     let ok = false;
     for (let i = 0; i < 45 && !ok; i++) {
       const now = await d.funds().catch(() => null);

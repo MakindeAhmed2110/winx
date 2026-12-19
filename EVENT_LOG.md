@@ -2,6 +2,31 @@
 
 Backend and integration changes, newest first.
 
+## 2026-12-19 — Private orders can use part of your shielded money
+
+A payout comes back as one shielded note, and an order could only use a note of
+exactly its margin. Now an order spends the smallest note that covers it, and
+the opening proof returns the rest as a new shielded note. The proof and the
+contract already did this; only the website changed. Checked on a local copy of
+Robinhood Chain: $5 opened from a $21.47 note, a second trade from the change,
+and the rest unshielded to the cent.
+
+- The change note is saved in the browser before the order is sent.
+- A note counts only if the vault has it and neither the engine nor the vault
+  has seen it spent.
+- A limit order holds its whole note until it fills or is cancelled.
+- One order uses one note, or unshielded money. They can't be combined.
+- The Winx fee still comes from unshielded money.
+
+In Private, Balance now includes shielded money, with Shielded and Unshielded
+rows under it. The tap-to-pick amounts are gone, as orders choose by themselves.
+
+## 2026-12-19 — No more "arrived in Private" lines
+
+Orders and Portfolio no longer say that money arrived in, or was moved to,
+Private or Public. A transfer still under way says "Your money is still on its
+way." Failed transfers still say so, and the cost still shows before the order.
+
 ## 2026-12-19 — Private orders move money from Public again
 
 A Private order could say "Need 20 USDW (available 0 USDW)" with $22 in Public.

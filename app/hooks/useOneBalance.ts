@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { parseUnits, type Address } from "viem";
 import { useAccount, useSwitchChain } from "wagmi";
-import { vaultAbi } from "../lib/abis";
 import { robinhoodBalances } from "../lib/coin-swap";
 import { addresses, robinhoodTestnet, USDG } from "../lib/config";
 import { demoActive } from "../lib/demo-account";
@@ -29,6 +28,8 @@ import {
   type Side,
 } from "../lib/one-balance";
 import { useOperatingAddress, useTradingAddress } from "../lib/operating-wallet";
+import type { LocalNote } from "../lib/privacy/notes";
+import { findTradingNote, tradableNotes } from "../lib/privacy/tradable";
 import { robinhoodChain, useVenue } from "../lib/venue";
 import { quoteWinksFee } from "../lib/winks-fee";
 import { moveErrorText, useCoinMover, withWallet } from "./useCoinMover";
@@ -51,7 +52,7 @@ type DeskInput = {
   needsDeposit: boolean;
   needsNetworkSwitch: boolean;
   canSign: boolean;
-  notes: { amount: string; spent?: boolean; commitment: string; blinding?: string; owner?: string }[];
+  notes: LocalNote[];
   reservedNotes: Set<string>;
   privateSide: { usdgBal: bigint | undefined; shieldedBal: bigint };
   onOpen: () => Promise<unknown>;
@@ -77,21 +78,6 @@ const CASH_RETRY_MS = 2_000;
 const usd = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const cents = (n: number) => (n < 1 ? `${Math.max(1, Math.ceil(n * 100))}¢` : usd(n));
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
-
-/** Whether the vault holds any of these notes. Throws when the network doesn't answer. */
-async function anyLiveNote(commitments: `0x${string}`[]) {
-  const answers = await Promise.all(
-    commitments.map((commitment) =>
-      chainClient(robinhoodChain).readContract({
-        address: addresses.vault,
-        abi: vaultAbi,
-        functionName: "isLiveNote",
-        args: [commitment],
-      }),
-    ),
-  );
-  return answers.some(Boolean);
-}
 
 const LAST_KEY = "winx.lastBalance.v1";
 function readLastTotal(user: string): number | null {
@@ -199,6 +185,7 @@ export type OneBalance = {
   on: boolean;
   /** Both sides read at least once. */
   loaded: boolean;
+  /** Everything unshielded, on both sides. */
   total: number;
   /** The total from the last visit, to show while both sides load. Never used for orders. */
   lastTotal: number | null;
@@ -206,12 +193,13 @@ export type OneBalance = {
   max: number;
   privateUsd: number | null;
   publicUsd: number | null;
-  shieldedUsd: number;
+  /** Shielded money a Private order can use. Null in Public, where it can't be used. */
+  shieldedUsd: number | null;
   publicCross: boolean;
   plan: Plan;
   /** "Moves $15.50 from Private first, about 8¢", or why there isn't enough. Shown above the button. */
   planText: string | null;
-  /** About a transfer that is on its way, or just landed. */
+  /** A transfer still on its way, or one that failed. Arriving is not announced: the move stays in the background. */
   note: string | null;
 };
 
@@ -245,7 +233,6 @@ export function useOneBalance<T extends DeskInput>(desk: T): T & { money: OneBal
   const moves = useMoves();
   const { switchChainAsync } = useSwitchChain();
   const [status, setStatus] = useState<Status | null>(null);
-  const [placed, setPlaced] = useState<string | null>(null);
 
   const latest = useRef(desk);
   latest.current = desk;
@@ -279,39 +266,42 @@ export function useOneBalance<T extends DeskInput>(desk: T): T & { money: OneBal
   }, [user, loaded, total]);
 
   const margin = Number(desk.sizeUsd) || 0;
-  // Shielded notes that could pay this margin. The list in this browser also has
-  // notes of other wallets, and ones whose shield never went through, so a match
-  // only counts once the vault says it is live: otherwise the order would skip
-  // the move and then find nothing to trade with.
-  const candidates = useMemo(() => {
-    if (publicOn || !user || !(margin > 0)) return [];
-    let want: string;
+  // Shielded notes count in Private, where one of them can pay for an order.
+  const shieldedNotes = useMemo(
+    () => (publicOn ? [] : tradableNotes(desk.notes, desk.reservedNotes, user)),
+    [publicOn, desk.notes, desk.reservedNotes, user],
+  );
+  const noteSum = useMemo(() => shieldedNotes.reduce((sum, n) => sum + Number(n.amount), 0) / 1e6, [shieldedNotes]);
+  const noteMax = shieldedNotes.length ? Number(shieldedNotes[shieldedNotes.length - 1].amount) / 1e6 : 0;
+
+  // The ones that cover this margin. This browser's list can be out of date, so
+  // one only counts once the vault says it is there and unspent: otherwise the
+  // order would skip the move and then find nothing to trade with.
+  const want = useMemo(() => {
     try {
-      want = parseUnits(desk.sizeUsd, 6).toString();
+      return margin > 0 ? parseUnits(desk.sizeUsd, 6) : 0n;
     } catch {
-      return [];
+      return 0n;
     }
-    const owner = BigInt(user).toString();
-    return desk.notes
-      .filter(
-        (n) =>
-          !n.spent &&
-          n.amount === want &&
-          n.blinding &&
-          n.blinding !== "0" &&
-          (!n.owner || n.owner === owner) &&
-          !desk.reservedNotes.has(n.commitment.toLowerCase()),
-      )
-      .map((n) => n.commitment);
-  }, [publicOn, user, margin, desk.sizeUsd, desk.notes, desk.reservedNotes]);
-  const candidateKey = candidates.join();
-  const [liveNote, setLiveNote] = useState("");
-  const hasNote = candidateKey !== "" && liveNote === candidateKey;
+  }, [margin, desk.sizeUsd]);
+  const candidates = useMemo(
+    () =>
+      publicOn || want <= 0n
+        ? []
+        : tradableNotes(desk.notes, desk.reservedNotes, user, true).filter((n) => BigInt(n.amount) >= want),
+    [publicOn, want, desk.notes, desk.reservedNotes, user],
+  );
+  const candidatesRef = useRef(candidates);
+  candidatesRef.current = candidates;
+  const candidateKey = candidates.map((n) => n.commitment).join();
+  const [checked, setChecked] = useState<{ key: string; live: boolean } | null>(null);
+  const checking = candidateKey !== "" && checked?.key !== candidateKey;
+  const hasNote = candidateKey !== "" && !checking && Boolean(checked?.live);
   useEffect(() => {
     if (!candidateKey) return;
     let cancelled = false;
-    anyLiveNote(candidateKey.split(",") as `0x${string}`[])
-      .then((live) => !cancelled && setLiveNote(live ? candidateKey : ""))
+    findTradingNote(chainClient(robinhoodChain), candidatesRef.current, 0n)
+      .then((found) => !cancelled && setChecked({ key: candidateKey, live: Boolean(found) }))
       .catch(() => undefined); // Asked again when the order is placed.
     return () => {
       cancelled = true;
@@ -333,8 +323,8 @@ export function useOneBalance<T extends DeskInput>(desk: T): T & { money: OneBal
   }, [wantsFee]);
 
   const plan: Plan = useMemo(
-    () => (on && user ? planOrder(money, side, { margin, leverage: desk.leverage, hasNote, fee }) : { kind: "none" }),
-    [on, user, money, side, margin, desk.leverage, hasNote, fee],
+    () => (on && user ? planOrder(money, side, { margin, leverage: desk.leverage, hasNote, fee, noteMax, noteSum }) : { kind: "none" }),
+    [on, user, money, side, margin, desk.leverage, hasNote, fee, noteMax, noteSum],
   );
 
   const orderKey = () => {
@@ -348,7 +338,6 @@ export function useOneBalance<T extends DeskInput>(desk: T): T & { money: OneBal
   // An old message goes away once the order is edited.
   useEffect(() => {
     setStatus((s) => (s?.kind === "work" ? s : null));
-    setPlaced(null);
     if (!getWorking.current) clearMoveNotice();
   }, [key]);
 
@@ -358,7 +347,6 @@ export function useOneBalance<T extends DeskInput>(desk: T): T & { money: OneBal
   const onOpen = useCallback(async () => {
     if (getWorking.current) return;
     setStatus(null);
-    setPlaced(null);
     if (!on || !user) return latest.current.onOpen();
     // Look again: the note may have been spent, or have arrived, since. The
     // Winx fee is priced again too, so the move brings enough for it.
@@ -369,7 +357,7 @@ export function useOneBalance<T extends DeskInput>(desk: T): T & { money: OneBal
       getWorking.current = true;
       try {
         [noteNow, feeNow] = await Promise.all([
-          candidateKey ? anyLiveNote(candidateKey.split(",") as `0x${string}`[]) : false,
+          findTradingNote(chainClient(robinhoodChain), candidatesRef.current, 0n).then(Boolean),
           quoteWinksFee().then(
             (quote) => quote.usd,
             () => fee,
@@ -381,10 +369,10 @@ export function useOneBalance<T extends DeskInput>(desk: T): T & { money: OneBal
       } finally {
         getWorking.current = false;
       }
-      setLiveNote(noteNow ? candidateKey : "");
+      setChecked({ key: candidateKey, live: noteNow });
       setStatus(null);
     }
-    const order = { margin, leverage: latest.current.leverage, hasNote: noteNow, fee: feeNow };
+    const order = { margin, leverage: latest.current.leverage, hasNote: noteNow, fee: feeNow, noteMax, noteSum };
     const plan = planOrder(money, side, order);
     if (plan.kind === "none") return latest.current.onOpen();
     if (plan.kind === "short") {
@@ -463,26 +451,20 @@ export function useOneBalance<T extends DeskInput>(desk: T): T & { money: OneBal
     });
     getWorking.current = false;
     setStatus(result.error ? { kind: "err", text: result.error } : null);
-    if (result.moved) {
-      clearMoveNotice();
-      setPlaced(`${usd(plan.gross)} was moved from ${sideName(plan.from)} to ${sideName(side)} for this order.`);
-    }
+    if (result.moved) clearMoveNotice();
     // orderKey reads the latest desk through a ref.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [on, user, money, side, margin, fee, candidateKey, move, switchChainAsync]);
+  }, [on, user, money, side, margin, fee, noteMax, noteSum, candidateKey, move, switchChainAsync]);
 
   const note = (() => {
     if (!on || working) return null;
-    const { pending, landed, failed } = moves;
-    const where = (coin: string) => (coin === "USDC" ? "Public" : "Private");
+    const { pending, failed } = moves;
     if (pending && user && pending.user.toLowerCase() === user.toLowerCase()) {
       return pending.to === "ETH" || pending.from === "ETH"
         ? "Your swap is still on its way."
-        : `${usd(pending.amount)} is on its way from ${where(pending.from)} to ${where(pending.to)}.`;
+        : "Your money is still on its way.";
     }
-    if (placed) return placed;
     if (failed) return status?.kind === "err" ? null : failed;
-    if (landed && landed.to !== "ETH") return `${usd(landed.receive)} arrived in ${where(landed.to)}.`;
     return null;
   })();
 
@@ -492,15 +474,23 @@ export function useOneBalance<T extends DeskInput>(desk: T): T & { money: OneBal
         on,
         loaded,
         total,
-        max: maxMargin(money, side, desk.leverage, side === "private" ? fee : 0),
+        // One order is paid either from one shielded note or from the wallet.
+        max: Math.max(
+          maxMargin(money, side, desk.leverage, side === "private" ? fee : 0),
+          noteMax > 0 && planOrder(money, side, { margin: noteMax, leverage: desk.leverage, hasNote: true, fee }).kind !== "short"
+            ? Math.floor(noteMax * 100 + 1e-6) / 100
+            : 0,
+        ),
         lastTotal,
         privateUsd: money.privateUsd,
         publicUsd: money.publicUsd,
-        shieldedUsd: money.shieldedUsd,
+        shieldedUsd: publicOn ? null : noteSum,
         publicCross: money.publicCross,
         plan,
         planText:
-          plan.kind === "move"
+          checking
+            ? null
+            : plan.kind === "move"
             ? `Moves ${usd(plan.gross)} from ${sideName(plan.from)} first, about ${cents(plan.cost)}`
             : plan.kind === "short" && money.privateUsd != null && money.publicUsd != null
               ? plan.text

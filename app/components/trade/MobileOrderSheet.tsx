@@ -20,7 +20,6 @@ import { LeverageSlider } from "./LeverageSlider";
 import { BalanceSplit } from "./BalanceSplit";
 import { VenueToggle } from "./VenueToggle";
 import { SHOW_REDUCE_ONLY } from "../../lib/coming-soon";
-import { ShieldedPicker } from "./ShieldedPicker";
 import { withCoin } from "../../lib/currency-display";
 
 type Step = "ticket" | "review" | "filled";
@@ -309,21 +308,6 @@ export function MobileOrderSheet({
               onChange={setPct}
             />
           </div>
-
-          {desk.venue === "private" ? (
-            <ShieldedPicker
-              className="is-inset"
-              notes={desk.notes}
-              reserved={desk.reservedNotes}
-              address={address}
-              sizeUsd={sizeUsd}
-              onPick={(amount, oneX) => {
-                setKeypad(false);
-                setSizeUsd(amount);
-                if (oneX) setLeverage(1);
-              }}
-            />
-          ) : null}
 
           {/* One field for Limit and Trigger, so switching between them keeps
               the frame and only morphs its contents. */}

@@ -87,6 +87,7 @@ import {
   proveShield,
   proveUnshield,
 } from "../lib/privacy/prove";
+import { findTradingNote, tradableNotes } from "../lib/privacy/tradable";
 import { appendLeafAfterInsert, resyncVaultLeaves } from "../lib/privacy/vaultSync";
 import { requestKeeperMarkSync, requestServerMarkSync, settlementUpdatedAt, syncAggregatorMarks } from "../lib/syncMarks";
 import { loadWinksRelayer, sendRelayedOpen, sendTimedClose, sendWinksOpen } from "../lib/timed-tx";
@@ -225,41 +226,40 @@ function startCloseClock() {
   };
 }
 
-/** Live note already shielding this margin, skipping notes reserved by open limit orders. */
+/** The smallest live shielded note that covers this margin, skipping notes reserved by open limit orders. */
 async function findLiveMarginNote(
   publicClient: PublicClient,
-  amount: bigint,
-  owner: string,
+  margin: bigint,
+  address: string,
 ): Promise<LocalNote | null> {
-  const want = amount.toString();
   const store = loadStore();
-  const reserved = reservedNoteCommitments(store);
-  const candidates = store.notes.filter(
-    (n) =>
-      !n.spent &&
-      !reserved.has(n.commitment.toLowerCase()) &&
-      n.amount === want &&
-      n.blinding &&
-      n.blinding !== "0" &&
-      n.commitment &&
-      (!n.owner || n.owner === owner),
-  );
-  for (const note of candidates) {
-    try {
-      const live = await publicClient.readContract({
-        address: addresses.vault,
-        abi: vaultAbi,
-        functionName: "isLiveNote",
-        args: [note.commitment],
-      });
-      if (!live) continue;
-      confirmNote(note.commitment);
-      return { ...note, pending: false };
-    } catch {
-      // try the next note
-    }
-  }
-  return null;
+  const notes = tradableNotes(store.notes, reservedNoteCommitments(store), address, true);
+  const note = await findTradingNote(publicClient, notes, margin);
+  if (!note) return null;
+  confirmNote(note.commitment);
+  return { ...note, pending: false };
+}
+
+/**
+ * What a larger note leaves over comes back as a new shielded note. Its secret
+ * exists only here, so it is saved before the order is sent: closing the page
+ * mid-order must not lose it. It stays pending until the vault has it.
+ */
+function saveChangeNote(
+  proved: { changeAmount: bigint; changeBlinding: bigint; changeNoteCommitment: `0x${string}` },
+  address: `0x${string}`,
+) {
+  if (proved.changeAmount <= 0n) return;
+  addNote({
+    commitment: proved.changeNoteCommitment,
+    amount: proved.changeAmount.toString(),
+    blinding: proved.changeBlinding.toString(),
+    owner: addressToOwner(address).toString(),
+    leafIndex: 0,
+    spent: false,
+    pending: true,
+    createdAt: Date.now(),
+  });
 }
 
 export type TradeStatus = { kind: "idle" | "work" | "ok" | "err"; text: string };
@@ -1543,7 +1543,7 @@ export function useTradeDesk() {
       const noteAmount = parseUnits(sizeUsd || "0", 6);
       if (noteAmount <= 0n) throw new Error("Enter a size greater than 0");
 
-      const reusable = await findLiveMarginNote(publicClient, noteAmount, addressToOwner(address).toString());
+      const reusable = await findLiveMarginNote(publicClient, noteAmount, address);
       let openCommitment: `0x${string}`;
 
       const lev = orderLeverage(leverage, market.maxLeverage);
@@ -1679,7 +1679,8 @@ export function useTradeDesk() {
         const proved = await proveOpen({
           engine: addresses.engine,
           ownerAddress: address,
-          noteAmount,
+          // The whole note goes in; what the margin doesn't use comes back as change.
+          noteAmount: BigInt(syncedNote.amount),
           noteBlinding: BigInt(syncedNote.blinding),
           leafIndex: tree.leaves.findIndex((c) => c.toLowerCase() === openCommitment.toLowerCase()),
           leaves: tree.leaves.map((c) => BigInt(c)),
@@ -1761,8 +1762,10 @@ export function useTradeDesk() {
         const s = `0x${signature.slice(66, 130)}` as `0x${string}`;
         let v = Number.parseInt(signature.slice(130, 132), 16);
         if (v < 27) v += 27;
+        saveChangeNote(provedOpen, address);
         hash = await sendWinksOpen({ data: openData, owner: address, value: fee.raw, deadline, v, r, s });
       } else {
+        saveChangeNote(provedOpen, address);
         hash = await writeContractAsync({
           ...(await mainnetCallFees(publicClient)),
           address: addresses.engine,
@@ -1857,7 +1860,7 @@ export function useTradeDesk() {
       setStatus({
         kind: "err",
         text: shieldConfirmed
-          ? `Open failed after shield — USDW is in Notes as Live. Withdraw or retry. (${msg})`
+          ? `The order didn't go through. Your money is still shielded, so you can try again. (${msg})`
           : msg,
       });
       if (shieldConfirmed) {
@@ -1943,7 +1946,7 @@ export function useTradeDesk() {
       const lev = orderLeverage(leverage, market.maxLeverage);
       const size = noteAmount * lev;
       assertUsdgCap(noteAmount, leverage);
-      const reusable = await findLiveMarginNote(publicClient, noteAmount, addressToOwner(address).toString());
+      const reusable = await findLiveMarginNote(publicClient, noteAmount, address);
 
       if (!reusable && usdwBal !== undefined && usdwBal < noteAmount) {
         throw new Error(
@@ -2189,7 +2192,6 @@ export function useTradeDesk() {
           }
         }
 
-        const noteAmount = BigInt(order.margin);
         const lev = BigInt(order.leverage);
         const size = BigInt(order.size);
 
@@ -2247,7 +2249,8 @@ export function useTradeDesk() {
           const proved = await proveOpen({
             engine: addresses.engine,
             ownerAddress: address,
-            noteAmount,
+            // The order reserved the whole note; what the margin doesn't use comes back as change.
+            noteAmount: BigInt(note.amount),
             noteBlinding: BigInt(note.blinding),
             leafIndex: tree.leaves.findIndex((c) => c.toLowerCase() === order.noteCommitment.toLowerCase()),
             leaves: tree.leaves.map((c) => BigInt(c)),
@@ -2324,6 +2327,7 @@ export function useTradeDesk() {
         ] as const;
 
         setStatus({ kind: "work", text: `Submitting ${meta.label} limit fill…` });
+        saveChangeNote(provedOpen, address);
         let hash: `0x${string}`;
         try {
           const openData = encodeFunctionData({
