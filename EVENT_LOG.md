@@ -2,6 +2,54 @@
 
 Backend and integration changes, newest first.
 
+## 2026-12-19 — Private orders move money from Public again
+
+A Private order could say "Need 20 USDW (available 0 USDW)" with $22 in Public.
+Before moving money, Winx looks for a shielded note that can pay the margin.
+It counted any saved note of that size, including other wallets' notes and ones
+whose shield never went through, so it skipped the move and then had nothing to
+trade with. Now a note only counts if it is this wallet's and the vault says it
+is live, checked again when the order is placed.
+
+The move also brings the Winx fee. The fee is taken after the margin is
+shielded, so an order funded to the cent would have stopped halfway.
+
+The last total is kept in this browser (`winx.lastBalance.v1`) and shown dimmed
+until both sides load. Orders never use it.
+
+## 2026-12-19 — Private balance no longer goes blank
+
+The balance adds Private and Public money. When Hyperliquid refused the Public
+read (429), the whole balance showed "…". Winx caused most refusals itself:
+the account poll used about 1,480 of the 1,200 weight a minute Hyperliquid
+allows, mostly open orders every 3 s on three exchanges.
+
+- Open orders are read every 12 s, and at once when a position changes or an
+  order is placed or cancelled: about 580 a minute. Hidden tabs poll every 15 s.
+- Refused reads wait longer each time (up to 30 s) instead of asking again at once.
+- The last balance stays while a read fails. If only one side is known, it shows
+  as "$12.00 USDW + …".
+
+## 2026-12-19 — Unshield is always on the Portfolio
+
+The Shielded row on Portfolio always has an Unshield button, off while
+nothing is shielded. Before, it was missing in Public mode even when the row
+showed shielded money. It runs the same unshield as before, for all shielded
+notes not held by an open limit order. In Public mode its progress and result
+come from the Private side (`privateSide` in `useTradeDesk`).
+
+## 2026-12-18 — Trade with shielded money, empty amount, no Reduce only
+
+Private orders could already spend a shielded note, but only if the amount
+typed matched it exactly, and nothing said so. Both order forms now list the
+wallet's shielded amounts; picking one fills in the exact margin, so the order
+skips the public deposit. Amounts over $20 set leverage to 1x (the cap).
+The opening proof can return change from a larger note, but orders don't look
+for one yet. No proof, contract or server changed.
+
+Public orders start empty instead of at $400. Reduce only is hidden until it
+can be placed (`SHOW_REDUCE_ONLY` in `app/lib/coming-soon.ts`).
+
 ## 2026-12-18 — Open the dev site on a phone
 
 `node scripts/phone.mjs` serves the running dev server to phones on the same

@@ -420,10 +420,10 @@ export function validateTpSl(args: {
   return { takeProfitPrice, stopLossPrice };
 }
 
-/** Order form starting values for each venue. */
+/** Order form starting values for each venue. The amount starts empty: people pick their own. */
 const VENUE_START: Record<Venue, { leverage: number; sizeUsd: string }> = {
   private: { leverage: USDG_MAX_LEVERAGE, sizeUsd: "" },
-  hyperliquid: { leverage: 40, sizeUsd: "400" },
+  hyperliquid: { leverage: 40, sizeUsd: "" },
 };
 
 export function useTradeDesk() {
@@ -662,6 +662,8 @@ export function useTradeDesk() {
   // Available USDG is the wallet that signs the order, not some other wallet on the session.
   const [usdwBal, setUsdwBal] = useState<bigint | undefined>();
   const [usdwLoading, setUsdwLoading] = useState(false);
+  /** Whose balance `usdwBal` is. */
+  const usdwHolder = useRef<string | undefined>(undefined);
   const refetchUsdw = useCallback(async () => {
     const holder = balanceAccount;
     if (!holder) return { data: undefined as bigint | undefined };
@@ -676,10 +678,12 @@ export function useTradeDesk() {
         functionName: "balanceOf",
         args: [holder],
       });
+      usdwHolder.current = holder;
       setUsdwBal(value);
       return { data: value };
     } catch {
-      setUsdwBal(undefined);
+      // One missed read doesn't blank the balance. Another wallet's is never kept.
+      if (usdwHolder.current !== holder) setUsdwBal(undefined);
       return { data: undefined as bigint | undefined };
     }
   }, [balanceAccount]);
@@ -2678,7 +2682,16 @@ export function useTradeDesk() {
     /** Hyperliquid only: signed in with nothing deposited yet. */
     needsDeposit: false,
     /** The Private side's money and positions, kept in both modes for the one balance. */
-    privateSide: { usdgBal: usdwBal, shieldedBal, positions: visiblePositions },
+    privateSide: {
+      usdgBal: usdwBal,
+      shieldedBal,
+      positions: visiblePositions,
+      // Public mode shows its own messages; an unshield started there reports here.
+      status,
+      success,
+      dismissSuccess,
+      busy: status.kind === "work",
+    },
   };
   // `?demo=1` on the dev server swaps in the pretend account (lib/demo-account);
   // otherwise trading goes wherever the Private / Hyperliquid toggle points (lib/venue).

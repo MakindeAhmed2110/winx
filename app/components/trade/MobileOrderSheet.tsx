@@ -1,6 +1,7 @@
 import { openHlFunds } from "./HlFundsModal";
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type PointerEvent as ReactPointerEvent,
@@ -18,6 +19,8 @@ import { USDG_MAX_LEVERAGE, USDG_MAX_MARGIN, USDG_SCALE } from "../../lib/usdg-c
 import { LeverageSlider } from "./LeverageSlider";
 import { BalanceSplit } from "./BalanceSplit";
 import { VenueToggle } from "./VenueToggle";
+import { SHOW_REDUCE_ONLY } from "../../lib/coming-soon";
+import { ShieldedPicker } from "./ShieldedPicker";
 import { withCoin } from "../../lib/currency-display";
 
 type Step = "ticket" | "review" | "filled";
@@ -158,6 +161,25 @@ export function MobileOrderSheet({
     setLimitPrice(px.toFixed(Math.max(2, market.priceDecimals)));
   }, [isLimit]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // The amount is 44px, and shrinks just enough when a long one wouldn't fit.
+  const amountText = inBase
+    ? baseSize.toLocaleString("en-US", { maximumFractionDigits: 6 })
+    : formatAmount(sizeUsd, keypad);
+  const amountRef = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const text = amountRef.current;
+    const box = text?.parentElement;
+    if (!text || !box) return;
+    const fit = () => {
+      text.style.fontSize = "";
+      const room = text.clientWidth;
+      if (text.scrollWidth > room) text.style.fontSize = `${Math.max(16, Math.floor((44 * room) / text.scrollWidth) - 1)}px`;
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, [amountText, inBase, keypad, step]);
+
   const setPct = (p: number) => {
     if (available <= 0) return;
     // Round down to cents so the amount never exceeds the balance.
@@ -252,15 +274,16 @@ export function MobileOrderSheet({
           <div className="flow-amount">
             <button
               type="button"
-              className="flow-amount-value"
-              aria-label="Edit amount"
+              className={`flow-amount-value${margin > 0 ? "" : " is-empty"}`}
+              aria-label={margin > 0 ? "Edit amount" : "Enter amount"}
               aria-expanded={keypad}
               onClick={() => setKeypad((open) => !open)}
             >
-              <span>
-                {inBase
-                  ? `${baseSize.toLocaleString("en-US", { maximumFractionDigits: 6 })} ${base}`
-                  : `${formatAmount(sizeUsd)} USDW`}
+              {/* Empty: a dim $0 with a blinking cursor, so it reads as a field to fill in. */}
+              <span ref={amountRef}>
+                {amountText}
+                {margin > 0 && !keypad ? null : <i className="flow-caret" aria-hidden />}
+                {inBase ? ` ${base}` : " USDW"}
               </span>
             </button>
             <button
@@ -286,6 +309,21 @@ export function MobileOrderSheet({
               onChange={setPct}
             />
           </div>
+
+          {desk.venue === "private" ? (
+            <ShieldedPicker
+              className="is-inset"
+              notes={desk.notes}
+              reserved={desk.reservedNotes}
+              address={address}
+              sizeUsd={sizeUsd}
+              onPick={(amount, oneX) => {
+                setKeypad(false);
+                setSizeUsd(amount);
+                if (oneX) setLeverage(1);
+              }}
+            />
+          ) : null}
 
           {/* One field for Limit and Trigger, so switching between them keeps
               the frame and only morphs its contents. */}
@@ -353,9 +391,11 @@ export function MobileOrderSheet({
           <div className="flow-tp">
             <div className="flow-tp-row">
               <div className="flow-checks">
-                <Check checked={reduceOnly} onToggle={() => setReduceOnly((v) => !v)}>
-                  Reduce only
-                </Check>
+                {SHOW_REDUCE_ONLY ? (
+                  <Check checked={reduceOnly} onToggle={() => setReduceOnly((v) => !v)}>
+                    Reduce only
+                  </Check>
+                ) : null}
                 <Check checked={tpsl} onToggle={toggleTpsl}>
                   TP/SL
                 </Check>
@@ -841,11 +881,12 @@ function Spinner() {
   );
 }
 
-function formatAmount(raw: string) {
-  if (!raw || raw === "0") return "$0.00";
+/** Cents fill in once typing is done, so the cursor sits right after what was typed. */
+function formatAmount(raw: string, typing = false) {
+  if (!raw || Number(raw) === 0) return typing && raw.includes(".") ? `$${raw}` : "$0";
   const [whole, frac] = raw.split(".");
   const grouped = Number(whole || "0").toLocaleString("en-US");
   if (raw.endsWith(".")) return `$${grouped}.`;
-  if (frac != null) return `$${grouped}.${frac}`;
-  return `$${grouped}.00`;
+  if (frac != null) return `$${grouped}.${typing ? frac : frac.slice(0, 2).padEnd(2, "0")}`;
+  return typing ? `$${grouped}` : `$${grouped}.00`;
 }

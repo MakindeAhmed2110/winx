@@ -26,6 +26,8 @@ import { LensOrderButton } from "./LensOrderButton";
 import { setOrderMotion } from "../../lib/order-motion";
 import { SIDE, SideButton, type Side } from "./SideButton";
 import { VenueToggle } from "./VenueToggle";
+import { SHOW_REDUCE_ONLY } from "../../lib/coming-soon";
+import { ShieldedPicker } from "./ShieldedPicker";
 import { SHOW_CURRENCY, withCoin } from "../../lib/currency-display";
 import { BalanceSplit } from "./BalanceSplit";
 
@@ -497,6 +499,19 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
                 onShare={setSizeShare}
                 unit={payLabel}
               />
+              {venue === "private" ? (
+                <ShieldedPicker
+                  notes={desk.notes}
+                  reserved={desk.reservedNotes}
+                  address={address}
+                  sizeUsd={sizeUsd}
+                  onPick={(amount, oneX) => {
+                    setSizeBase(null);
+                    setSizeUsd(amount);
+                    if (oneX) setLeverage(1);
+                  }}
+                />
+              ) : null}
               {/* Figma (919:198141): 24px between the rows, the amount box and
                   the leverage slider. */}
               <div data-flip="slider">
@@ -522,9 +537,11 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
             <div className="flex flex-col gap-6">
               <div data-flip="tp-row" className="flex h-4 items-center">
                 <div className="flex items-center gap-[23px]">
-                  <CheckButton checked={reduceOnly} onToggle={() => setReduceOnly((v) => !v)}>
-                    Reduce only
-                  </CheckButton>
+                  {SHOW_REDUCE_ONLY ? (
+                    <CheckButton checked={reduceOnly} onToggle={() => setReduceOnly((v) => !v)}>
+                      Reduce only
+                    </CheckButton>
+                  ) : null}
                   <CheckButton checked={tpsl} onToggle={toggleTpsl}>
                     TP/SL
                   </CheckButton>

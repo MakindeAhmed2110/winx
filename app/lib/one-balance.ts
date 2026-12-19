@@ -76,12 +76,21 @@ export function totalUsd(money: Money) {
   return (money.privateUsd ?? 0) + (money.publicUsd ?? 0);
 }
 
+/**
+ * What a Private order takes from the wallet. The Winx fee is paid after the
+ * margin is shielded, so without it the order would stop halfway. A shielded
+ * note covers the margin, not the fee.
+ */
+export function privateNeed(order: { margin: number; hasNote?: boolean; fee?: number }) {
+  return (order.hasNote ? 0 : order.margin) + (order.fee ?? 0);
+}
+
 /** The largest margin an order on `side` can have, after moving what it can. */
-export function maxMargin(money: Money, side: Side, leverage: number) {
+export function maxMargin(money: Money, side: Side, leverage: number, orderFee = 0) {
   const gross = movable(money, other(side));
   const fee = side === "public" && money.publicNew ? NEW_ACCOUNT_FEE : 0;
   const all = (balance(money, side) ?? 0) + (gross ? Math.max(0, netOf(other(side), gross) - fee) : 0);
-  return floorCents(Math.max(0, side === "public" ? all / (1 + PUBLIC_EXTRA(leverage)) : all));
+  return floorCents(Math.max(0, side === "public" ? all / (1 + PUBLIC_EXTRA(leverage)) : all - orderFee));
 }
 
 export type Plan =
@@ -93,19 +102,21 @@ export type Plan =
 export function planOrder(
   money: Money,
   side: Side,
-  order: { margin: number; leverage: number; hasNote?: boolean },
+  /** `fee`: the Winx fee of a Private order, in dollars. `hasNote`: a usable shielded note pays the margin. */
+  order: { margin: number; leverage: number; hasNote?: boolean; fee?: number },
 ): Plan {
   const { margin, leverage } = order;
   const own = balance(money, side);
-  if (!(margin > 0) || order.hasNote) return { kind: "none" };
-  if (own != null && own + 1e-6 >= margin) return { kind: "none" };
+  const need = side === "private" ? privateNeed(order) : margin;
+  if (!(margin > 0) || need <= 0) return { kind: "none" };
+  if (own != null && own + 1e-6 >= need) return { kind: "none" };
   const from = other(side);
   const there = balance(money, from);
   if (own == null || there == null) return { kind: "short", text: "Still reading your balance. Try again in a moment." };
 
   const fee = side === "public" && money.publicNew ? NEW_ACCOUNT_FEE : 0;
-  const want = side === "public" ? margin * (1 + PUBLIC_EXTRA(leverage)) : margin;
-  const least = side === "public" ? margin * (1 + PUBLIC_FEE(leverage)) : margin;
+  const want = side === "public" ? margin * (1 + PUBLIC_EXTRA(leverage)) : need;
+  const least = side === "public" ? margin * (1 + PUBLIC_FEE(leverage)) : need;
   const most = movable(money, from);
   const gross = Math.min(Math.max(grossFor(from, want - own + fee), from === "private" ? MIN_INTO_PUBLIC : MIN_INTO_PRIVATE), most);
   if (most > 0 && own + netOf(from, gross) - fee + 1e-6 >= least) {
@@ -121,7 +132,7 @@ export function planOrder(
       text: `Moving money into ${sideName(side)} takes at least about ${usd(from === "private" ? 6 : 1)}, and ${sideName(from)} has ${usd(there)}.`,
     };
   }
-  const max = maxMargin(money, side, leverage);
+  const max = maxMargin(money, side, leverage, order.fee);
   const shielded = side === "public" && money.shieldedUsd > 0 ? " Shielded money isn't moved, to keep it private." : "";
   return {
     kind: "short",

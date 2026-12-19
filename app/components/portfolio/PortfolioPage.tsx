@@ -189,6 +189,20 @@ export function PortfolioPage() {
             : wallet + ethUsd
         : totalEquity;
   const connected = Boolean(desk.address) || desk.usdwBal !== undefined;
+  // Unshield runs on the Private side. Started from Public mode, its progress
+  // and result come from there.
+  const [unshieldedHere, setUnshieldedHere] = useState(false);
+  useEffect(() => setUnshieldedHere(false), [hl]);
+  const unshieldSide = hl && one && unshieldedHere ? desk.privateSide : null;
+  const status = unshieldSide && unshieldSide.status.kind !== "idle" ? unshieldSide.status : desk.status;
+  const success = desk.success ?? unshieldSide?.success ?? null;
+  const dismissSuccess = desk.success ? desk.dismissSuccess : (unshieldSide?.dismissSuccess ?? desk.dismissSuccess);
+  const unshieldBusy = desk.busy || (one && desk.privateSide.busy);
+  const canUnshield = Boolean(desk.address) && shielded > 0 && !unshieldBusy;
+  const unshieldAll = () => {
+    setUnshieldedHere(true);
+    void desk.onWithdraw();
+  };
   const curvePositions = useMemo(
     () =>
       // Public positions already move the Hyperliquid balance itself.
@@ -273,8 +287,8 @@ export function PortfolioPage() {
           </div>
         </header>
 
-        {desk.status.kind === "work" || desk.status.kind === "err" || desk.status.kind === "ok" ? (
-          <p className={`portfolio-status is-${desk.status.kind}`}>{desk.status.text}</p>
+        {status.kind === "work" || status.kind === "err" || status.kind === "ok" ? (
+          <p className={`portfolio-status is-${status.kind}`}>{status.text}</p>
         ) : null}
 
         {desk.money.note ? (
@@ -437,19 +451,21 @@ export function PortfolioPage() {
               <div key={key} className={`portfolio-stat is-${key}`}>
                 <span className={key === "volume" ? "is-dotted" : undefined}>{label}</span>
                 <span className="portfolio-stat-end">
-                  <b className={key === "pnl" ? (up ? "is-up" : "is-down") : undefined}>
-                    {value}
-                  </b>
-                  {key === "shielded" && desk.shieldedBal > 0n ? (
+                  {/* Always there, so people know they can; off while nothing is shielded. */}
+                  {key === "shielded" ? (
                     <button
                       type="button"
                       className="portfolio-unshield"
-                      disabled={desk.busy || !connected}
-                      onClick={() => void desk.onWithdraw()}
+                      disabled={!canUnshield}
+                      title={shielded > 0 ? "Move your shielded money to your wallet" : "Nothing is shielded yet"}
+                      onClick={unshieldAll}
                     >
                       Unshield
                     </button>
                   ) : null}
+                  <b className={key === "pnl" ? (up ? "is-up" : "is-down") : undefined}>
+                    {value}
+                  </b>
                 </span>
               </div>
             ))}
@@ -558,12 +574,12 @@ export function PortfolioPage() {
         />
       ) : null}
 
-      {desk.success ? (
+      {success ? (
         <TradeSuccessModal
-          result={desk.success}
-          onClose={desk.dismissSuccess}
+          result={success}
+          onClose={dismissSuccess}
           onPrimary={() => {
-            if (desk.success?.kind === "unshield") setAccountTab("positions");
+            if (success.kind === "unshield") setAccountTab("positions");
             else desk.setBottomTab("positions");
           }}
         />

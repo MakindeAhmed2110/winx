@@ -1,17 +1,27 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { parseUnits, type Address } from "viem";
 import { useAccount, useSwitchChain } from "wagmi";
+import { vaultAbi } from "../lib/abis";
 import { robinhoodBalances } from "../lib/coin-swap";
 import { addresses, robinhoodTestnet, USDG } from "../lib/config";
 import { demoActive } from "../lib/demo-account";
-import { fetchHlCash, hlCash, refreshHlAccount, useHlAccount, type HlCash } from "../lib/hyperliquid/account";
+import {
+  fetchHlCash,
+  hlCash,
+  knownHlCash,
+  refreshHlAccount,
+  useHlAccount,
+  type HlCash,
+} from "../lib/hyperliquid/account";
 import { HL_TRADE_TESTNET } from "../lib/hyperliquid/client";
+import { chainClient } from "../lib/hyperliquid/funding";
 import { clearMoveNotice, pendingFor, resumeMove, useMoves } from "../lib/moves";
 import {
   costTooHigh,
   maxMargin,
   placeWithOneBalance,
   planOrder,
+  privateNeed,
   sideName,
   totalUsd,
   type Money,
@@ -20,6 +30,7 @@ import {
 } from "../lib/one-balance";
 import { useOperatingAddress, useTradingAddress } from "../lib/operating-wallet";
 import { robinhoodChain, useVenue } from "../lib/venue";
+import { quoteWinksFee } from "../lib/winks-fee";
 import { moveErrorText, useCoinMover, withWallet } from "./useCoinMover";
 
 type Status = { kind: "idle" | "work" | "ok" | "err"; text: string };
@@ -40,7 +51,7 @@ type DeskInput = {
   needsDeposit: boolean;
   needsNetworkSwitch: boolean;
   canSign: boolean;
-  notes: { amount: string; spent?: boolean; commitment: string; blinding?: string }[];
+  notes: { amount: string; spent?: boolean; commitment: string; blinding?: string; owner?: string }[];
   reservedNotes: Set<string>;
   privateSide: { usdgBal: bigint | undefined; shieldedBal: bigint };
   onOpen: () => Promise<unknown>;
@@ -60,18 +71,58 @@ export const ONE_BALANCE = SUPPORTED && !demoActive();
 /** ETH a Private order sets aside for gas (see mainnetCallFees in useTradeDesk). */
 const PRIVATE_ORDER_ETH = 0.00008;
 const CASH_MS = 10_000;
+/** A refused read is tried again after this, then twice as long each time. */
+const CASH_RETRY_MS = 2_000;
 
 const usd = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const cents = (n: number) => (n < 1 ? `${Math.max(1, Math.ceil(n * 100))}¢` : usd(n));
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** Whether the vault holds any of these notes. Throws when the network doesn't answer. */
+async function anyLiveNote(commitments: `0x${string}`[]) {
+  const answers = await Promise.all(
+    commitments.map((commitment) =>
+      chainClient(robinhoodChain).readContract({
+        address: addresses.vault,
+        abi: vaultAbi,
+        functionName: "isLiveNote",
+        args: [commitment],
+      }),
+    ),
+  );
+  return answers.some(Boolean);
+}
+
+const LAST_KEY = "winx.lastBalance.v1";
+function readLastTotal(user: string): number | null {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(LAST_KEY) ?? "null") as { user?: string; total?: number } | null;
+    return saved?.user === user.toLowerCase() && Number.isFinite(saved.total) ? saved.total! : null;
+  } catch {
+    return null;
+  }
+}
+function saveLastTotal(user: string, total: number) {
+  try {
+    window.localStorage.setItem(LAST_KEY, JSON.stringify({ user: user.toLowerCase(), total }));
+  } catch {
+    // Storage blocked: the next visit waits for both sides.
+  }
+}
 
 /** Hyperliquid money while Private is on screen: a light read, shared by the pages. */
 const cash = new Map<string, { at: number; value: Promise<HlCash> }>();
 export function readCash(user: string, fresh = false) {
   const hit = cash.get(user);
   if (!fresh && hit && Date.now() - hit.at < CASH_MS - 1_000) return hit.value;
+  // Another page may just have read the whole account: no need to ask again.
+  const known = fresh ? null : knownHlCash(user, CASH_MS);
+  if (known) return Promise.resolve(known);
   const value = fetchHlCash(user);
-  cash.set(user, { at: Date.now(), value });
+  const entry = { at: Date.now(), value };
+  cash.set(user, entry);
+  // A refused read isn't an answer: the next one asks again.
+  value.catch(() => cash.get(user) === entry && cash.delete(user));
   return value;
 }
 
@@ -82,18 +133,29 @@ function usePublicCash(user: string | undefined, publicOn: boolean): HlCash | nu
   useEffect(() => {
     if (!user || publicOn) return;
     let cancelled = false;
-    const load = (fresh = false) =>
-      readCash(user, fresh)
-        .then((value) => !cancelled && setLight({ user, cash: value }))
-        .catch(() => undefined); // Keep the last answer.
+    let timer = 0;
+    let failed = 0;
+    const load = async (fresh = false) => {
+      try {
+        const value = await readCash(user, fresh);
+        failed = 0;
+        if (!cancelled) setLight({ user, cash: value });
+      } catch {
+        failed += 1; // Keep the last answer.
+      }
+      if (cancelled) return;
+      const wait = failed ? Math.min(CASH_RETRY_MS * 2 ** (failed - 1), 30_000) : CASH_MS;
+      timer = window.setTimeout(() => void load(fresh && failed > 0), wait);
+    };
     void load(Boolean(landed));
-    const timer = window.setInterval(() => void load(), CASH_MS);
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
+      window.clearTimeout(timer);
     };
   }, [user, publicOn, landed]);
-  return publicOn ? hlCash(account) : light && light.user === user ? light.cash : null;
+  if (publicOn) return hlCash(account);
+  // Until this read answers, the last full read stands (e.g. coming from Public).
+  return light && light.user === user ? light.cash : knownHlCash(user);
 }
 
 /** Both sides' money for the trading wallet, for the Send window. */
@@ -138,6 +200,8 @@ export type OneBalance = {
   /** Both sides read at least once. */
   loaded: boolean;
   total: number;
+  /** The total from the last visit, to show while both sides load. Never used for orders. */
+  lastTotal: number | null;
   /** Largest margin for an order here, after moving what can move. */
   max: number;
   privateUsd: number | null;
@@ -155,6 +219,7 @@ const OFF: OneBalance = {
   on: false,
   loaded: false,
   total: 0,
+  lastTotal: null,
   max: 0,
   privateUsd: null,
   publicUsd: null,
@@ -206,23 +271,70 @@ export function useOneBalance<T extends DeskInput>(desk: T): T & { money: OneBal
     [usdgBal, shieldedBal, publicCash?.available, publicCash?.cross, publicCash?.value],
   );
 
+  const loaded = money.privateUsd != null && money.publicUsd != null;
+  const total = totalUsd(money);
+  const lastTotal = useMemo(() => (user ? readLastTotal(user) : null), [user]);
+  useEffect(() => {
+    if (user && loaded) saveLastTotal(user, total);
+  }, [user, loaded, total]);
+
   const margin = Number(desk.sizeUsd) || 0;
-  const hasNote = useMemo(() => {
-    if (publicOn || !(margin > 0)) return false;
+  // Shielded notes that could pay this margin. The list in this browser also has
+  // notes of other wallets, and ones whose shield never went through, so a match
+  // only counts once the vault says it is live: otherwise the order would skip
+  // the move and then find nothing to trade with.
+  const candidates = useMemo(() => {
+    if (publicOn || !user || !(margin > 0)) return [];
     let want: string;
     try {
       want = parseUnits(desk.sizeUsd, 6).toString();
     } catch {
-      return false;
+      return [];
     }
-    return desk.notes.some(
-      (n) => !n.spent && n.amount === want && n.blinding && n.blinding !== "0" && !desk.reservedNotes.has(n.commitment.toLowerCase()),
-    );
-  }, [publicOn, margin, desk.sizeUsd, desk.notes, desk.reservedNotes]);
+    const owner = BigInt(user).toString();
+    return desk.notes
+      .filter(
+        (n) =>
+          !n.spent &&
+          n.amount === want &&
+          n.blinding &&
+          n.blinding !== "0" &&
+          (!n.owner || n.owner === owner) &&
+          !desk.reservedNotes.has(n.commitment.toLowerCase()),
+      )
+      .map((n) => n.commitment);
+  }, [publicOn, user, margin, desk.sizeUsd, desk.notes, desk.reservedNotes]);
+  const candidateKey = candidates.join();
+  const [liveNote, setLiveNote] = useState("");
+  const hasNote = candidateKey !== "" && liveNote === candidateKey;
+  useEffect(() => {
+    if (!candidateKey) return;
+    let cancelled = false;
+    anyLiveNote(candidateKey.split(",") as `0x${string}`[])
+      .then((live) => !cancelled && setLiveNote(live ? candidateKey : ""))
+      .catch(() => undefined); // Asked again when the order is placed.
+    return () => {
+      cancelled = true;
+    };
+  }, [candidateKey]);
+
+  // A Private order also pays the Winx fee from the wallet.
+  const [fee, setFee] = useState(0);
+  const wantsFee = on && !publicOn && margin > 0;
+  useEffect(() => {
+    if (!wantsFee) return;
+    let cancelled = false;
+    quoteWinksFee()
+      .then((quote) => !cancelled && setFee(quote.usd))
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [wantsFee]);
 
   const plan: Plan = useMemo(
-    () => (on && user ? planOrder(money, side, { margin, leverage: desk.leverage, hasNote }) : { kind: "none" }),
-    [on, user, money, side, margin, desk.leverage, hasNote],
+    () => (on && user ? planOrder(money, side, { margin, leverage: desk.leverage, hasNote, fee }) : { kind: "none" }),
+    [on, user, money, side, margin, desk.leverage, hasNote, fee],
   );
 
   const orderKey = () => {
@@ -247,7 +359,34 @@ export function useOneBalance<T extends DeskInput>(desk: T): T & { money: OneBal
     if (getWorking.current) return;
     setStatus(null);
     setPlaced(null);
-    if (!on || !user || plan.kind === "none") return latest.current.onOpen();
+    if (!on || !user) return latest.current.onOpen();
+    // Look again: the note may have been spent, or have arrived, since. The
+    // Winx fee is priced again too, so the move brings enough for it.
+    let noteNow = false;
+    let feeNow = 0;
+    if (side === "private" && margin > 0) {
+      setStatus({ kind: "work", text: "Checking your balance…" });
+      getWorking.current = true;
+      try {
+        [noteNow, feeNow] = await Promise.all([
+          candidateKey ? anyLiveNote(candidateKey.split(",") as `0x${string}`[]) : false,
+          quoteWinksFee().then(
+            (quote) => quote.usd,
+            () => fee,
+          ),
+        ]);
+      } catch {
+        setStatus({ kind: "err", text: "Robinhood Chain isn't answering. Try again in a moment." });
+        return;
+      } finally {
+        getWorking.current = false;
+      }
+      setLiveNote(noteNow ? candidateKey : "");
+      setStatus(null);
+    }
+    const order = { margin, leverage: latest.current.leverage, hasNote: noteNow, fee: feeNow };
+    const plan = planOrder(money, side, order);
+    if (plan.kind === "none") return latest.current.onOpen();
     if (plan.kind === "short") {
       setStatus({ kind: "err", text: plan.text });
       return;
@@ -256,13 +395,15 @@ export function useOneBalance<T extends DeskInput>(desk: T): T & { money: OneBal
       setStatus({ kind: "err", text: "Money is already on its way. Wait for it to arrive, then place the order." });
       return;
     }
+    // What has to be on this side before the order goes out.
+    const need = side === "private" ? privateNeed(order) : margin;
     const step = (text: string) => setStatus({ kind: "work", text });
     getWorking.current = true;
     let eth = 0;
     const result = await placeWithOneBalance({
       plan,
       side,
-      margin,
+      margin: need,
       snapshot: () => orderKey() + sideRef.current,
       check: () => latest.current.checkOrder(),
       preflight: async () => {
@@ -307,7 +448,7 @@ export function useOneBalance<T extends DeskInput>(desk: T): T & { money: OneBal
         for (let i = 0; i < 40; i++) {
           const d = latest.current;
           const bal = d.privateSide.usdgBal;
-          if (d.canSign && !d.needsNetworkSwitch && bal !== undefined && Number(bal) / 1e6 + 1e-6 >= margin) return;
+          if (d.canSign && !d.needsNetworkSwitch && bal !== undefined && Number(bal) / 1e6 + 1e-6 >= need) return;
           await pause(250);
         }
         throw new Error("Your money is in Private, but the wallet isn't ready on Robinhood Chain. Press Place order again.");
@@ -328,7 +469,7 @@ export function useOneBalance<T extends DeskInput>(desk: T): T & { money: OneBal
     }
     // orderKey reads the latest desk through a ref.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [on, user, plan, side, margin, move, switchChainAsync]);
+  }, [on, user, money, side, margin, fee, candidateKey, move, switchChainAsync]);
 
   const note = (() => {
     if (!on || working) return null;
@@ -349,9 +490,10 @@ export function useOneBalance<T extends DeskInput>(desk: T): T & { money: OneBal
     ? OFF
     : {
         on,
-        loaded: money.privateUsd != null && money.publicUsd != null,
-        total: totalUsd(money),
-        max: maxMargin(money, side, desk.leverage),
+        loaded,
+        total,
+        max: maxMargin(money, side, desk.leverage, side === "private" ? fee : 0),
+        lastTotal,
         privateUsd: money.privateUsd,
         publicUsd: money.publicUsd,
         shieldedUsd: money.shieldedUsd,

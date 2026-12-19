@@ -15,6 +15,8 @@ import { HL_EXTRA_DEXES, HL_TRADE_TESTNET } from "../lib/hyperliquid/client";
 type Network = "display" | "trade";
 
 const POLL_MS = 5_000;
+/** A tab nobody is looking at, and the longest wait while Hyperliquid refuses (429). */
+const SLOW_MS = 30_000;
 
 function createFeed(isTestnet: boolean) {
   const info = new InfoClient({ transport: new HttpTransport({ isTestnet, timeout: 10_000 }) });
@@ -22,6 +24,7 @@ function createFeed(isTestnet: boolean) {
   const listeners = new Set<() => void>();
   let timer: ReturnType<typeof setTimeout> | null = null;
   let inflight = false;
+  let failures = 0;
 
   async function poll() {
     if (inflight) return;
@@ -32,14 +35,27 @@ function createFeed(isTestnet: boolean) {
         info.allMids(),
         ...HL_EXTRA_DEXES.map((dex) => info.allMids({ dex }).catch(() => ({}))),
       ]);
-      mids = Object.assign({}, main, ...extra);
+      failures = 0;
+      mids = Object.assign({}, mids, main, ...extra);
       for (const listener of listeners) listener();
     } catch {
       // Keep the last prices if Hyperliquid is unreachable.
+      failures += 1;
     } finally {
       inflight = false;
-      timer = listeners.size > 0 ? setTimeout(poll, POLL_MS) : null;
+      const wait = document.hidden ? SLOW_MS : Math.min(POLL_MS * 2 ** failures, SLOW_MS);
+      timer = listeners.size > 0 ? setTimeout(poll, wait) : null;
     }
+  }
+
+  // Back on the tab: fresh prices now, not at the end of the slow wait.
+  if (typeof document !== "undefined") {
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden || !timer || failures) return;
+      clearTimeout(timer);
+      timer = null;
+      void poll();
+    });
   }
 
   return {
@@ -58,9 +74,12 @@ function createFeed(isTestnet: boolean) {
   };
 }
 
+const DISPLAY_TESTNET = import.meta.env.VITE_HL_TESTNET === "1";
+const display = createFeed(DISPLAY_TESTNET);
+/** Usually the same network, so one feed serves both. */
 const feeds: Record<Network, ReturnType<typeof createFeed>> = {
-  display: createFeed(import.meta.env.VITE_HL_TESTNET === "1"),
-  trade: createFeed(HL_TRADE_TESTNET),
+  display,
+  trade: HL_TRADE_TESTNET === DISPLAY_TESTNET ? display : createFeed(HL_TRADE_TESTNET),
 };
 
 function midOf(mids: Record<string, string>, coin: string): number | null {

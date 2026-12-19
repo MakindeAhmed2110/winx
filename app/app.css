@@ -8006,7 +8006,10 @@ button.markets-head-cell:hover span {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 0 10px;
+  /* Trimmed text still draws past its box ("$", commas): leave it room, and
+     take the room back so nothing moves. */
+  margin: -4px 0;
+  padding: 4px 10px;
   overflow: hidden;
 }
 
@@ -8048,7 +8051,9 @@ button.markets-head-cell:hover span {
 
 .flow-amount-value {
   min-width: 0;
-  padding: 0;
+  /* Room for the parts of "$" and "," outside the trimmed box, as in .flow-title. */
+  margin: -10px -2px;
+  padding: 10px 2px;
   overflow: hidden;
   border: 0;
   background: transparent;
@@ -8064,6 +8069,32 @@ button.markets-head-cell:hover span {
 
 .flow-amount-value span {
   display: block;
+}
+
+.flow-amount-value.is-empty span {
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.flow-caret {
+  display: inline-block;
+  width: 2px;
+  height: 0.8em;
+  margin: 0 2px 0 4px;
+  background: #fff;
+  vertical-align: -0.04em;
+  animation: flow-caret 1.1s steps(1) infinite;
+}
+
+@keyframes flow-caret {
+  50% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flow-caret {
+    animation: none;
+  }
 }
 
 .flow-swap {
@@ -11782,6 +11813,67 @@ html.is-resizing-x * {
 
 .order-deposit-prompt:hover {
   background: rgba(47, 214, 167, 0.14);
+}
+
+/* Private orders: shielded amounts to trade with (ShieldedPicker). */
+.shielded-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12px;
+  letter-spacing: -0.24px;
+  line-height: 1.35;
+}
+
+.shielded-pick.is-inset {
+  padding: 0 10px;
+}
+
+.shielded-pick-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.shielded-pick-row > span {
+  margin-right: 4px;
+  text-transform: uppercase;
+}
+
+.shielded-pick-row > span,
+.shielded-pick p {
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.shielded-pick p {
+  margin: 0;
+}
+
+.shielded-pick button {
+  padding: 6px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.05);
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.shielded-pick button:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.shielded-pick button.is-on {
+  border-color: #fff;
+  background: #fff;
+  color: #000;
+}
+
+@media (max-width: 1023.98px) {
+  .shielded-pick button {
+    padding: 9px 12px;
+  }
 }
 
 /* One balance (BalanceSplit): a single dollar total. */
