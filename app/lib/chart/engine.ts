@@ -43,9 +43,10 @@ export type Plan = {
   tpUsd: number | null;
   slUsd: number | null;
   liqUsd: number | null;
-  /** The result at the current price, tagged on its line (Figma "PnL"). */
-  pnlUsd: number | null;
 };
+
+/** An open position in this market: its PnL shows once the trade is made. */
+export type Held = { entry: number; pnlUsd: number };
 
 type Window = { min: number; max: number };
 type View = { from: number; to: number };
@@ -136,6 +137,7 @@ export class ChartEngine {
   private appear = 1;
   private cursor: Point | null = null;
   private plan: Plan | null = null;
+  private held: Held | null = null;
   private picking = false;
   private draggable = false;
   private decimals = 2;
@@ -226,6 +228,11 @@ export class ChartEngine {
 
   setPlan(plan: Plan | null) {
     this.plan = plan;
+    this.kick();
+  }
+
+  setHeld(held: Held | null) {
+    this.held = held;
     this.kick();
   }
 
@@ -581,6 +588,7 @@ export class ChartEngine {
     ctx.rect(0, 0, plotW, plotH);
     ctx.clip();
     this.drawPlanBoxes();
+    this.drawHeldBand();
     this.drawCandles();
     ctx.restore();
 
@@ -612,7 +620,7 @@ export class ChartEngine {
     const y = this.yOf(close);
     if (y >= 0 && y <= plotH) {
       this.dashed(y, "rgba(255,255,255,0.5)");
-      const pnl = this.plan?.pnlUsd;
+      const pnl = this.held?.pnlUsd;
       labels.push({
         y,
         pill: [close.toFixed(digits), "#ffffff", "#000000"],
@@ -716,23 +724,32 @@ export class ChartEngine {
     };
     box(plan.tp, GREEN, 0.1, 0.01, 0.25, 25);
     box(plan.sl ?? plan.liq, RED, 0.1, 0.01, 0.65, 14);
-    // The result so far: entry to the current price, brightest at the price.
-    if (plan.entry != null) {
-      const now = this.yOf(this.shownClose!);
-      const h = Math.abs(now - entry);
-      if (h >= 0.5) {
-        const rgb = (plan.pnlUsd ?? 0) >= 0 ? GREEN : RED;
-        const g = ctx.createLinearGradient(0, entry, 0, now);
-        g.addColorStop(0, `rgba(${rgb},0.15)`);
-        g.addColorStop(0.2, `rgba(${rgb},0.28)`);
-        g.addColorStop(0.8, `rgba(${rgb},0.39)`);
-        g.addColorStop(1, `rgba(${rgb},0.6)`);
-        ctx.fillStyle = g;
-        ctx.fillRect(x, Math.min(entry, now), W, h);
-      }
-    }
     ctx.fillStyle = "rgba(255,255,255,0.5)";
     ctx.fillRect(x, entry - 0.25, W, 0.5);
+  }
+
+  /**
+   * An open position's result so far: a band from its entry to the current
+   * price, brightest at the price, green in profit and red in loss.
+   */
+  private drawHeldBand() {
+    const { held, ctx } = this;
+    if (!held || !this.bars.length) return;
+    const entry = this.yOf(held.entry);
+    const now = this.yOf(this.shownClose!);
+    const h = Math.abs(now - entry);
+    if (h >= 0.5) {
+      const rgb = held.pnlUsd >= 0 ? "15,237,191" : "246,61,109";
+      const g = ctx.createLinearGradient(0, entry, 0, now);
+      g.addColorStop(0, `rgba(${rgb},0.15)`);
+      g.addColorStop(0.2, `rgba(${rgb},0.28)`);
+      g.addColorStop(0.8, `rgba(${rgb},0.39)`);
+      g.addColorStop(1, `rgba(${rgb},0.6)`);
+      ctx.fillStyle = g;
+      ctx.fillRect(0, Math.min(entry, now), this.plotW, h);
+    }
+    ctx.fillStyle = "rgba(255,255,255,0.5)";
+    ctx.fillRect(0, entry - 0.25, this.plotW, 0.5);
   }
 
   /** A CSS-style inset shadow: the glow of a stroke just outside the box, clipped to it. */

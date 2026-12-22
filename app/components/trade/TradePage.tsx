@@ -1,10 +1,12 @@
 import { useEffect, useLayoutEffect, useState, useRef, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
+import { formatUnits } from "viem";
 import { useLocation, useNavigate } from "react-router";
 import { usePrivyStatus } from "../auth/privy-status";
 import { PrivyAddressSync } from "../../hooks/useSessionAddress";
 import { holdOtherMarks } from "../../hooks/use-live-mark";
 import { useTradeDesk } from "../../hooks/useTradeDesk";
+import { markets } from "../../lib/config";
 import { PageReadyProvider, usePageReadyGate } from "../../lib/page-ready";
 import { useTabActive } from "../../lib/tab-alive";
 import { useMediaQuery } from "../../lib/use-media-query";
@@ -81,6 +83,17 @@ type MobilePane = "chart" | "book" | "trades";
  */
 export function TradePage() {
   const desk = useTradeDesk();
+  // The open position in this market (the newest), for the chart's PnL.
+  const heldPosition = (() => {
+    const id = markets[desk.marketKey]?.id;
+    const p = desk.positions.filter((x) => x.marketId === id).at(-1);
+    if (!p) return null;
+    return {
+      isLong: p.isLong,
+      entry: Number(p.entryPrice) / 1e8,
+      notional: Number(formatUnits(BigInt(p.size), 6)),
+    };
+  })();
   const venue = useVenue();
   const location = useLocation();
   const navigate = useNavigate();
@@ -265,6 +278,7 @@ export function TradePage() {
                             marginUsd: Number(desk.sizeUsd) || 0,
                             markUsd: desk.markUsd,
                             leverage: desk.leverage,
+                            position: heldPosition,
                             // The chart's picks and drags fill in the order form, live.
                             onEntry: (price) => {
                               desk.setLimitPrice(String(price));

@@ -5,7 +5,7 @@ import { useLiveMark } from "../../hooks/use-live-mark";
 import { useRhQuote } from "../../hooks/useRhQuote";
 import { useCandles } from "../../hooks/useCandles";
 import { INTERVAL_MS, RANGE_IDS, resolveRange, type Bar, type ChartRange } from "../../lib/chart/candles";
-import { ChartEngine, type DragLevel, type Plan } from "../../lib/chart/engine";
+import { ChartEngine, type DragLevel, type Held, type Plan } from "../../lib/chart/engine";
 import { hlCoinsFor } from "../../lib/hyperliquid/client";
 import { useReportReady } from "../../lib/page-ready";
 
@@ -21,6 +21,8 @@ export type ChartOrder = {
   /** The desk's own mark, when no live price is in yet. */
   markUsd: number | null;
   leverage: number;
+  /** The open position in this market, if any: its PnL shows on the chart. */
+  position: { isLong: boolean; entry: number; notional: number } | null;
   /** Picked on the chart: makes the order a limit order at this price. */
   onEntry: (price: number) => void;
   /** Picked or dragged on the chart; null clears it. */
@@ -143,11 +145,17 @@ export function TradingChart({
       tpUsd: result(tp),
       slUsd: result(sl),
       liqUsd: sl == null && order.marginUsd > 0 ? -order.marginUsd : null,
-      // A market order starts at the price, so nothing yet.
-      pnlUsd: notional > 0 ? (result(mark) ?? 0) : null,
     };
   }, [stage, mark, order.isLong, order.entry, order.tp, order.sl, order.marginUsd, order.leverage]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => engine.current?.setPlan(plan), [plan]);
+  // PnL only once the trade is made: the open position's result at the price.
+  const pos = order.position;
+  const held = useMemo<Held | null>(() => {
+    if (!pos || !(pos.entry > 0) || !mark) return null;
+    const d = pos.isLong ? 1 : -1;
+    return { entry: pos.entry, pnlUsd: (d * (mark - pos.entry) * pos.notional) / pos.entry };
+  }, [pos?.isLong, pos?.entry, pos?.notional, mark]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => engine.current?.setHeld(held), [held]);
   useEffect(() => {
     engine.current?.setPicking(stage === "entry" || stage === "tp");
     engine.current?.setDraggable(stage === "set");
