@@ -2,6 +2,18 @@
 
 Backend and integration changes, newest first.
 
+## 2026-12-22 — Landing "One Desk, Every Screen" cards updated from Figma
+
+The two device cards now follow Figma frame 1259:211487. "Clear Desktop
+Version" is renamed to "Browser Version" and shows the laptop browser with a
+phone in front. "Mobile Version" has a white "Coming soon" badge next to its
+title and shows a phone home screen with the Winx app icon, in place of the
+old grey "Coming soon" box. Both visuals are cut from the Figma render
+(`public/landing/device-browser.webp`, `device-mobile.webp`), with the text
+area cleared so the copy sits on top as real text. The Lorem ipsum is
+replaced with Winx copy. Checked at 1440px (cards 731x466 and 469x466,
+matching the frame) and 375px (copy above, picture below).
+
 ## 2026-12-22 — The market on screen connects first
 
 On a first visit the order book and trades on screen connected last, behind the

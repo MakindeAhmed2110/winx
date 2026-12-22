@@ -655,34 +655,38 @@ export function StockLanding() {
           <h2>One Desk, Every Screen</h2>
         </div>
         <div className="sl-duo">
-          <article className="sl-card sl-duo-wide">
+          <article className="sl-card sl-duo-wide sl-device">
             <div className="sl-card-copy sl-card-copy--wide">
-              <h3>Clear Desktop Version</h3>
+              <h3>Browser Version</h3>
               <p>
-                Chart, book, order form and positions side by side, laid out for
-                a wide screen. Open it in any browser, connect a wallet and
-                trade.
+                The full desk in any browser, laptop or phone: chart, book,
+                order form and positions. Nothing to install, just connect a
+                wallet.
               </p>
             </div>
             <img
-              src="/landing/desk-preview.webp"
-              alt="Winx desktop trading screen"
+              src="/landing/device-browser.webp"
+              alt="Winx trading screen on a laptop browser and on a phone"
               loading="lazy"
-              className="sl-duo-art"
+              className="sl-device-art sl-device-art--browser"
             />
           </article>
-          <article className="sl-card sl-duo-narrow">
+          <article className="sl-card sl-device">
             <div className="sl-card-copy sl-card-copy--wide">
-              <h3>Mobile Version</h3>
+              <h3 className="sl-device-title">
+                Mobile Version <span className="sl-badge">Coming soon</span>
+              </h3>
               <p>
-                A phone layout of the website is on the way, with the chart,
-                order form and positions sized for one hand. No app to install:
-                just open Winx in your browser.
+                A Winx app for your home screen is on the way: the same private
+                desk, sized for one hand, with your positions a tap away.
               </p>
             </div>
-            <div className="sl-soon">
-              <span>Coming soon</span>
-            </div>
+            <img
+              src="/landing/device-mobile.webp"
+              alt="Winx app icon on a phone home screen"
+              loading="lazy"
+              className="sl-device-art sl-device-art--mobile"
+            />
           </article>
         </div>
       </section>

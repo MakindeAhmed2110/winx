@@ -901,6 +901,49 @@
   filter: drop-shadow(0 0.03em 0 rgba(255, 255, 255, 0.35));
 }
 
+/* Devices: Browser Version and Mobile Version (Figma 1259:211487).
+   The visuals are cut from the Figma render; the copy sits on top. */
+.sl-device {
+  min-height: 466px;
+  background: #030303;
+}
+
+.sl-device-art {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+.sl-device-art--browser {
+  object-position: right bottom;
+}
+
+.sl-device-art--mobile {
+  object-position: center bottom;
+}
+
+.sl-device-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.sl-badge {
+  padding: 3px 10px;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.2;
+  text-transform: uppercase;
+  color: #030303;
+  background: #f6f8f8;
+}
+
 /* Coming soon box */
 .sl-soon {
   display: grid;
@@ -1164,6 +1207,13 @@
 
   .sl-duo > .sl-card {
     min-height: 0;
+  }
+
+  .sl-device-art {
+    position: relative;
+    inset: auto;
+    height: auto;
+    margin-top: -12%;
   }
 
   .sl-pill {
