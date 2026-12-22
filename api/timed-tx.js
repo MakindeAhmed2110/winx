@@ -31281,6 +31281,20 @@ function loadTraderPrivateKey() {
 
 // server/winks-fee.ts
 init_esm2();
+
+// server/chain-timing.ts
+var RECEIPT_POLL = { pollingInterval: 250 };
+async function afterResponse(label, work) {
+  const task = work().catch((error) => {
+    console.info(`${label} skipped`, error instanceof Error ? error.message.split("\n")[0] : "failed");
+  });
+  const holder = globalThis[/* @__PURE__ */ Symbol.for("@vercel/request-context")];
+  const context = holder?.get?.();
+  if (context?.waitUntil) context.waitUntil(task);
+  else if (process.env.VERCEL) await task;
+}
+
+// server/winks-fee.ts
 var USDG = "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168";
 var RPC = process.env.VITE_RPC_URL || process.env.RPC_URL || "https://rpc.mainnet.chain.robinhood.com";
 var PROOF_GAS = 1600000n;
@@ -31316,7 +31330,7 @@ var permitAbi = [
   }
 ];
 function client() {
-  return createPublicClient({ transport: http(RPC, { timeout: 12e3 }) });
+  return createPublicClient({ ...RECEIPT_POLL, transport: http(RPC, { timeout: 12e3 }) });
 }
 var cachedFee = null;
 async function minimumWinksFee() {
@@ -31356,19 +31370,23 @@ async function takeWinksFee(fee, minimum) {
     rpcUrls: { default: { http: [RPC] } }
   });
   const wallet = createWalletClient2({ account, chain: chain2, transport: http(RPC, { timeout: 12e3 }) });
-  const permitHash = await wallet.writeContract({
-    address: USDG,
-    abi: permitAbi,
-    functionName: "permit",
-    args: [fee.owner, account.address, fee.value, fee.deadline, fee.v, fee.r, fee.s]
-  });
+  const permitHash = await withFaucetSenderLock(
+    () => wallet.writeContract({
+      address: USDG,
+      abi: permitAbi,
+      functionName: "permit",
+      args: [fee.owner, account.address, fee.value, fee.deadline, fee.v, fee.r, fee.s]
+    })
+  );
   await publicClient.waitForTransactionReceipt({ hash: permitHash });
-  const pull = await wallet.writeContract({
-    address: USDG,
-    abi: permitAbi,
-    functionName: "transferFrom",
-    args: [fee.owner, account.address, fee.value]
-  });
+  const pull = await withFaucetSenderLock(
+    () => wallet.writeContract({
+      address: USDG,
+      abi: permitAbi,
+      functionName: "transferFrom",
+      args: [fee.owner, account.address, fee.value]
+    })
+  );
   const receipt = await publicClient.waitForTransactionReceipt({ hash: pull });
   if (receipt.status !== "success") throw new Error("The Winx fee was not paid. Nothing was sent.");
   return pull;
@@ -31449,7 +31467,7 @@ async function refillWinksEth(usdgRaw) {
     nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
     rpcUrls: { default: { http: [RPC2] } }
   });
-  const publicClient = createPublicClient({ transport: http(RPC2, { timeout: 2e4 }) });
+  const publicClient = createPublicClient({ ...RECEIPT_POLL, transport: http(RPC2, { timeout: 2e4 }) });
   const wallet = createWalletClient({ account, chain: chain2, transport: http(RPC2, { timeout: 2e4 }) });
   const spender = step.estimate?.approvalAddress;
   if (spender) {
@@ -31468,31 +31486,36 @@ async function refillWinksEth(usdgRaw) {
       args: [account.address, spender]
     });
     if (allowance < usdgRaw) {
-      const approval = await wallet.writeContract({
-        address: USDG2,
-        abi: [
-          {
-            type: "function",
-            name: "approve",
-            stateMutability: "nonpayable",
-            inputs: [{ type: "address" }, { type: "uint256" }],
-            outputs: [{ type: "bool" }]
-          }
-        ],
-        functionName: "approve",
-        args: [spender, usdgRaw]
-      });
+      const approval = await withFaucetSenderLock(
+        () => wallet.writeContract({
+          address: USDG2,
+          abi: [
+            {
+              type: "function",
+              name: "approve",
+              stateMutability: "nonpayable",
+              inputs: [{ type: "address" }, { type: "uint256" }],
+              outputs: [{ type: "bool" }]
+            }
+          ],
+          functionName: "approve",
+          args: [spender, usdgRaw]
+        })
+      );
       await publicClient.waitForTransactionReceipt({ hash: approval });
     }
   }
-  const hash3 = await wallet.sendTransaction({
-    account,
-    chain: chain2,
-    to: tx.to,
-    data: tx.data,
-    value: BigInt(tx.value || "0"),
-    gas: tx.gasLimit ? BigInt(tx.gasLimit) : void 0
-  });
+  const { to, data } = tx;
+  const hash3 = await withFaucetSenderLock(
+    () => wallet.sendTransaction({
+      account,
+      chain: chain2,
+      to,
+      data,
+      value: BigInt(tx.value || "0"),
+      gas: tx.gasLimit ? BigInt(tx.gasLimit) : void 0
+    })
+  );
   const receipt = await publicClient.waitForTransactionReceipt({ hash: hash3, timeout: 4e4 });
   if (receipt.status !== "success") throw new Error("Buying the ETH back failed.");
   console.info(`[winks] refilled ${out} wei ${hash3}`);
@@ -31539,6 +31562,7 @@ function traderAccount() {
 function chainClient() {
   return createPublicClient({
     chain,
+    ...RECEIPT_POLL,
     transport: http(RPC3, { batch: false, timeout: 8e3 }),
     cacheTime: 0
   });
@@ -31713,9 +31737,7 @@ async function relayOpenWithWinksFee(data, fee) {
   try {
     const sent = await sendRelayedOpen(data);
     if (!sent.ok) throw new Error("The order did not land.");
-    await refillWinksEth(fee.value).catch((error) => {
-      console.info("[winks] refill skipped", error instanceof Error ? error.message.split("\n")[0] : "failed");
-    });
+    await afterResponse("[winks] refill", () => refillWinksEth(fee.value));
     return sent;
   } catch (error) {
     await refundWinksFee(fee.owner, fee.value).catch(() => void 0);
@@ -31739,9 +31761,7 @@ async function relayCoveredOpen(data, claim) {
 }
 async function collectCoveredFees(fee) {
   const left = await payFees(fee.owner, fee.value, () => takeWinksFee(fee, 1n));
-  await refillWinksEth(fee.value).catch((error) => {
-    console.info("[winks] refill skipped", error instanceof Error ? error.message.split("\n")[0] : "failed");
-  });
+  await afterResponse("[winks] refill", () => refillWinksEth(fee.value));
   return left;
 }
 

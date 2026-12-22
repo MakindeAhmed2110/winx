@@ -2,6 +2,34 @@
 
 Backend and integration changes, newest first.
 
+## 2026-12-22 — Faster orders
+
+Measured first: 17 real Private orders took a median 12 s from the deposit to
+the open landing on chain.
+- **Server waits.** The server's chain settings had no block time, so viem looked
+  for a receipt every 4 s. A relayed Private order waits four times (price, fee
+  permit, fee, open). Now every 250 ms (`server/chain-timing.ts`).
+- **Fee swap-back** (USDG to ETH for the relayer) runs after the answer is sent,
+  through Vercel's `waitUntil`; where that isn't available it is awaited as
+  before. Relayer sends in winks-fee and winks-refill now take turns, so two
+  can't share a nonce within one server.
+- **Private order steps overlap.** The price is published while the deposit
+  confirms, the fee and relayer are read while the proof is made, the vault tree
+  is read once, and the change note and liquidation handoff no longer hold up
+  the result. The price check right before sending is unchanged.
+- **Proof files** (shield and open, 5.4 MB) download in the background in Private
+  mode, plus close with a position open. Not with the browser's data saver on.
+  Their address carries a fingerprint, so browsers can keep them for good.
+- **One hasher per visit** instead of one per proof (0.8 s each).
+- **Public:** the leverage call is skipped when Hyperliquid's live feed said less
+  than 8 s ago that the same isolated leverage is already set
+  (`lib/hyperliquid/saved-leverage.ts`). Otherwise it is set as before.
+- **Money moves:** arrival is checked after 1 s, not 3 s.
+- Tested on a local copy of the chain with real contracts and proofs: a full
+  relayed order went from 39.7 s to 10.7-10.9 s, and the position was on chain
+  each time. The copy makes blocks 4x slower than the real chain, so the live
+  saving will differ. Not yet run with real money.
+
 ## 2026-12-22 — Landing "One Desk, Every Screen" cards updated from Figma
 
 The two device cards now follow Figma frame 1259:211487. "Clear Desktop

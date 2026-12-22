@@ -87,6 +87,7 @@ import {
   proveOpen,
   proveShield,
   proveUnshield,
+  warmCircuits,
 } from "../lib/privacy/prove";
 import { clearAutoUnshield, setAutoUnshield } from "../lib/auto-unshield";
 import { findTradingNote, noteBits, tradableNotes } from "../lib/privacy/tradable";
@@ -94,7 +95,7 @@ import { appendLeafAfterInsert, resyncVaultLeaves } from "../lib/privacy/vaultSy
 import { requestKeeperMarkSync, requestServerMarkSync, settlementUpdatedAt, syncAggregatorMarks } from "../lib/syncMarks";
 import { loadOwedFees, payOwedFees, sendCoveredOpen, tabIsFull, TabFullError } from "../lib/fee-tab";
 import { loadWinksRelayer, sendRelayedOpen, sendTimedClose, sendWinksOpen } from "../lib/timed-tx";
-import { quoteWinksFee, WINKS_PERMIT_DOMAIN, WINKS_PERMIT_TYPES, winksNonce } from "../lib/winks-fee";
+import { loadWinksOffer, WINKS_PERMIT_DOMAIN, WINKS_PERMIT_TYPES, winksNonce } from "../lib/winks-fee";
 import { useDemoDesk } from "./useDemoDesk";
 import { useHyperliquidDesk } from "./useHyperliquidDesk";
 import { useOneBalance } from "./useOneBalance";
@@ -112,6 +113,8 @@ const CLOSE_GAS = 1_600_000n;
 /** A USDG approve uses ~50k gas; the cap is what the wallet reserves ETH for. */
 const APPROVE_GAS = 100_000n;
 const PROOF_GAS = 1_600_000n;
+/** Blocks come every ~250 ms: don't wait longer than that to look for a receipt. */
+const RECEIPT_POLL_MS = 250;
 
 /**
  * Robinhood mainnet gas is ~0.02 gwei. Before signing, a wallet checks it
@@ -526,9 +529,17 @@ export function useTradeDesk() {
   const wantsProver = privateUpkeep || limitOrders.length > 0;
   useEffect(() => {
     if (!wantsProver) return;
-    const timer = window.setTimeout(() => void loadProver().catch(() => undefined), 3_000);
+    // Then the proof files themselves, for opening and, with a position open,
+    // for closing. They stay in the browser's cache for later visits.
+    const timer = window.setTimeout(
+      () =>
+        void loadProver()
+          .then(() => warmCircuits(positions.length > 0 ? ["close", "shield", "open"] : ["shield", "open"]))
+          .catch(() => undefined),
+      3_000,
+    );
     return () => window.clearTimeout(timer);
-  }, [wantsProver]);
+  }, [wantsProver, positions.length > 0]); // eslint-disable-line react-hooks/exhaustive-deps
   const [ethDisplay, setEthDisplay] = useState("—");
   const [bottomTab, setBottomTab] = useState<
     "positions" | "balances" | "notes" | "orders" | "history" | "orderHistory"
@@ -1671,7 +1682,9 @@ export function useTradeDesk() {
 
       await loadProver();
       // Shield proof does not need the mark. Start it while the feed check runs.
-      const markReady = refreshSettlementMark(market.id);
+      // Money that is already shielded skips both: only the final price matters then.
+      const markReady = reusable ? null : refreshSettlementMark(market.id);
+      markReady?.catch(() => undefined);
       const shieldProof = reusable
         ? null
         : proveShield({
@@ -1680,23 +1693,37 @@ export function useTradeDesk() {
             ownerAddress: address,
           });
 
+      // These don't depend on each other, so they run while the proof is made.
+      const feedReady = engineSettlementFeed(publicClient, market.id);
+      const allowanceReady = reusable
+        ? null
+        : publicClient.readContract({
+            address: addresses.usdw,
+            abi: erc20Abi,
+            functionName: "allowance",
+            args: [address, addresses.vault],
+          });
+      allowanceReady?.catch(() => undefined);
+      // The price the order opens at, published while the deposit confirms.
+      let priced: Promise<void>;
+      const publishPrice = () => {
+        const sent = requestServerMarkSync(market.id, { force: true });
+        sent.catch(() => undefined);
+        return sent;
+      };
+
       if (reusable) {
         openCommitment = reusable.commitment;
         shieldConfirmed = true;
         setStatus({ kind: "work", text: SHOW_CURRENCY ? "1/3 Using shielded USDG…" : "1/3 Using shielded funds…" });
-        await markReady;
+        priced = publishPrice();
       } else {
         setStatus({ kind: "work", text: "Proving shield…" });
         const shielded = await shieldProof;
         await markReady;
         if (!shielded) throw new Error("Shield proof failed");
 
-        const allowance = await publicClient.readContract({
-          address: addresses.usdw,
-          abi: erc20Abi,
-          functionName: "allowance",
-          args: [address, addresses.vault],
-        });
+        const allowance = (await allowanceReady) ?? 0n;
         if (allowance < noteAmount) {
           setStatus({ kind: "work", text: SHOW_CURRENCY ? "Approve USDG once for the vault…" : "Approve once for the vault…" });
           const ah = await writeContractAsync({
@@ -1707,7 +1734,7 @@ export function useTradeDesk() {
             gas: APPROVE_GAS,
             args: [addresses.vault, maxUint256],
           });
-          await publicClient.waitForTransactionReceipt({ hash: ah });
+          await publicClient.waitForTransactionReceipt({ hash: ah, pollingInterval: RECEIPT_POLL_MS });
         }
 
         addNote({
@@ -1738,7 +1765,11 @@ export function useTradeDesk() {
             },
           ],
         });
-        const shieldReceipt = await publicClient.waitForTransactionReceipt({ hash: shieldHash });
+        priced = publishPrice();
+        const shieldReceipt = await publicClient.waitForTransactionReceipt({
+          hash: shieldHash,
+          pollingInterval: RECEIPT_POLL_MS,
+        });
         if (shieldReceipt.status === "reverted") throw new Error("Shield transaction reverted");
         shieldConfirmed = true;
         openCommitment = shielded.noteCommitment;
@@ -1748,7 +1779,12 @@ export function useTradeDesk() {
         kind: "work",
         text: "Proving open…",
       });
-      await appendLeafAfterInsert(publicClient, openCommitment);
+      // The first proof uses this tree; a retry reads it again.
+      const [firstTree] = await Promise.all([resyncVaultLeaves(publicClient, openCommitment), refetchUsdw()]);
+      confirmNote(
+        openCommitment,
+        firstTree.leaves.findIndex((c) => c.toLowerCase() === openCommitment.toLowerCase()),
+      );
       const syncedNote = loadStore().notes.find(
         (n) => n.commitment.toLowerCase() === openCommitment.toLowerCase(),
       );
@@ -1756,18 +1792,18 @@ export function useTradeDesk() {
         throw new Error("Shielded note missing after vault sync — retry place order");
       }
       refreshLocal();
-      await refetchUsdw();
 
       // open() reverts PriceMismatch unless the proof's mark equals the oracle
-      // in the inclusion block. Publish the live book after the shield, then
-      // prove against that print. Discard the proof if it moves again.
+      // in the inclusion block. The live book is published once the shield is
+      // sent; prove against that print. Discard the proof if it moves again.
       let provedOpen: Awaited<ReturnType<typeof proveOpen>> | null = null;
       let lastOpenErr: unknown;
-      const openFeed = await engineSettlementFeed(publicClient, market.id);
+      const openFeed = await feedReady;
+      let offerReady: ReturnType<typeof loadWinksOffer> | null = null;
 
       for (let attempt = 1; attempt <= 4 && !provedOpen; attempt++) {
         setStatus({ kind: "work", text: "Publishing the live price…" });
-        await requestServerMarkSync(market.id, { force: true });
+        await (attempt === 1 ? priced : publishPrice());
         const [fresh, marketRow, tree, openedBlock] = await Promise.all([
           publicClient.readContract({
             address: addresses.oracle,
@@ -1781,7 +1817,7 @@ export function useTradeDesk() {
             functionName: "markets",
             args: [market.id],
           }),
-          resyncVaultLeaves(publicClient, openCommitment),
+          attempt === 1 ? firstTree : resyncVaultLeaves(publicClient, openCommitment),
           publicClient.getBlock(),
         ]);
         const openMark = oraclePrice(fresh);
@@ -1792,6 +1828,9 @@ export function useTradeDesk() {
         const openedAt = openedBlock.timestamp;
 
         setStatus({ kind: "work", text: "Proving open at the live mark…" });
+        // Who sends it and the fee, asked for while the proof is made. Fresh
+        // each time: the server refuses a fee that is out of date.
+        offerReady = loadWinksOffer();
         const proved = await proveOpen({
           engine: addresses.engine,
           ownerAddress: address,
@@ -1862,9 +1901,10 @@ export function useTradeDesk() {
       ] as const;
       const openData = encodeFunctionData({ abi: engineAbi, functionName: "open", args: openArgs });
       let hash: `0x${string}`;
-      const relayer = await loadWinksRelayer();
-      if (relayer && walletClient && address) {
-        const fee = await quoteWinksFee();
+      const offer = await (offerReady ?? loadWinksOffer());
+      if (offer && walletClient && address) {
+        const { relayer } = offer;
+        const fee = offer.fee();
         const ready = provedOpen;
         const payNow = async () => {
           setStatus({ kind: "work", text: "Confirm the Winx fee." });
@@ -1902,7 +1942,7 @@ export function useTradeDesk() {
           args: openArgs,
         });
       }
-      const openReceipt = await publicClient.waitForTransactionReceipt({ hash });
+      const openReceipt = await publicClient.waitForTransactionReceipt({ hash, pollingInterval: RECEIPT_POLL_MS });
       if (openReceipt.status === "reverted") {
         throw new Error("The price moved before the order landed.");
       }
@@ -1920,12 +1960,10 @@ export function useTradeDesk() {
           pending: true,
           createdAt: Date.now(),
         });
-        try {
-          const changeIdx = await appendLeafAfterInsert(publicClient, proved.changeNoteCommitment);
-          confirmNote(proved.changeNoteCommitment, changeIdx);
-        } catch {
-          confirmNote(proved.changeNoteCommitment);
-        }
+        // The order is open: finding the change's place in the vault can follow.
+        void appendLeafAfterInsert(publicClient, proved.changeNoteCommitment)
+          .catch(() => confirmNote(proved.changeNoteCommitment))
+          .finally(() => refreshLocal());
       }
       addPosition({
         commitment: proved.positionCommitment,
@@ -1947,23 +1985,20 @@ export function useTradeDesk() {
       setStopLossPrice("");
       refreshLocal();
 
-      try {
-        await handoffPosition({
-          commitment: proved.positionCommitment,
-          marketId: market.id,
-          isLong,
-          leverage: Number(lev),
-          size: size.toString(),
-          entryPrice: proved.markPrice.toString(),
-          posBlinding: proved.posBlinding.toString(),
-          openedAt: proved.openedAt.toString(),
-          owner: addressToOwner(address).toString(),
-          fundingIndexEntry: proved.fundingIndex.toString(),
-          collateralId: 1,
-        });
-      } catch {
-        // Optional liquidation handoff — ignore if unset.
-      }
+      // Optional liquidation handoff: nothing here waits for it.
+      void handoffPosition({
+        commitment: proved.positionCommitment,
+        marketId: market.id,
+        isLong,
+        leverage: Number(lev),
+        size: size.toString(),
+        entryPrice: proved.markPrice.toString(),
+        posBlinding: proved.posBlinding.toString(),
+        openedAt: proved.openedAt.toString(),
+        owner: addressToOwner(address).toString(),
+        fundingIndexEntry: proved.fundingIndex.toString(),
+        collateralId: 1,
+      }).catch(() => undefined);
 
       setStatus({
         kind: "ok",

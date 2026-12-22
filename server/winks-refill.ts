@@ -1,6 +1,8 @@
 import { createPublicClient, createWalletClient, defineChain, http, type Address } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { loadFaucetPrivateKey } from "./faucet-key.ts";
+import { RECEIPT_POLL } from "./chain-timing.ts";
+import { withFaucetSenderLock } from "./faucet.server.ts";
 
 const RPC = process.env.VITE_RPC_URL || process.env.RPC_URL || "https://rpc.mainnet.chain.robinhood.com";
 const USDG = "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168";
@@ -56,7 +58,7 @@ export async function refillWinksEth(usdgRaw: bigint) {
     nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
     rpcUrls: { default: { http: [RPC] } },
   });
-  const publicClient = createPublicClient({ transport: http(RPC, { timeout: 20_000 }) });
+  const publicClient = createPublicClient({ ...RECEIPT_POLL, transport: http(RPC, { timeout: 20_000 }) });
   const wallet = createWalletClient({ account, chain, transport: http(RPC, { timeout: 20_000 }) });
   const spender = step.estimate?.approvalAddress as Address | undefined;
   if (spender) {
@@ -75,31 +77,36 @@ export async function refillWinksEth(usdgRaw: bigint) {
       args: [account.address, spender],
     });
     if (allowance < usdgRaw) {
-      const approval = await wallet.writeContract({
-        address: USDG,
-        abi: [
-          {
-            type: "function",
-            name: "approve",
-            stateMutability: "nonpayable",
-            inputs: [{ type: "address" }, { type: "uint256" }],
-            outputs: [{ type: "bool" }],
-          },
-        ] as const,
-        functionName: "approve",
-        args: [spender, usdgRaw],
-      });
+      const approval = await withFaucetSenderLock(() =>
+        wallet.writeContract({
+          address: USDG,
+          abi: [
+            {
+              type: "function",
+              name: "approve",
+              stateMutability: "nonpayable",
+              inputs: [{ type: "address" }, { type: "uint256" }],
+              outputs: [{ type: "bool" }],
+            },
+          ] as const,
+          functionName: "approve",
+          args: [spender, usdgRaw],
+        }),
+      );
       await publicClient.waitForTransactionReceipt({ hash: approval });
     }
   }
-  const hash = await wallet.sendTransaction({
-    account,
-    chain,
-    to: tx.to as Address,
-    data: tx.data as `0x${string}`,
-    value: BigInt(tx.value || "0"),
-    gas: tx.gasLimit ? BigInt(tx.gasLimit) : undefined,
-  });
+  const { to, data } = tx;
+  const hash = await withFaucetSenderLock(() =>
+    wallet.sendTransaction({
+      account,
+      chain,
+      to: to as Address,
+      data: data as `0x${string}`,
+      value: BigInt(tx.value || "0"),
+      gas: tx.gasLimit ? BigInt(tx.gasLimit) : undefined,
+    }),
+  );
   const receipt = await publicClient.waitForTransactionReceipt({ hash, timeout: 40_000 });
   if (receipt.status !== "success") throw new Error("Buying the ETH back failed.");
   console.info(`[winks] refilled ${out} wei ${hash}`);

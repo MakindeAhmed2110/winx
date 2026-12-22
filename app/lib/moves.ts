@@ -103,11 +103,12 @@ export function trackMove(move: PendingMove): Promise<void> {
   save(move);
   set({ landed: null, failed: null });
   const done = (async () => {
-    let delay = 3_000;
+    // Most transfers land within seconds: look early, then less and less often.
+    let delay = 1_000;
     for (;;) {
       await wait(delay);
       if (dropped.has(idOf(move))) throw new MoveFailed("The transaction reverted. Nothing was taken.");
-      delay = Math.min(delay + 2_000, Date.now() - move.at > 15 * 60_000 ? 60_000 : 15_000);
+      delay = Math.min(delay + 750, Date.now() - move.at > 15 * 60_000 ? 60_000 : 15_000);
       const { status, message } = await swapStatus(move, move).catch(() => ({
         status: "NOT_FOUND" as const,
         message: "",

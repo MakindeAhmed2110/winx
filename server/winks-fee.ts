@@ -1,6 +1,8 @@
 import { createPublicClient, http, parseEther, type Address, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { loadFaucetPrivateKey } from "./faucet-key.ts";
+import { RECEIPT_POLL } from "./chain-timing.ts";
+import { withFaucetSenderLock } from "./faucet.server.ts";
 
 const USDG = "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168" as const;
 
@@ -40,7 +42,7 @@ const permitAbi = [
 ] as const;
 
 function client() {
-  return createPublicClient({ transport: http(RPC, { timeout: 12_000 }) });
+  return createPublicClient({ ...RECEIPT_POLL, transport: http(RPC, { timeout: 12_000 }) });
 }
 
 let cachedFee: { at: number; raw: bigint } | null = null;
@@ -98,19 +100,25 @@ export async function takeWinksFee(fee: WinksPermit, minimum?: bigint): Promise<
     rpcUrls: { default: { http: [RPC] } },
   });
   const wallet = createWalletClient({ account, chain, transport: http(RPC, { timeout: 12_000 }) });
-  const permitHash = await wallet.writeContract({
-    address: USDG,
-    abi: permitAbi,
-    functionName: "permit",
-    args: [fee.owner, account.address, fee.value, fee.deadline, fee.v, fee.r, fee.s],
-  });
+  // The relayer also swaps earlier fees back in the background: take turns, so
+  // two transactions never get the same number.
+  const permitHash = await withFaucetSenderLock(() =>
+    wallet.writeContract({
+      address: USDG,
+      abi: permitAbi,
+      functionName: "permit",
+      args: [fee.owner, account.address, fee.value, fee.deadline, fee.v, fee.r, fee.s],
+    }),
+  );
   await publicClient.waitForTransactionReceipt({ hash: permitHash });
-  const pull = await wallet.writeContract({
-    address: USDG,
-    abi: permitAbi,
-    functionName: "transferFrom",
-    args: [fee.owner, account.address, fee.value],
-  });
+  const pull = await withFaucetSenderLock(() =>
+    wallet.writeContract({
+      address: USDG,
+      abi: permitAbi,
+      functionName: "transferFrom",
+      args: [fee.owner, account.address, fee.value],
+    }),
+  );
   const receipt = await publicClient.waitForTransactionReceipt({ hash: pull });
   if (receipt.status !== "success") throw new Error("The Winx fee was not paid. Nothing was sent.");
   return pull;

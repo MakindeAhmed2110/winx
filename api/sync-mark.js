@@ -20911,6 +20911,9 @@ function loadFaucetPrivateKey() {
   return null;
 }
 
+// server/chain-timing.ts
+var RECEIPT_POLL = { pollingInterval: 250 };
+
 // server/mark-sources.ts
 var MARK_SOURCES = [
   { marketId: 1, symbol: "BTC", extended: "BTC-USD" },
@@ -21016,6 +21019,7 @@ function chainOf(rpc) {
 function clientFor(rpc) {
   return createPublicClient({
     chain: chainOf(rpc),
+    ...RECEIPT_POLL,
     transport: http(rpc, { batch: false, timeout: 8e3 })
   });
 }
@@ -21067,18 +21071,22 @@ async function refreshOwnedMark(marketId, opts) {
   const account = privateKeyToAccount(key);
   const publicClient = clientFor(RPC);
   const chain = chainOf(RPC);
-  const round = await publicClient.readContract({
-    address: feed,
-    abi: feedAbi,
-    functionName: "latestRoundData"
-  });
+  const live = opts?.force ? liveAnswer(source) : null;
+  live?.catch(() => void 0);
+  const [round, block] = await Promise.all([
+    publicClient.readContract({
+      address: feed,
+      abi: feedAbi,
+      functionName: "latestRoundData"
+    }),
+    publicClient.getBlock()
+  ]);
   const current = BigInt(round[1]);
   const updatedAt = BigInt(round[3]);
-  const block = await publicClient.getBlock();
   if (!opts?.force && current > 0n && block.timestamp - updatedAt < FRESH_S) {
     return { ok: true, skipped: true, answer: current.toString(), updatedAt: updatedAt.toString() };
   }
-  const next = await liveAnswer(source);
+  const next = await (live ?? liveAnswer(source));
   const base = block.baseFeePerGas ?? 0n;
   const maxPriorityFeePerGas = chainId === 4663 ? 50000000n : 1000000000n;
   const maxFeePerGas = base + maxPriorityFeePerGas * 2n;

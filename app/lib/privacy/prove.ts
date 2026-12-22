@@ -32,20 +32,58 @@ let prover: Promise<unknown> | undefined;
  * trading never fetches them. Await this before anything timed, like a close.
  */
 export function loadProver(): Promise<unknown> {
-  prover ??= Promise.all([import("circomlibjs"), import("snarkjs")]).catch(() => {
+  prover ??= Promise.all([createHasher(), import("snarkjs")]).catch(() => {
     prover = undefined;
     throw new Error("Couldn't load the private trading code. Check your connection, reload the page and try again.");
   });
   return prover;
 }
 
+type Circuit = "shield" | "open" | "unshield" | "close";
+
+/**
+ * Changes whenever a proof file does (vite.config), so browsers can keep the
+ * files for good and still never prove with an old one.
+ */
+declare const __CIRCUITS_VERSION__: string | undefined;
+
+function circuitFiles(name: Circuit) {
+  const root = (globalThis as { __WINX_CIRCUITS__?: string }).__WINX_CIRCUITS__;
+  if (root) return { wasm: `${root}/${name}.wasm`, zkey: `${root}/${name}.zkey` };
+  const version = typeof __CIRCUITS_VERSION__ === "string" ? `?v=${__CIRCUITS_VERSION__}` : "";
+  return { wasm: `/circuits/${name}.wasm${version}`, zkey: `/circuits/${name}.zkey${version}` };
+}
+
+const fetched = new Set<Circuit>();
+
+/**
+ * Puts proof files (1 to 4 MB each) in the browser's cache before they are
+ * needed, one at a time. Skipped when the visitor asked to save data.
+ */
+export async function warmCircuits(names: Circuit[]): Promise<void> {
+  const connection = (globalThis.navigator as { connection?: { saveData?: boolean } } | undefined)?.connection;
+  if (typeof window === "undefined" || connection?.saveData) return;
+  for (const name of names) {
+    if (fetched.has(name)) continue;
+    fetched.add(name);
+    const { wasm, zkey } = circuitFiles(name);
+    try {
+      for (const url of [wasm, zkey]) {
+        const res = await fetch(url, { priority: "low" } as RequestInit);
+        if (!res.ok) throw new Error(String(res.status));
+        await res.arrayBuffer();
+      }
+    } catch {
+      fetched.delete(name); // The proof fetches it itself if this didn't work.
+    }
+  }
+}
+
 async function fullProve(
-  name: "shield" | "open" | "unshield" | "close",
+  name: Circuit,
   input: Record<string, unknown>,
 ) {
-  const root = (globalThis as { __WINX_CIRCUITS__?: string }).__WINX_CIRCUITS__;
-  const wasm = root ? `${root}/${name}.wasm` : `/circuits/${name}.wasm`;
-  const zkey = root ? `${root}/${name}.zkey` : `/circuits/${name}.zkey`;
+  const { wasm, zkey } = circuitFiles(name);
   const { groth16 } = await import("snarkjs");
   const t0 = performance.now();
   const { proof, publicSignals } = await groth16.fullProve(input, wasm, zkey);

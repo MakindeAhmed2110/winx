@@ -15,6 +15,7 @@ import { loadTraderPrivateKey } from "./trader-key.ts";
 import { coverFee, payFees } from "./fee-tab.ts";
 import { minimumWinksFee, refundWinksFee, takeWinksFee, WINKS_MIN_FLOAT, type WinksPermit } from "./winks-fee.ts";
 import { refillWinksEth } from "./winks-refill.ts";
+import { afterResponse, RECEIPT_POLL } from "./chain-timing.ts";
 
 const ENGINE = (process.env.VITE_ENGINE ||
   "0xd68542f7adA32875Da19699707f35E546f44A579") as `0x${string}`;
@@ -67,6 +68,7 @@ function traderAccount() {
 function chainClient() {
   return createPublicClient({
     chain,
+    ...RECEIPT_POLL,
     transport: http(RPC, { batch: false, timeout: 8_000 }),
     cacheTime: 0,
   });
@@ -274,9 +276,8 @@ export async function relayOpenWithWinksFee(data: Hex, fee: WinksPermit) {
   try {
     const sent = await sendRelayedOpen(data);
     if (!sent.ok) throw new Error("The order did not land.");
-    await refillWinksEth(fee.value).catch((error) => {
-      console.info("[winks] refill skipped", error instanceof Error ? error.message.split("\n")[0] : "failed");
-    });
+    // The user's order is done: swapping the fee back to ETH can happen after.
+    await afterResponse("[winks] refill", () => refillWinksEth(fee.value));
     return sent;
   } catch (error) {
     await refundWinksFee(fee.owner, fee.value).catch(() => undefined);
@@ -309,9 +310,7 @@ export async function relayCoveredOpen(
 /** Take back covered fees with the wallet's permit. Returns what is still owed. */
 export async function collectCoveredFees(fee: WinksPermit) {
   const left = await payFees(fee.owner, fee.value, () => takeWinksFee(fee, 1n));
-  await refillWinksEth(fee.value).catch((error) => {
-    console.info("[winks] refill skipped", error instanceof Error ? error.message.split("\n")[0] : "failed");
-  });
+  await afterResponse("[winks] refill", () => refillWinksEth(fee.value));
   return left;
 }
 

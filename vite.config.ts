@@ -1,3 +1,6 @@
+import { createHash } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
 import { reactRouter } from "@react-router/dev/vite";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig, loadEnv, type Plugin } from "vite";
@@ -68,6 +71,14 @@ function faucetPlugin(): Plugin {
   };
 }
 
+/** A short fingerprint of the proof files, so a changed file gets a new address. */
+function circuitsVersion() {
+  const dir = path.resolve(process.cwd(), "public/circuits");
+  const hash = createHash("sha256");
+  for (const name of readdirSync(dir).sort()) hash.update(name).update(readFileSync(path.join(dir, name)));
+  return hash.digest("hex").slice(0, 10);
+}
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
   for (const [k, v] of Object.entries(env)) {
@@ -97,6 +108,7 @@ export default defineConfig(({ mode }) => {
     },
     define: {
       global: "globalThis",
+      __CIRCUITS_VERSION__: JSON.stringify(circuitsVersion()),
     },
     server: {
       // Dev server always on 5174; fails loudly instead of drifting to 5175.

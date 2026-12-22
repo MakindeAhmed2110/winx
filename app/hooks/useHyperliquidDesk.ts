@@ -25,6 +25,7 @@ import {
 } from "../lib/hyperliquid/client";
 import { demoActive } from "../lib/demo-account";
 import { withWallet } from "./useCoinMover";
+import { leverageIsSet, watchLeverage } from "../lib/hyperliquid/saved-leverage";
 import { lotCloid, lotsForCoin, newLotId, readCloid, type Lot } from "../lib/hyperliquid/lots";
 import type { LocalLimitOrder, LocalPosition } from "../lib/privacy/notes";
 import { validateTpSl } from "./useTradeDesk";
@@ -127,6 +128,9 @@ export function useHyperliquidDesk<T extends DeskInput>(real: T): T {
     const v = Number(mids[c]);
     return Number.isFinite(v) && v > 0 ? v : null;
   }, [mids]);
+
+  // The leverage saved on Hyperliquid for this coin, kept current for onOpen.
+  useEffect(() => (on && user && coin ? watchLeverage(user, coin) : undefined), [on, user, coin]);
 
   // ── Account, in the desk's shapes ──────────────────────────────────────
   const orders = useMemo(() => account?.orders ?? [], [account?.orders]);
@@ -299,7 +303,12 @@ export function useHyperliquidDesk<T extends DeskInput>(real: T): T {
       const lotId = newLotId();
       const exchange = await exchangeFor();
       setStatus({ kind: "work", text: `Placing ${isLimit ? "limit" : "market"} order on Hyperliquid…` });
-      if (!held || Number(held.szi) === 0) await exchange.updateLeverage({ asset: a.asset, isCross: false, leverage });
+      // Hyperliquid keeps the leverage per coin. Setting it again is a second
+      // round trip, so it is skipped when it is known to be right already.
+      const flat = !held || Number(held.szi) === 0;
+      if (flat && !leverageIsSet(user, a.coin, leverage)) {
+        await exchange.updateLeverage({ asset: a.asset, isCross: false, leverage });
+      }
 
       const px = isLimit ? refPx : refPx * (isLong ? 1 + SLIPPAGE : 1 - SLIPPAGE);
       const trigger = (usd8Price: string | undefined, kind: "tp" | "sl") => {

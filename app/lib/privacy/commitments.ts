@@ -3,9 +3,19 @@ const POSITION = 2n;
 const NOTE_NULLIFIER = 3n;
 const POSITION_NULLIFIER = 4n;
 
-export type Hasher = Awaited<ReturnType<typeof createHasher>>;
+export type Hasher = Awaited<ReturnType<typeof buildHasher>>;
 
-export async function createHasher() {
+let shared: Promise<Hasher> | undefined;
+
+/** One hasher for the whole visit: building it takes most of a second, using it is instant. */
+export function createHasher(): Promise<Hasher> {
+  return (shared ??= buildHasher().catch((error: unknown) => {
+    shared = undefined;
+    throw error;
+  }));
+}
+
+async function buildHasher() {
   // Large, and only Private trading needs it: loaded on first use (see loadProver).
   const { buildPoseidon } = await import("circomlibjs");
   const poseidon = await buildPoseidon();

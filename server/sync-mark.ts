@@ -8,6 +8,7 @@ import {
 import { privateKeyToAccount } from "viem/accounts";
 import { withFaucetSenderLock } from "./faucet.server.ts";
 import { loadFaucetPrivateKey } from "./faucet-key.ts";
+import { RECEIPT_POLL } from "./chain-timing.ts";
 import { MARK_SOURCES, sourceAnswer, type MarkSource } from "./mark-sources.ts";
 
 const RPC =
@@ -73,6 +74,7 @@ function chainOf(rpc: string) {
 function clientFor(rpc: string): PublicClient {
   return createPublicClient({
     chain: chainOf(rpc),
+    ...RECEIPT_POLL,
     transport: http(rpc, { batch: false, timeout: 8_000 }),
   });
 }
@@ -144,19 +146,24 @@ export async function refreshOwnedMark(marketId: number, opts?: { force?: boolea
   const publicClient = clientFor(RPC);
   const chain = chainOf(RPC);
 
-  const round = await publicClient.readContract({
-    address: feed,
-    abi: feedAbi,
-    functionName: "latestRoundData",
-  });
+  // A forced update always needs the live price, so ask for it alongside.
+  const live = opts?.force ? liveAnswer(source) : null;
+  live?.catch(() => undefined);
+  const [round, block] = await Promise.all([
+    publicClient.readContract({
+      address: feed,
+      abi: feedAbi,
+      functionName: "latestRoundData",
+    }),
+    publicClient.getBlock(),
+  ]);
   const current = BigInt(round[1]);
   const updatedAt = BigInt(round[3]);
-  const block = await publicClient.getBlock();
   if (!opts?.force && current > 0n && block.timestamp - updatedAt < FRESH_S) {
     return { ok: true as const, skipped: true, answer: current.toString(), updatedAt: updatedAt.toString() };
   }
 
-  const next = await liveAnswer(source);
+  const next = await (live ?? liveAnswer(source));
   const base = block.baseFeePerGas ?? 0n;
   // Mainnet gas is a fraction of a gwei. A 1 gwei tip would drain the relayer.
   const maxPriorityFeePerGas = chainId === 4663 ? 50_000_000n : 1_000_000_000n;

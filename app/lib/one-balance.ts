@@ -269,10 +269,10 @@ export async function placeWithOneBalance(d: PlaceDeps): Promise<{ moved: boolea
     moved = true;
     d.step("Getting your order ready…");
     let ok = false;
-    for (let i = 0; i < 45 && !ok; i++) {
+    for (let i = 0; i < 52 && !ok; i++) {
       const now = await d.funds().catch(() => null);
       ok = now != null && now + 1e-6 >= d.margin;
-      if (!ok) await d.pause(2_000);
+      if (!ok) await d.pause(i < 10 ? 500 : 2_000);
     }
     if (!ok) return { moved, error: "Your money is taking longer than usual to arrive. The order was not placed." };
     await d.ready();

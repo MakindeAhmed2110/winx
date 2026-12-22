@@ -21,11 +21,31 @@ export type WinksFee = {
   covered: boolean;
 };
 
+type WinksAnswer = { relayer?: string | null; fee?: { raw?: string; usd?: number } | null; covers?: boolean };
+
 /** Dollar cost of a relayed private open, priced by the server. */
 export async function quoteWinksFee(): Promise<WinksFee> {
   const res = await fetch("/api/timed-tx");
   if (!res.ok) throw new Error("Couldn't price the Winx fee.");
-  const json = (await res.json()) as { fee?: { raw?: string; usd?: number }; covers?: boolean };
+  return feeOf((await res.json()) as WinksAnswer);
+}
+
+/**
+ * Who sends a private open and what it costs, from one request. A null relayer
+ * means Winx can't send it, and the wallet does it itself.
+ */
+export async function loadWinksOffer(): Promise<{ relayer: Address; fee: () => WinksFee } | null> {
+  try {
+    const res = await fetch("/api/timed-tx");
+    if (!res.ok) return null;
+    const json = (await res.json()) as WinksAnswer;
+    return json.relayer?.startsWith("0x") ? { relayer: json.relayer as Address, fee: () => feeOf(json) } : null;
+  } catch {
+    return null;
+  }
+}
+
+function feeOf(json: WinksAnswer): WinksFee {
   if (!json.fee?.raw) throw new Error("Couldn't price the Winx fee.");
   return { raw: BigInt(json.fee.raw), usd: Number(json.fee.usd) || Number(json.fee.raw) / 1e6, eth: 0, covered: json.covers === true };
 }
