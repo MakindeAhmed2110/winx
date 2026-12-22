@@ -4,13 +4,14 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type CSSProperties,
   type FormEvent,
   type PointerEvent,
 } from "react";
 import { createPortal } from "react-dom";
 import { loadSourceBalances } from "../../lib/hyperliquid/funding";
-import { onboardingProgress, saveOnboardingProgress } from "../../lib/onboarding";
+import { ONBOARDING_POPUP, onboardingProgress, saveOnboardingProgress } from "../../lib/onboarding";
 import { usePrivyStatus } from "../auth/privy-status";
 import { SettingsMenu } from "../trade/SettingsMenu";
 import { ART, Coin, Ticket } from "./OnboardingArt";
@@ -64,10 +65,19 @@ function Arrow() {
   );
 }
 
+function watchPopup(onChange: () => void) {
+  const query = window.matchMedia(ONBOARDING_POPUP);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+}
+
+/** The page remounts once when Privy's chunk arrives: don't pop up twice. */
+let popped = false;
+
 /**
- * The first thing a new visitor sees on a phone: sign in by email, three
- * screens about Winx, then the address to add money to. See lib/onboarding.ts
- * for who gets it.
+ * The first thing a new visitor sees: sign in by email, three screens about
+ * Winx, then the address to add money to. Full screen on a phone, a window
+ * over the dashboard from 1024px. See lib/onboarding.ts for who gets it.
  */
 export default function Onboarding({ onDone }: { onDone: () => void }) {
   const privyStatus = usePrivyStatus();
@@ -79,6 +89,11 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
   const [step, setStep] = useState(saved?.step === CODE && !asked ? EMAIL : (saved?.step ?? EMAIL));
   const [back, setBack] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  const popup = useSyncExternalStore(watchPopup, () => window.matchMedia(ONBOARDING_POPUP).matches);
+  const [popIn] = useState(!popped);
+  useEffect(() => {
+    popped = true;
+  }, []);
 
   const [session, setSession] = useState<OnboardingSession>({ ready: false, authenticated: false, address: undefined });
   const login = useRef<EmailLogin | null>(null);
@@ -234,15 +249,26 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
     else if (step === CODE && !busy) go(EMAIL);
   }, [step, busy, go]);
 
+  // On a computer you can start typing straight away.
+  useEffect(() => {
+    if (popup && step === EMAIL) emailInput.current?.focus({ preventScroll: true });
+    // Only as it opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && popup && !busy) {
+        finish();
+        return;
+      }
       if (event.target instanceof HTMLInputElement) return;
       if (event.key === "ArrowRight") next();
       else if (event.key === "ArrowLeft") previous();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [next, previous]);
+  }, [next, previous, popup, busy, finish]);
 
   // A tap goes forward; a swipe goes either way.
   const press = useRef<{ x: number; y: number } | null>(null);
@@ -351,9 +377,12 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
   const pair = (d: string, transformOrigin: string) => ({ "--d": d, transformOrigin }) as CSSProperties;
 
   return createPortal(
+    <div className={`o-modal${popIn ? " is-new" : ""}${leaving ? " is-leaving" : ""}`}>
     <main
       ref={device}
       className={`o-device${leaving ? " is-leaving" : ""}`}
+      role={popup ? "dialog" : undefined}
+      aria-modal={popup || undefined}
       aria-label="Welcome to Winx"
       onPointerDown={onPointerDown}
       onPointerUp={onPointerUp}
@@ -571,11 +600,19 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
               <span className="o-perp">PERP</span>
             </span>
           </span>
-          <SettingsMenu />
+          {popup ? (
+            <button type="button" className="o-close" aria-label="Close" disabled={busy} onClick={finish}>
+              <svg viewBox="0 0 16 16" width="16" height="16" fill="none" aria-hidden>
+                <path d="m3.5 3.5 9 9m0-9-9 9" stroke="currentColor" strokeWidth="1.25" />
+              </svg>
+            </button>
+          ) : (
+            <SettingsMenu />
+          )}
         </header>
 
         {/* Screens 1 to 3: where you are, and an arrow either way. A tap anywhere also goes on. */}
-        <p className={`o-hint o-sat${intro ? " o-on" : ""}`}>Touch screen to continue</p>
+        <p className={`o-hint o-sat${intro ? " o-on" : ""}`}>{popup ? "Click to continue" : "Touch screen to continue"}</p>
         <nav className={`o-pager${intro ? " o-on" : ""}`} aria-label="Introduction" inert={!intro}>
           <button type="button" className="o-arrow" aria-label="Back" disabled={step <= TRADE} onClick={previous}>
             <Arrow />
@@ -599,7 +636,8 @@ export default function Onboarding({ onDone }: { onDone: () => void }) {
           </button>
         </nav>
       </div>
-    </main>,
+    </main>
+    </div>,
     document.body,
   );
 }

@@ -272,3 +272,22 @@
 .o-header .settings{pointer-events:auto}
 .o-header .trade-settings-btn{width:28px;height:28px;margin:0}
 html.winx-reduce-motion .o-pivot{animation:none}
+
+/* ---------- From 1024px: a window over the dimmed dashboard ---------- */
+/* A 3:4 window. Its height sets the scale; the 412 px column stays centred and the backgrounds fill the rest. */
+@media (min-width:1024px){
+  .o-modal{position:fixed;inset:0;z-index:900000;display:grid;place-items:center;background:#0009;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);transition:opacity .5s cubic-bezier(.4,0,.2,1)}
+  .o-modal.is-leaving{opacity:0;pointer-events:none}
+  .o-modal .o-device{position:relative;inset:auto;z-index:auto;height:min(800px,calc(100dvh - 48px));width:auto;aspect-ratio:3/4;border:1px solid #ffffff12;box-shadow:0 24px 80px #000c}
+  /* The window is 760 design px tall, less than most phones: lift the ticket clear of the title. */
+  .o-modal .o-ticket{top:347.4px}
+  .o-modal .o-ls{top:168.83px}
+  .o-modal.is-new{animation:onb-dim .3s ease-out}
+  .o-modal.is-new .o-device{animation:onb-pop .4s cubic-bezier(.16,1,.3,1)}
+}
+@keyframes onb-dim{from{opacity:0}}
+@keyframes onb-pop{from{opacity:0;transform:translateY(12px) scale(.97)}}
+.o-device .o-ui .o-close{display:grid;place-items:center;width:28px;height:28px;background:#ffffff1a;cursor:pointer;transition:background .2s}
+.o-device .o-ui .o-close:hover{background:#ffffff26}
+.o-device .o-ui .o-close:disabled{opacity:.4;cursor:default}
+@media (prefers-reduced-motion:reduce){.o-modal.is-new,.o-modal.is-new .o-device{animation:none}}

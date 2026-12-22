@@ -134,8 +134,8 @@ const FOOTER = [
       { label: "Privacy model", to: "/docs#privacy" },
       { label: "$WINX token", to: "/docs#fees" },
       {
-        label: "Testnet explorer",
-        href: "https://explorer.testnet.chain.robinhood.com",
+        label: "Explorer",
+        href: "https://robinhoodchain.blockscout.com",
       },
     ],
   },
@@ -696,7 +696,7 @@ export function StockLanding() {
           className="sl-cta-bg"
         />
         <div className="sl-cta-copy">
-          <Eyebrow>Live on Robinhood Chain testnet</Eyebrow>
+          <Eyebrow>Live on Robinhood Chain</Eyebrow>
           <h2>Trade Stock Tokens Without Showing Your Hand</h2>
           <Link to="/trade" className="sl-btn">
             Start trading

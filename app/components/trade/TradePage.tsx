@@ -1,8 +1,9 @@
-import { useEffect, useState, useRef, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useState, useRef, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { useLocation, useNavigate } from "react-router";
 import { usePrivyStatus } from "../auth/privy-status";
 import { PrivyAddressSync } from "../../hooks/useSessionAddress";
+import { holdOtherMarks } from "../../hooks/use-live-mark";
 import { useTradeDesk } from "../../hooks/useTradeDesk";
 import { PageReadyProvider, usePageReadyGate } from "../../lib/page-ready";
 import { useTabActive } from "../../lib/tab-alive";
@@ -21,6 +22,7 @@ import { TradeHeader } from "./TradeHeader";
 import { ResizeHandle, usePersistedNumber } from "./ResizeHandle";
 import { TradeSuccessModal } from "./TradeSuccessModal";
 import { TradingChart } from "./TradingChart";
+import { useVenue } from "../../lib/venue";
 import {
   BookSkeleton,
   ChartSkeleton,
@@ -46,11 +48,8 @@ const LEFT_MIN = 720;
 /**
  * The market card's two Figma glows (card 1261 x 649.94 in Figma).
  *
- * The TradingView chart paints an opaque background, which would hide a glow
- * placed behind it, so here the glow sits on top at 10%. Over the card's
- * near-black background that looks the same as a glow behind it. (A screen
- * blend doesn't reach into the chart's iframe in Chrome, so this uses normal
- * blending.)
+ * The glow sits on top at 10%. Over the card's near-black background that
+ * looks the same as a glow behind it.
  */
 const MARKET_GLOW: readonly GlowLayer[] = [
   { left: "-63.8%", top: "3%", width: "220.8%", height: "52.59%", rotate: 37.2 },
@@ -60,6 +59,12 @@ const MARKET_GLOW: readonly GlowLayer[] = [
 /** Book sits beside the chart only from this width (matches example/frontend). */
 const BOOK_BESIDE_CHART = "(min-width: 1280px)";
 const DESKTOP = "(min-width: 1024px)";
+
+/** A typed price, or null while it's empty or not a price. */
+const priceOf = (text: string) => {
+  const n = Number(text.replace(/,/g, ""));
+  return text && Number.isFinite(n) && n > 0 ? n : null;
+};
 
 type MobilePane = "chart" | "book" | "trades";
 
@@ -71,6 +76,7 @@ type MobilePane = "chart" | "book" | "trades";
  */
 export function TradePage() {
   const desk = useTradeDesk();
+  const venue = useVenue();
   const location = useLocation();
   const navigate = useNavigate();
   const privyStatus = usePrivyStatus();
@@ -91,6 +97,8 @@ export function TradePage() {
     privyStatus !== "loading" && !desk.loading,
   );
   const loading = !revealed;
+  // The market on screen connects first; the other coins once the page shows.
+  useLayoutEffect(() => (revealed ? undefined : holdOtherMarks()), [revealed]);
 
   useEffect(() => {
     if (location.hash === "#portfolio") {
@@ -131,8 +139,9 @@ export function TradePage() {
   return (
     <PageReadyProvider value={report}>
     <div className="trade-desk relative isolate flex h-dvh min-h-0 flex-col overflow-hidden text-paper">
-      {/* The page scrolls on desktop; the glows stay pinned to the window. */}
-      <PageBackdrop bottom fixed />
+      {/* The page scrolls on desktop; the glows stay pinned to the window.
+          The glows are a Private look: Public has none. */}
+      <PageBackdrop bottom={venue === "private"} corner={venue === "private"} fixed />
       <div className="noise opacity-[0.06]" />
       {privyStatus === "ready" ? <PrivyAddressSync onAddress={desk.onPrivyAddress} /> : null}
 
@@ -164,7 +173,8 @@ export function TradePage() {
                   Phones: Figma "Market header" card holding the pair row,
                   the Chart / Order book / Trades tabs and the selected pane. */}
               <div className="trade-market-card lg:relative lg:z-[1] lg:isolate lg:flex lg:shrink-0 lg:flex-col lg:gap-[15px] lg:bg-black/[0.82] lg:p-[11px] lg:shadow-[inset_0_0_0_1px_rgba(255,255,255,0.07)]">
-                <CardGlow layers={MARKET_GLOW} className="z-[5]" />
+                {/* The light beam is a Private look: Public has none. */}
+                {venue === "private" ? <CardGlow layers={MARKET_GLOW} className="glow-appear z-[5]" /> : null}
                 <div className={`lg:p-2.5 ${skelHost(phase)}`} aria-busy={loading}>
                   <SkeletonCover phase={phase}>
                     <TickerSkeleton />
@@ -218,7 +228,20 @@ export function TradePage() {
                         <SkeletonCover phase={phase}>
                           <ChartSkeleton />
                         </SkeletonCover>
-                        <TradingChart marketKey={desk.marketKey} divider={!bookHidden} />
+                        <TradingChart
+                          marketKey={desk.marketKey}
+                          divider={!bookHidden}
+                          order={{
+                            isLong: desk.isLong,
+                            onSide: desk.setIsLong,
+                            entry: desk.orderType === "limit" ? priceOf(desk.limitPrice) : null,
+                            tp: priceOf(desk.takeProfitPrice),
+                            sl: priceOf(desk.stopLossPrice),
+                            marginUsd: Number(desk.sizeUsd) || 0,
+                            markUsd: desk.markUsd,
+                            leverage: desk.leverage,
+                          }}
+                        />
                       </div>
                     </div>
 

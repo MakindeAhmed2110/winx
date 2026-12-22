@@ -141,7 +141,7 @@ export default function ConnectedPrivyButton() {
           className="rounded-md border border-warn px-3 py-2 text-sm text-warn"
           onClick={() => switchChain({ chainId: robinhoodTestnet.id })}
         >
-          Switch to RH testnet
+          Switch to Robinhood Chain
         </button>
       )}
       <div className="winx-account" ref={menuRef}>

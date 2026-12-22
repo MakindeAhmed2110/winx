@@ -12,16 +12,16 @@ import { demoActive } from "../lib/demo-account";
  * the same stream as BTC. Stocks use the Robinhood mid.
  */
 export function useSettlementMarks(): Record<number, number | null> {
-  const btcLive = useLiveMark(markets.btc.extendedMarket);
-  const ethLive = useLiveMark(markets.eth.extendedMarket);
-  const bnbLive = useLiveMark(markets.bnb.extendedMarket);
-  const xrpLive = useLiveMark(markets.xrp.extendedMarket);
-  const solLive = useLiveMark(markets.sol.extendedMarket);
-  const trxLive = useLiveMark(markets.trx.extendedMarket);
-  const hypeLive = useLiveMark(markets.hype.extendedMarket);
-  const zecLive = useLiveMark(markets.zec.extendedMarket);
-  const xmrLive = useLiveMark(markets.xmr.extendedMarket);
-  const dogeLive = useLiveMark(markets.doge.extendedMarket);
+  const btcLive = useLiveMark(markets.btc.extendedMarket, true);
+  const ethLive = useLiveMark(markets.eth.extendedMarket, true);
+  const bnbLive = useLiveMark(markets.bnb.extendedMarket, true);
+  const xrpLive = useLiveMark(markets.xrp.extendedMarket, true);
+  const solLive = useLiveMark(markets.sol.extendedMarket, true);
+  const trxLive = useLiveMark(markets.trx.extendedMarket, true);
+  const hypeLive = useLiveMark(markets.hype.extendedMarket, true);
+  const zecLive = useLiveMark(markets.zec.extendedMarket, true);
+  const xmrLive = useLiveMark(markets.xmr.extendedMarket, true);
+  const dogeLive = useLiveMark(markets.doge.extendedMarket, true);
 
   const { data: btc } = useMarketStats(markets.btc.extendedMarket);
   const { data: eth } = useMarketStats(markets.eth.extendedMarket);

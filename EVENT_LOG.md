@@ -2,6 +2,51 @@
 
 Backend and integration changes, newest first.
 
+## 2026-12-22 — The market on screen connects first
+
+On a first visit the order book and trades on screen connected last, behind the
+live prices of the 9 other coins, so the page took almost 8 seconds to show.
+Now about 3.5 seconds (built site, 4 first visits each, before and after).
+
+- `hooks/use-live-mark.ts`: `holdOtherMarks()` keeps the other coins waiting while
+  a page loads. `useLiveMark(market, true)` marks a price that can wait.
+- `TradePage.tsx` holds them until the page shows (20 seconds at most).
+- `useSettlementMarks.ts` and `MarketPicker.tsx`: their prices can wait. Until the
+  live price is in, they use the market stats price, as they already did.
+
+## 2026-12-22 — The dashboard loads once, not twice
+
+The dashboard was built without login, thrown away, and built again once the login
+code (Privy) was in. On a busy computer the first copy held login up, and the
+grey blocks could stay for 20 seconds or more.
+
+- `app/providers.tsx`: Trade, Markets and Portfolio wait for the login code, then
+  build once. The screen stays dark until then. Other pages still show right away.
+- `MarketTicker.tsx`: the price bar measures itself after the browser's own
+  layout, and only redraws when its fit changes.
+- `lib/chart/engine.ts`: the chart measures itself the same way.
+
+## 2026-12-22 — Our own price chart, and the new trade page design
+
+The TradingView embed is gone. The trade page draws its own chart, on phones too,
+and the desktop page follows Figma frame "Perps" (1684:160789).
+
+- `lib/chart/candles.ts` and `hooks/useCandles.ts`: candles from Hyperliquid
+  mainnet, straight from the browser. History over HTTP, the running candle over
+  WebSocket, plus a refetch every 30 seconds. Free, no key, no server of ours.
+  Stocks use the `xyz:` markets there; a market with none says so.
+- `lib/chart/engine.ts` draws it on a canvas, without a chart library: zoom,
+  drag, pinch, crosshair, older candles on scroll-back.
+- Short and Long on the chart set the order's side and preview its take profit,
+  stop loss and liquidation. They never place anything.
+- Full screen fills the window by itself, and takes the whole display where the
+  browser allows it. Esc or the button closes it.
+- Order panel: new order, amount box and slider look. In Private, Unshield sits
+  beside the shielded balance and does what Portfolio's button does.
+- Taken off the page, as in the design: the ticker's Hyperliquid price, and the
+  Current position row.
+- No contract, server or database changed.
+
 ## 2026-12-19 — Shielded money is used everywhere, by itself
 
 With everything shielded, a Public order said "Moving money into Public takes at

@@ -20,10 +20,13 @@ const STREAK = {
 export function PageBackdrop({
   streak,
   bottom = false,
+  corner = true,
   fixed = false,
 }: {
   streak?: keyof typeof STREAK;
   bottom?: boolean;
+  /** The top-left glow; on unless turned off. */
+  corner?: boolean;
   /** Pin the glows to the window, so they stay put while the page scrolls. */
   fixed?: boolean;
 }) {
@@ -32,12 +35,14 @@ export function PageBackdrop({
       aria-hidden
       className={`pointer-events-none ${fixed ? "fixed" : "absolute"} inset-0 -z-10 hidden overflow-hidden lg:block`}
     >
-      <img
-        src="/backgrounds/corner-glow.png"
-        alt=""
-        className="absolute top-0 left-0 max-w-none"
-        style={{ width: 324.5, height: 198.5 }}
-      />
+      {corner ? (
+        <img
+          src="/backgrounds/corner-glow.png"
+          alt=""
+          className="glow-appear absolute top-0 left-0 max-w-none origin-top-left"
+          style={{ width: 324.5, height: 198.5 }}
+        />
+      ) : null}
       {streak ? (
         <img
           src="/backgrounds/streak.png"
@@ -55,7 +60,7 @@ export function PageBackdrop({
         <img
           src="/backgrounds/bottom-glow.png"
           alt=""
-          className="absolute max-w-none"
+          className="glow-appear absolute max-w-none origin-bottom-right"
           style={{ right: -240.1, bottom: -0.3, width: 691, height: 346 }}
         />
       ) : null}

@@ -153,7 +153,7 @@ async function ensureChain(provider: Eip1193Provider) {
   const chainHex = (await provider.request({ method: "eth_chainId" })) as string;
   const onChain = Number.parseInt(chainHex, 16);
   if (onChain !== robinhoodTestnet.id) {
-    throw new Error("Please switch to Robinhood testnet in your wallet, then try again.");
+    throw new Error("Please switch to Robinhood Chain in your wallet, then try again.");
   }
 }
 

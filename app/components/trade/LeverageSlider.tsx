@@ -24,6 +24,11 @@ type Props = {
   ticks?: readonly number[];
   /** Highest value the knob can reach, below max (e.g. 2x while USDW is capped). */
   cap?: number;
+  /**
+   * Desktop order panel (Figma 1684:163227): the value label and glow always
+   * show at the knob, so the header has no value of its own.
+   */
+  lit?: boolean;
 };
 
 /** The ticks and the knob centre run from 8.5px to (width − 8.5px). */
@@ -132,6 +137,7 @@ export function LeverageSlider({
   glow = "overlay",
   ticks,
   cap,
+  lit = false,
 }: Props) {
   /** Grab distance: a bit more than the knob's half width. */
   const hit = knob === 16 ? HIT : 14;
@@ -271,6 +277,8 @@ export function LeverageSlider({
   const inputRef = useRef<HTMLInputElement>(null);
   const dragging = useRef(false);
   const [held, setHeld] = useState(false);
+  /** Whether the label and glow show. */
+  const shown = held || lit;
   /** True from a tap on the track until the pointer moves: the knob glides. */
   const [glide, setGlide] = useState(false);
   /** Pointer-to-knob-centre offset, so grabbing the knob off-centre doesn't jump it. */
@@ -338,10 +346,12 @@ export function LeverageSlider({
       {head ? (
         <div className="leverage-slider-head flex h-[9px] items-center justify-between text-[12px] uppercase tracking-[-0.24px]">
           <span className={`text-white/50 ${TRIM}`}>{label}</span>
-          <span className={`tabular-nums text-white ${TRIM}`}>
-            {value}
-            {unit}
-          </span>
+          {lit ? null : (
+            <span className={`tabular-nums text-white ${TRIM}`}>
+              {value}
+              {unit}
+            </span>
+          )}
         </div>
       ) : null}
 
@@ -362,7 +372,7 @@ export function LeverageSlider({
                 knob centre, done with background-blend-mode over a copy of the
                 track. The result is about rgb(78, 50, 88), as in Figma. */}
             <div
-              className={`absolute inset-y-0 left-0 bg-[#2c2c2c] bg-[linear-gradient(#e390ff,#e390ff)] bg-blend-overlay ${slideOnly}`}
+              className={`absolute inset-y-0 left-0 bg-[#2c2c2c] ${lit ? "bg-[linear-gradient(#ee63fc,#ee63fc)]" : "bg-[linear-gradient(#e390ff,#e390ff)]"} bg-blend-overlay ${slideOnly}`}
               style={{ width: at(p) }}
             />
             {/* Ticks are clipped to the 4px track, as in Figma. */}
@@ -391,10 +401,10 @@ export function LeverageSlider({
           >
             <div className="relative flex h-[19px] shrink-0 items-center px-2">
               <div
-                className={`absolute inset-0 bg-[rgba(227,144,255,0.4)] shadow-[0_0_27.6px_rgba(238,99,252,0.3)] backdrop-blur-[1.5px] ${FADE} ${held ? "opacity-100" : "opacity-0"}`}
+                className={`absolute inset-0 ${lit ? "bg-[rgba(238,99,252,0.6)]" : "bg-[rgba(227,144,255,0.4)]"} shadow-[0_0_27.6px_rgba(238,99,252,0.3)] backdrop-blur-[1.5px] ${FADE} ${shown ? "opacity-100" : "opacity-0"}`}
               />
               <span
-                className={`relative whitespace-nowrap text-[11px] uppercase leading-none tracking-[-0.22px] text-white ${TRIM} ${FADE} ${held ? "opacity-100" : "opacity-0"}`}
+                className={`relative whitespace-nowrap text-[11px] uppercase leading-none tracking-[-0.22px] text-white ${TRIM} ${FADE} ${shown ? "opacity-100" : "opacity-0"}`}
               >
                 {value}
                 {unit}
@@ -411,7 +421,7 @@ export function LeverageSlider({
             >
               <div
                 ref={glowRef}
-                className={`absolute -translate-x-1/2 bg-[radial-gradient(closest-side,rgba(227,144,255,0.55),rgba(227,144,255,0.18)_55%,transparent)] ${slide} ${held ? "opacity-70" : "opacity-0"}`}
+                className={`absolute -translate-x-1/2 bg-[radial-gradient(closest-side,rgba(227,144,255,0.55),rgba(227,144,255,0.18)_55%,transparent)] ${slide} ${shown ? "opacity-70" : "opacity-0"}`}
                 style={{ left: at(p), top: CLIP_GLOW_TOP, width: CLIP_GLOW, height: CLIP_GLOW }}
               />
             </div>
@@ -421,7 +431,7 @@ export function LeverageSlider({
               <div
                 ref={backingRef}
                 aria-hidden
-                className={`pointer-events-none absolute -z-10 -translate-x-1/2 bg-black blur-[10px] ${slide} ${held ? "opacity-100" : "opacity-0"}`}
+                className={`pointer-events-none absolute -z-10 -translate-x-1/2 bg-black blur-[10px] ${slide} ${shown ? "opacity-100" : "opacity-0"}`}
                 style={{
                   left: at(p),
                   top: GLOW_TOP - BACKING,
@@ -434,14 +444,14 @@ export function LeverageSlider({
               <div
                 ref={glowRef}
                 aria-hidden
-                className={`pointer-events-none absolute z-[2] -translate-x-1/2 bg-[#e390ff] mix-blend-overlay blur-[10px] ${slide} ${held ? "opacity-70" : "opacity-0"}`}
+                className={`pointer-events-none absolute z-[2] -translate-x-1/2 ${lit ? "bg-[#ee63fc]" : "bg-[#e390ff]"} mix-blend-overlay blur-[10px] ${slide} ${lit ? "opacity-100" : held ? "opacity-70" : "opacity-0"}`}
                 style={{ left: at(p), top: GLOW_TOP, width: GLOW_W, height: GLOW_H }}
               />
               {/* Extra glow, only seen while it swells on a tick (see PULSE_BOOST). */}
               <div
                 ref={boostRef}
                 aria-hidden
-                className={`pointer-events-none absolute z-[2] -translate-x-1/2 bg-[#e390ff] mix-blend-overlay ${slide} ${held ? "opacity-100" : "opacity-0"}`}
+                className={`pointer-events-none absolute z-[2] -translate-x-1/2 ${lit ? "bg-[#ee63fc]" : "bg-[#e390ff]"} mix-blend-overlay ${slide} ${shown ? "opacity-100" : "opacity-0"}`}
                 style={{
                   left: at(p),
                   top: GLOW_TOP,
@@ -485,7 +495,8 @@ export function LeverageSlider({
         <div aria-hidden className="relative h-2">
           {/* Steps past the cap are struck through: on the scale, out of reach. */}
           {marks.map((m, i) =>
-            i === 0 ? (
+            // The lit label sits right on the chosen step.
+            lit && m === value ? null : i === 0 ? (
               <span key={m} className={`absolute top-0 left-1 ${scale} ${m > top ? "line-through" : ""}`}>{m}{unit}</span>
             ) : i === marks.length - 1 ? (
               <span key={m} className={`absolute top-0 right-1 ${scale} ${m > top ? "line-through" : ""}`}>{m}{unit}</span>

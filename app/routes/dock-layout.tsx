@@ -19,7 +19,7 @@ import {
   type TradeDockHandlers,
 } from "../components/trade/MobileDockContext";
 import { MobileTradeDock } from "../components/trade/MobileTradeDock";
-import { shouldShowOnboarding } from "../lib/onboarding";
+import { ONBOARDING_POPUP, shouldShowOnboarding } from "../lib/onboarding";
 import type { RevealPhase } from "../lib/page-ready";
 import { TabActiveContext } from "../lib/tab-alive";
 
@@ -64,7 +64,8 @@ export default function DockLayout() {
       : "perps";
   const perps = active === "perps";
 
-  // New people on a phone meet the onboarding first. The pages load under it,
+  // New people meet the onboarding first: full screen on a phone, a pop-up over
+  // the dashboard on wider screens. The pages load under it,
   // which also creates the wallet of a new email account.
   const [onboarding, setOnboarding] = useState(shouldShowOnboarding);
   const endOnboarding = useCallback(() => setOnboarding(false), []);
@@ -165,7 +166,18 @@ export default function DockLayout() {
   return (
     <MobileDockContext.Provider value={slot}>
       {onboarding ? (
-        <Suspense fallback={<div style={{ position: "fixed", inset: 0, zIndex: 900000, background: "#010204" }} />}>
+        <Suspense
+          fallback={
+            <div
+              style={{
+                position: "fixed",
+                inset: 0,
+                zIndex: 900000,
+                background: window.matchMedia(ONBOARDING_POPUP).matches ? "rgba(0, 0, 0, 0.6)" : "#010204",
+              }}
+            />
+          }
+        >
           <Onboarding onDone={endOnboarding} />
         </Suspense>
       ) : null}

@@ -3,7 +3,8 @@ import { rememberedExternalWallets } from "./injected-wallets";
 import { privyAppId } from "./privy-env";
 
 /**
- * Phone onboarding: shown once per browser. It counts as seen the moment it
+ * Onboarding: full screen on phones, a pop-up window over the dashboard on
+ * wider screens. Shown once per browser. It counts as seen the moment it
  * opens, finished or not. Reloading the same tab partway through (phones do
  * that when you switch to your mail for the code) carries on where you were.
  *
@@ -12,8 +13,8 @@ import { privyAppId } from "./privy-env";
 const SEEN_KEY = "winx.onboarding.v1";
 /** This tab's progress: gone once it ends or the tab closes. */
 const PROGRESS_KEY = "winx.onboarding.progress";
-/** Below this width the app uses its phone layout (Tailwind's lg). */
-const PHONE = "(max-width: 1023.98px)";
+/** From this width the app uses its desktop layout (Tailwind's lg). */
+export const ONBOARDING_POPUP = "(min-width: 1024px)";
 
 export type OnboardingProgress = {
   step: number;
@@ -88,7 +89,7 @@ export function shouldShowOnboarding(): boolean {
     return true;
   }
   if (onboardingProgress()) return true;
-  if (seen() || !window.matchMedia(PHONE).matches) return false;
+  if (seen()) return false;
   markSeen();
   // Already signed in, or has used a wallet here before: not new.
   if (hasSession() || rememberedExternalWallets().length > 0) return false;

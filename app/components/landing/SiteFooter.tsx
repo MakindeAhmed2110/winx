@@ -22,7 +22,7 @@ const COLUMNS = [
   {
     title: "More",
     links: [
-      { label: "Testnet explorer", href: "https://explorer.testnet.chain.robinhood.com" },
+      { label: "Explorer", href: "https://robinhoodchain.blockscout.com" },
       { label: "GitHub", href: "https://github.com/Winx-Perp" },
     ],
   },

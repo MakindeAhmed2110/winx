@@ -17,11 +17,40 @@ interface Room {
   seq: number;
   retry?: number;
   stopped: boolean;
+  /** Waiting for the page to show (see holdOtherMarks). */
+  held: boolean;
 }
 
 const rooms = new Map<string, Room>();
 const pending = new Set<Room>();
 let frame = 0;
+/** Pages still loading; while there are any, only the market on screen connects. */
+let holds = 0;
+
+/**
+ * Browsers open sockets to one server one at a time. With every coin asking at
+ * once, the order book and trades on screen came last, seconds later. A loading
+ * page holds the other coins back until it shows. Call it from a layout effect,
+ * so it's in place before any price is asked for. Returns the release.
+ */
+export function holdOtherMarks(): () => void {
+  holds += 1;
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    holds -= 1;
+    if (holds > 0) return;
+    for (const [market, room] of rooms) start(market, room);
+  };
+}
+
+/** Connects a held room; does nothing for the others. */
+function start(market: string, room: Room) {
+  if (!room.held) return;
+  room.held = false;
+  connect(market, room);
+}
 
 function best(book: Map<number, number>, side: "bid" | "ask"): number | null {
   let found: number | null = null;
@@ -94,7 +123,7 @@ function connect(market: string, room: Room) {
   };
 }
 
-function subscribe(market: string, listener: (price: number | null) => void) {
+function subscribe(market: string, listener: (price: number | null) => void, canWait: boolean) {
   let room = rooms.get(market);
   if (!room) {
     room = {
@@ -104,10 +133,11 @@ function subscribe(market: string, listener: (price: number | null) => void) {
       listeners: new Set(),
       seq: 0,
       stopped: false,
+      held: true,
     };
     rooms.set(market, room);
-    connect(market, room);
   }
+  if (!canWait || holds === 0) start(market, room);
   room.listeners.add(listener);
   if (room.price != null) listener(room.price);
   return () => {
@@ -126,8 +156,12 @@ function subscribe(market: string, listener: (price: number | null) => void) {
   };
 }
 
-/** Touch mid from the Extended order-book stream. One socket per market, painted every frame. */
-export function useLiveMark(market: string | undefined): number | null {
+/**
+ * Touch mid from the Extended order-book stream. One socket per market, painted
+ * every frame. `canWait`: for lists of every coin, which let the market on
+ * screen connect first.
+ */
+export function useLiveMark(market: string | undefined, canWait = false): number | null {
   const [price, setPrice] = useState<number | null>(null);
 
   useEffect(() => {
@@ -136,8 +170,8 @@ export function useLiveMark(market: string | undefined): number | null {
       return;
     }
     setPrice(null);
-    return subscribe(market, setPrice);
-  }, [market]);
+    return subscribe(market, setPrice, canWait);
+  }, [market, canWait]);
 
   return price;
 }

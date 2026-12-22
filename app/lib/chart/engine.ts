@@ -1,0 +1,714 @@
+import type { Bar } from "./candles";
+
+/**
+ * The Winx price chart, drawn on a canvas with no chart library
+ * (Figma "Chart", 1684:161168). It owns the view (time and price window), the
+ * pointer, wheel and touch gestures, and the drawing; React only feeds it.
+ */
+
+const UP = "#10edbf";
+const DOWN = "#f63d6d";
+/** Figma: 0.5px grid lines in #818ba6 at 20%, labels #eee at 10px. */
+const GRID = "rgba(129,139,166,0.2)";
+const LABEL = "#eeeeee";
+/** Figma: 37px time axis; the price axis is 57px or as wide as its labels. */
+const AXIS_H = 37;
+const AXIS_W = 57;
+const PILL_H = 19;
+/** Labels fade out over the last stretch before each axis's end, as in Figma. */
+const FADE_X = 54;
+const FADE_Y = 46;
+/** The order preview's boxes. */
+const PLAN_W = 108;
+const MIN_BARS = 8;
+const MAX_BARS = 1000;
+/** Free space right of the newest candle, as a share of the range. */
+const AHEAD = 0.16;
+
+export type Plan = {
+  isLong: boolean;
+  /** Null follows the newest price (a market order). */
+  entry: number | null;
+  tp: number | null;
+  sl: number | null;
+  liq: number | null;
+  /** Dollar results shown in the tags; null hides the amount. */
+  tpUsd: number | null;
+  slUsd: number | null;
+  liqUsd: number | null;
+};
+
+type Window = { min: number; max: number };
+type View = { from: number; to: number };
+type Point = { x: number; y: number };
+
+export type EngineEvents = {
+  onHover: (bar: Bar | null) => void;
+  /** The view reached past the oldest candle. */
+  onNeedOlder: () => void;
+};
+
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+type TimeStep = { unit: "minute" | "day" | "month" | "year"; n: number; ms: number };
+const TIME_STEPS: TimeStep[] = [
+  ...[1, 5, 15, 30, 60, 180, 360, 720].map((n) => ({ unit: "minute" as const, n, ms: n * 60_000 })),
+  ...[1, 2, 7].map((n) => ({ unit: "day" as const, n, ms: n * DAY })),
+  ...[1, 3, 6].map((n) => ({ unit: "month" as const, n, ms: n * 30 * DAY })),
+  ...[1, 2, 5].map((n) => ({ unit: "year" as const, n, ms: n * 365 * DAY })),
+];
+
+const pad2 = (n: number) => String(n).padStart(2, "0");
+const month = (d: Date) => d.toLocaleDateString("en-US", { month: "short" });
+
+/** Round moments in local time across the view, with their labels. */
+function timeTicks(from: number, to: number, step: TimeStep): { t: number; label: string; bold: boolean }[] {
+  const out: { t: number; label: string; bold: boolean }[] = [];
+  const d = new Date(from);
+  d.setHours(0, 0, 0, 0);
+  if (step.unit === "month" || step.unit === "year") d.setDate(1);
+  if (step.unit === "year") d.setMonth(0);
+  for (let guard = 0; d.getTime() <= to && guard < 4000; guard += 1) {
+    const t = d.getTime();
+    const midnight = d.getHours() === 0 && d.getMinutes() === 0;
+    const first = d.getDate() === 1;
+    const keep =
+      step.unit === "minute" ||
+      (step.unit === "day" && (d.getDate() - 1) % step.n === 0 && (step.n < 7 || d.getDate() < 29)) ||
+      (step.unit === "month" && d.getMonth() % step.n === 0) ||
+      (step.unit === "year" && d.getFullYear() % step.n === 0);
+    if (keep && t >= from) {
+      if (!midnight) out.push({ t, label: `${pad2(d.getHours())}:${pad2(d.getMinutes())}`, bold: false });
+      else if (first && d.getMonth() === 0) out.push({ t, label: String(d.getFullYear()), bold: true });
+      else if (first) out.push({ t, label: month(d), bold: true });
+      else out.push({ t, label: String(d.getDate()), bold: step.unit === "minute" });
+    }
+    if (step.unit === "minute") d.setMinutes(d.getMinutes() + step.n);
+    else if (step.unit === "day") d.setDate(d.getDate() + 1);
+    else if (step.unit === "month") d.setMonth(d.getMonth() + 1);
+    else d.setFullYear(d.getFullYear() + 1);
+    // A clock change can land on the same moment again; never stand still.
+    if (d.getTime() <= t) d.setTime(t + Math.max(60_000, step.ms));
+  }
+  return out;
+}
+
+/** 1, 2, 2.5 or 5 times a power of ten, at least `raw`. */
+function niceStep(raw: number): number {
+  const mag = 10 ** Math.floor(Math.log10(raw));
+  const k = raw / mag;
+  return (k <= 1 ? 1 : k <= 2 ? 2 : k <= 2.5 ? 2.5 : k <= 5 ? 5 : 10) * mag;
+}
+
+const usd = (n: number) => `${n < 0 ? "-" : "+"}$${Math.abs(n).toFixed(2)}`;
+
+export class ChartEngine {
+  private ctx: CanvasRenderingContext2D;
+  private w = 0;
+  private h = 0;
+  private bars: Bar[] = [];
+  private step = HOUR;
+  private view: View = { from: 0, to: 1 };
+  private targetView: View | null = null;
+  /** The price window being drawn; eases towards the fitted one. */
+  private price: Window | null = null;
+  /** Set once the price axis is dragged; double-click clears it. */
+  private manual: Window | null = null;
+  /** The newest candle's close as drawn, easing to the real one. */
+  private shownClose: number | null = null;
+  private appear = 1;
+  private cursor: Point | null = null;
+  private plan: Plan | null = null;
+  private decimals = 2;
+  private axisW = AXIS_W;
+  private font = "sans-serif";
+  private raf = 0;
+  private lastFrame = 0;
+  private calm: MediaQueryList;
+  private pointers = new Map<number, Point>();
+  private drag: { mode: "pan" | "price" | "time"; x: number; y: number; view: View; price: Window; moved: boolean } | null = null;
+  private pinch: { dist: number; mid: number; view: View } | null = null;
+  private observer: ResizeObserver;
+  private dead = false;
+
+  constructor(
+    private canvas: HTMLCanvasElement,
+    private events: EngineEvents,
+  ) {
+    this.ctx = canvas.getContext("2d")!;
+    this.calm = window.matchMedia("(prefers-reduced-motion: reduce)");
+    // Also reports once at the start, after the browser's own layout.
+    // Measuring here instead would hold up the page's first draw.
+    this.observer = new ResizeObserver(() => this.resize());
+    this.observer.observe(canvas);
+    canvas.addEventListener("pointerdown", this.onDown);
+    canvas.addEventListener("pointermove", this.onMove);
+    canvas.addEventListener("pointerup", this.onUp);
+    canvas.addEventListener("pointercancel", this.onUp);
+    canvas.addEventListener("pointerleave", this.onLeave);
+    canvas.addEventListener("wheel", this.onWheel, { passive: false });
+    canvas.addEventListener("dblclick", this.onReset);
+    canvas.addEventListener("keydown", this.onKey);
+  }
+
+  destroy() {
+    this.dead = true;
+    cancelAnimationFrame(this.raf);
+    this.observer.disconnect();
+    const c = this.canvas;
+    c.removeEventListener("pointerdown", this.onDown);
+    c.removeEventListener("pointermove", this.onMove);
+    c.removeEventListener("pointerup", this.onUp);
+    c.removeEventListener("pointercancel", this.onUp);
+    c.removeEventListener("pointerleave", this.onLeave);
+    c.removeEventListener("wheel", this.onWheel);
+    c.removeEventListener("dblclick", this.onReset);
+    c.removeEventListener("keydown", this.onKey);
+  }
+
+  /** A new market or range: replaces everything and fades the candles in. */
+  load(bars: Bar[], step: number, from: number, to: number, decimals: number) {
+    this.bars = bars;
+    this.step = step;
+    this.decimals = decimals;
+    const now = Date.now();
+    const ahead = to >= now - step ? (to - from) * AHEAD : 0;
+    this.view = { from, to: to + ahead };
+    this.targetView = null;
+    this.manual = null;
+    this.price = null;
+    this.shownClose = bars.at(-1)?.c ?? null;
+    this.appear = this.calm.matches ? 1 : 0;
+    this.kick();
+  }
+
+  clear() {
+    this.bars = [];
+    this.price = null;
+    this.kick();
+  }
+
+  /** Newer or older candles for the same market and range. */
+  update(bars: Bar[]) {
+    const before = this.bars.at(-1);
+    const after = bars.at(-1);
+    this.bars = bars;
+    if (before && after && after.t > before.t) {
+      this.shownClose = after.o;
+      // Following the market: slide along with each new candle.
+      if (before.t <= this.view.to && before.t >= this.view.from && !this.drag) {
+        const by = after.t - before.t;
+        const v = this.targetView ?? this.view;
+        this.targetView = { from: v.from + by, to: v.to + by };
+      }
+    }
+    this.kick();
+  }
+
+  setPlan(plan: Plan | null) {
+    this.plan = plan;
+    this.kick();
+  }
+
+  // ---- geometry ----
+
+  private get plotW() {
+    return Math.max(1, this.w - this.axisW);
+  }
+  private get plotH() {
+    return Math.max(1, this.h - AXIS_H);
+  }
+  private xOf(t: number) {
+    return ((t - this.view.from) / (this.view.to - this.view.from)) * this.plotW;
+  }
+  private tAt(x: number, v = this.view) {
+    return v.from + (x / this.plotW) * (v.to - v.from);
+  }
+  private yOf(p: number) {
+    const w = this.price!;
+    return ((w.max - p) / (w.max - w.min)) * this.plotH;
+  }
+  private priceAt(y: number) {
+    const w = this.price!;
+    return w.max - (y / this.plotH) * (w.max - w.min);
+  }
+
+  private resize() {
+    if (this.canvas.clientWidth < 1 || this.canvas.clientHeight < 1) return;
+    if (!this.w) this.loadFont();
+    const dpr = window.devicePixelRatio || 1;
+    this.w = this.canvas.clientWidth;
+    this.h = this.canvas.clientHeight;
+    this.canvas.width = Math.round(this.w * dpr);
+    this.canvas.height = Math.round(this.h * dpr);
+    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // Resizing wipes the canvas, so draw at once instead of next frame.
+    this.draw(0);
+    this.kick();
+  }
+
+  /** Canvas text doesn't redraw by itself when Satoshi arrives. */
+  private loadFont() {
+    this.font = getComputedStyle(this.canvas).fontFamily || this.font;
+    void Promise.all([
+      document.fonts?.load(`400 10px ${this.font}`),
+      document.fonts?.load(`700 10px ${this.font}`),
+    ]).then(() => this.kick(), () => {});
+  }
+
+  /** Index of the first candle at or after `t`. */
+  private indexAt(t: number) {
+    let lo = 0;
+    let hi = this.bars.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (this.bars[mid].t < t) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  }
+
+  private fit(): Window | null {
+    const a = this.indexAt(this.view.from - this.step);
+    const b = this.indexAt(this.view.to + this.step);
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (let i = a; i < b; i += 1) {
+      lo = Math.min(lo, this.bars[i].l);
+      hi = Math.max(hi, this.bars[i].h);
+    }
+    if (hi < lo) return null;
+    const span = hi - lo || hi * 0.002 || 1;
+    // The previewed order's levels join the view when they are close by.
+    // Far ones (a 2x liquidation) would flatten the candles; those pin to the edge.
+    for (const p of [this.plan?.entry, this.plan?.tp, this.plan?.sl, this.plan?.liq]) {
+      if (p == null) continue;
+      if (p < lo && lo - p < span) lo = p;
+      if (p > hi && p - hi < span) hi = p;
+    }
+    const room = (hi - lo || span) * 0.08;
+    return { min: lo - room, max: hi + room };
+  }
+
+  private setView(from: number, to: number) {
+    const span = Math.min(MAX_BARS * this.step, Math.max(MIN_BARS * this.step, to - from));
+    const mid = (from + to) / 2;
+    let a = mid - span / 2;
+    const first = this.bars[0]?.t;
+    const last = this.bars.at(-1)?.t;
+    // Keep at least a few candles on screen.
+    if (first != null && last != null) {
+      a = Math.min(a, last - span * 0.1);
+      a = Math.max(a, first - span * 0.9);
+      if (a < first) this.events.onNeedOlder();
+    }
+    this.view = { from: a, to: a + span };
+    this.targetView = null;
+    this.kick();
+  }
+
+  private zoom(factor: number, x: number) {
+    const v = this.view;
+    const span = Math.min(MAX_BARS * this.step, Math.max(MIN_BARS * this.step, (v.to - v.from) * factor));
+    const anchor = this.tAt(x);
+    const from = anchor - (x / this.plotW) * span;
+    this.setView(from, from + span);
+  }
+
+  // ---- input ----
+
+  private at(e: { clientX: number; clientY: number }): Point {
+    const r = this.canvas.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  }
+
+  private onDown = (e: PointerEvent) => {
+    if (e.button !== 0 || !this.price) return;
+    const p = this.at(e);
+    this.canvas.setPointerCapture(e.pointerId);
+    this.pointers.set(e.pointerId, p);
+    if (this.pointers.size === 2) {
+      const [a, b] = [...this.pointers.values()];
+      this.drag = null;
+      this.setCursor(null);
+      this.pinch = { dist: Math.max(10, Math.hypot(a.x - b.x, a.y - b.y)), mid: (a.x + b.x) / 2, view: { ...this.view } };
+      return;
+    }
+    const mode = p.x > this.plotW ? "price" : p.y > this.plotH ? "time" : "pan";
+    this.drag = { mode, x: p.x, y: p.y, view: { ...this.view }, price: { ...this.price }, moved: false };
+  };
+
+  private onMove = (e: PointerEvent) => {
+    const p = this.at(e);
+    if (this.pointers.has(e.pointerId)) this.pointers.set(e.pointerId, p);
+    if (this.pinch && this.pointers.size >= 2) {
+      const [a, b] = [...this.pointers.values()];
+      const { dist, mid, view } = this.pinch;
+      const span = (view.to - view.from) * (dist / Math.max(10, Math.hypot(a.x - b.x, a.y - b.y)));
+      const from = this.tAt(mid, view) - ((a.x + b.x) / 2 / this.plotW) * span;
+      this.setView(from, from + span);
+      return;
+    }
+    const d = this.drag;
+    if (!d) {
+      if (e.pointerType !== "touch") this.setCursor(p);
+      return;
+    }
+    const dx = p.x - d.x;
+    const dy = p.y - d.y;
+    if (!d.moved && Math.hypot(dx, dy) < 3) return;
+    d.moved = true;
+    if (d.mode === "pan") {
+      const shift = (dx / this.plotW) * (d.view.to - d.view.from);
+      this.setView(d.view.from - shift, d.view.to - shift);
+      if (this.manual) {
+        const by = (dy / this.plotH) * (d.price.max - d.price.min);
+        this.manual = { min: d.price.min + by, max: d.price.max + by };
+        this.price = { ...this.manual };
+      }
+      this.setCursor(e.pointerType === "touch" ? null : p);
+    } else if (d.mode === "price") {
+      const mid = (d.price.max + d.price.min) / 2;
+      const half = ((d.price.max - d.price.min) / 2) * Math.exp(dy / 160);
+      this.manual = { min: mid - half, max: mid + half };
+      this.price = { ...this.manual };
+      this.kick();
+    } else {
+      const span = (d.view.to - d.view.from) * Math.exp(-dx / 220);
+      this.setView(d.view.to - span, d.view.to);
+    }
+  };
+
+  private onUp = (e: PointerEvent) => {
+    const tapped = this.drag && !this.drag.moved;
+    this.pointers.delete(e.pointerId);
+    if (this.pointers.size < 2) this.pinch = null;
+    this.drag = null;
+    // Phones: a tap shows the crosshair there, a second tap hides it.
+    if (e.type === "pointerup" && e.pointerType === "touch" && tapped) {
+      this.setCursor(this.cursor ? null : this.at(e));
+    }
+  };
+
+  private onLeave = (e: PointerEvent) => {
+    if (e.pointerType !== "touch") this.setCursor(null);
+  };
+
+  private onWheel = (e: WheelEvent) => {
+    if (!this.price) return;
+    e.preventDefault();
+    const k = e.deltaMode === 1 ? 16 : 1;
+    if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+      const by = (((e.deltaX || e.deltaY) * k) / this.plotW) * (this.view.to - this.view.from);
+      this.setView(this.view.from + by, this.view.to + by);
+      return;
+    }
+    const d = Math.max(-120, Math.min(120, e.deltaY * k));
+    this.zoom(Math.exp(d * 0.0018), Math.min(this.at(e).x, this.plotW));
+  };
+
+  /** Double-click: back to the automatic price scale. */
+  private onReset = () => {
+    this.manual = null;
+    this.kick();
+  };
+
+  private onKey = (e: KeyboardEvent) => {
+    const span = this.view.to - this.view.from;
+    if (e.key === "ArrowLeft") this.setView(this.view.from - span * 0.1, this.view.to - span * 0.1);
+    else if (e.key === "ArrowRight") this.setView(this.view.from + span * 0.1, this.view.to + span * 0.1);
+    else if (e.key === "+" || e.key === "=") this.zoom(0.8, this.plotW / 2);
+    else if (e.key === "-") this.zoom(1.25, this.plotW / 2);
+    else if (e.key === "0") this.onReset();
+    else return;
+    e.preventDefault();
+  };
+
+  private setCursor(p: Point | null) {
+    this.cursor = p;
+    const over = p && p.x <= this.plotW && p.y <= this.plotH;
+    this.canvas.style.cursor = !p ? "" : p.x > this.plotW ? "ns-resize" : p.y > this.plotH ? "ew-resize" : "crosshair";
+    this.events.onHover(over ? this.nearest(p.x) : null);
+    this.kick();
+  }
+
+  private nearest(x: number): Bar | null {
+    if (!this.bars.length) return null;
+    const i = this.indexAt(this.tAt(x) - this.step / 2);
+    return this.bars[Math.min(i, this.bars.length - 1)] ?? null;
+  }
+
+  // ---- drawing ----
+
+  private kick() {
+    if (this.raf || this.dead) return;
+    this.lastFrame = performance.now();
+    this.raf = requestAnimationFrame(this.frame);
+  }
+
+  private frame = (now: number) => {
+    this.raf = 0;
+    const dt = Math.min(64, Math.max(0, now - this.lastFrame));
+    this.lastFrame = now;
+    if (this.draw(dt)) this.raf = requestAnimationFrame(this.frame);
+  };
+
+  /** Moves every easing value on by `dt` ms. True while something still moves. */
+  private advance(dt: number): boolean {
+    let busy = false;
+    const instant = this.calm.matches;
+    const ease = (now: number, goal: number, tau: number, eps: number) => {
+      if (instant || Math.abs(goal - now) <= eps) return goal;
+      busy = true;
+      return now + (goal - now) * (1 - Math.exp(-dt / tau));
+    };
+    if (this.appear < 1) {
+      this.appear = instant ? 1 : Math.min(1, this.appear + dt / 380);
+      busy = true;
+    }
+    if (this.targetView) {
+      const eps = this.step / 200;
+      const { from, to } = this.targetView;
+      this.view = { from: ease(this.view.from, from, 90, eps), to: ease(this.view.to, to, 90, eps) };
+      if (this.view.from === from && this.view.to === to) this.targetView = null;
+    }
+    const goal = this.manual ?? this.fit();
+    if (goal) {
+      const eps = (goal.max - goal.min) / 4000;
+      this.price = this.price
+        ? { min: ease(this.price.min, goal.min, 70, eps), max: ease(this.price.max, goal.max, 70, eps) }
+        : goal;
+    }
+    const last = this.bars.at(-1);
+    if (last) this.shownClose = ease(this.shownClose ?? last.c, last.c, 80, Math.abs(last.c) * 1e-7);
+    return busy;
+  }
+
+  private draw(dt: number): boolean {
+    const { ctx } = this;
+    if (!this.w) return false;
+    const busy = this.advance(dt);
+    ctx.clearRect(0, 0, this.w, this.h);
+    if (!this.bars.length || !this.price) return busy;
+
+    // Price ticks about 39px apart, as in Figma.
+    const span = this.price.max - this.price.min;
+    const step = niceStep((span / this.plotH) * 34);
+    const digits = Math.min(8, Math.max(this.decimals, 2, -Math.floor(Math.log10(step) + 1e-9)));
+    ctx.font = `400 10px ${this.font}`;
+    ctx.letterSpacing = "0px";
+    this.axisW = Math.max(AXIS_W, Math.ceil(ctx.measureText(this.price.max.toFixed(digits)).width) + 16);
+    const { plotW, plotH } = this;
+
+    const perPx = (this.view.to - this.view.from) / plotW;
+    const timeStep = TIME_STEPS.find((s) => s.ms / perPx >= 62) ?? TIME_STEPS[TIME_STEPS.length - 1];
+    const ticks = timeTicks(this.view.from, this.view.to, timeStep);
+
+    // Grid
+    ctx.fillStyle = GRID;
+    for (const tick of ticks) ctx.fillRect(this.xOf(tick.t) - 0.25, 0, 0.5, plotH);
+    const prices: number[] = [];
+    for (let p = Math.ceil(this.price.min / step) * step; p <= this.price.max; p += step) prices.push(p);
+    for (const p of prices) ctx.fillRect(0, this.yOf(p) - 0.25, plotW - 8, 0.5);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, plotW, plotH);
+    ctx.clip();
+    this.drawPlanBoxes();
+    this.drawCandles();
+    ctx.restore();
+
+    // Axis labels
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = LABEL;
+    ctx.textAlign = "right";
+    for (const p of prices) {
+      const y = this.yOf(p);
+      if (y < 6) continue;
+      ctx.globalAlpha = Math.min(1, Math.max(0, (plotH - y) / FADE_Y));
+      ctx.fillText(p.toFixed(digits), this.w - 8, y);
+    }
+    ctx.textAlign = "center";
+    for (const tick of ticks) {
+      const x = this.xOf(tick.t);
+      if (x < 8) continue;
+      ctx.globalAlpha = Math.min(1, Math.max(0, (plotW - x) / FADE_X));
+      ctx.font = `${tick.bold ? 700 : 400} 10px ${this.font}`;
+      ctx.fillText(tick.label, x, plotH + AXIS_H / 2);
+    }
+    ctx.globalAlpha = 1;
+    ctx.font = `400 10px ${this.font}`;
+
+    this.drawPlanLines(digits);
+    // Current price: a dashed line and a white pill.
+    const close = this.shownClose!;
+    const y = this.yOf(close);
+    if (y >= 0 && y <= plotH) {
+      this.dashed(y, "rgba(255,255,255,0.5)");
+      this.pricePill(close.toFixed(digits), y, "#ffffff", "#000000");
+    }
+    this.drawCrosshair(digits);
+    return busy;
+  }
+
+  private drawCandles() {
+    const { ctx } = this;
+    const gap = (this.step / (this.view.to - this.view.from)) * this.plotW;
+    // Figma: 5px bodies every 7px, 1px wicks.
+    const body = Math.max(1, Math.min(14, gap * (5 / 7)));
+    const a = this.indexAt(this.view.from - this.step);
+    const b = this.indexAt(this.view.to + this.step);
+    // Candles rise out of their middle, left to right, when a range opens.
+    const count = Math.max(1, b - a);
+    for (let i = a; i < b; i += 1) {
+      const bar = this.bars[i];
+      const last = i === this.bars.length - 1;
+      const c = last ? this.shownClose! : bar.c;
+      const h = Math.max(bar.h, c);
+      const l = Math.min(bar.l, c);
+      const t = Math.min(1, Math.max(0, (this.appear * 1.6 - ((i - a) / count) * 0.6)));
+      const grow = 1 - (1 - t) ** 3;
+      if (grow <= 0) continue;
+      const mid = this.yOf((bar.o + c) / 2);
+      const y = (p: number) => mid + (this.yOf(p) - mid) * grow;
+      const x = this.xOf(bar.t);
+      ctx.globalAlpha = grow;
+      ctx.fillStyle = c >= bar.o ? UP : DOWN;
+      const top = y(h);
+      ctx.fillRect(x - 0.5, top, 1, Math.max(1, y(l) - top));
+      const open = y(Math.max(bar.o, c));
+      ctx.fillRect(x - body / 2, open, body, Math.max(1, y(Math.min(bar.o, c)) - open));
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  private dashed(y: number, color: string) {
+    const { ctx } = this;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([10, 10]);
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(this.plotW, y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  private pricePill(text: string, y: number, fill: string, ink: string, stroke?: string) {
+    const { ctx } = this;
+    const w = Math.max(52, Math.ceil(ctx.measureText(text).width) + 16);
+    const x = this.w - w - 1;
+    ctx.fillStyle = fill;
+    ctx.fillRect(x, y - PILL_H / 2, w, PILL_H);
+    if (stroke) {
+      ctx.strokeStyle = stroke;
+      ctx.strokeRect(x + 0.5, y - PILL_H / 2 + 0.5, w - 1, PILL_H - 1);
+    }
+    ctx.fillStyle = ink;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, x + w / 2, y + 0.5);
+  }
+
+  /** Figma's order preview: green towards the take profit, red towards the loss. */
+  private drawPlanBoxes() {
+    const { plan, ctx } = this;
+    const last = this.bars.at(-1);
+    if (!plan || !last) return;
+    const entry = this.yOf(plan.entry ?? this.shownClose!);
+    const x = Math.max(0, Math.min(this.plotW - PLAN_W, this.xOf(last.t) - PLAN_W * 0.69));
+    const box = (to: number | null, rgb: string) => {
+      if (to == null) return;
+      const y = this.yOf(to);
+      const g = ctx.createLinearGradient(0, entry, 0, y);
+      g.addColorStop(0, `rgba(${rgb},0.3)`);
+      g.addColorStop(1, `rgba(${rgb},0.08)`);
+      ctx.fillStyle = g;
+      ctx.fillRect(x, Math.min(entry, y), PLAN_W, Math.abs(y - entry));
+    };
+    box(plan.tp, "15,237,191");
+    box(plan.sl ?? plan.liq, "246,61,109");
+    ctx.fillStyle = "rgba(255,255,255,0.5)";
+    ctx.fillRect(x, entry - 0.25, PLAN_W, 0.5);
+  }
+
+  private drawPlanLines(digits: number) {
+    const { plan } = this;
+    if (!plan) return;
+    this.level("LIQ", plan.liq, plan.liqUsd, "#f63d6d", "#ffffff", digits);
+    this.level("SL", plan.sl, plan.slUsd, "#f63d6d", "#ffffff", digits);
+    this.level("TP", plan.tp, plan.tpUsd, "#0fedbe", "#212121", digits);
+    if (plan.entry != null) this.level(plan.isLong ? "LONG" : "SHORT", plan.entry, null, "#ffffff", "#000000", digits);
+  }
+
+  /** A price level with Figma's tag (LIQ -$250.00) and pill. */
+  private level(tag: string, price: number | null, amount: number | null, color: string, ink: string, digits: number) {
+    if (price == null || !(price > 0)) return;
+    const { ctx } = this;
+    const real = this.yOf(price);
+    // Off the chart: the tag waits at the edge with an arrow, without a line.
+    const y = Math.max(PILL_H / 2, Math.min(this.plotH - PILL_H / 2, real));
+    const off = Math.abs(real - y) > PILL_H / 2;
+    if (!off) this.dashed(real, color);
+    this.pricePill(price.toFixed(digits), y, color, ink);
+    const text = `${tag}${off ? (real < y ? " ↑" : " ↓") : ""}`;
+    const money = amount == null ? "" : usd(amount);
+    ctx.font = `500 10px ${this.font}`;
+    const tagW = Math.ceil(ctx.measureText(text).width) + 16;
+    ctx.font = `400 10px ${this.font}`;
+    const w = tagW + (money ? Math.ceil(ctx.measureText(money).width) + 14 : 0);
+    const right = Math.min(this.plotW, this.w - 53) - 15;
+    const x = right - w;
+    ctx.fillStyle = "#000";
+    ctx.fillRect(x, y - PILL_H / 2, w, PILL_H);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x + 0.5, y - PILL_H / 2 + 0.5, w - 1, PILL_H - 1);
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y - PILL_H / 2, tagW, PILL_H);
+    ctx.textAlign = "left";
+    ctx.fillStyle = ink;
+    ctx.font = `500 10px ${this.font}`;
+    ctx.fillText(text, x + 8, y + 0.5);
+    ctx.font = `400 10px ${this.font}`;
+    if (money) {
+      ctx.fillStyle = color;
+      ctx.fillText(money, x + tagW + 6, y + 0.5);
+    }
+  }
+
+  private drawCrosshair(digits: number) {
+    const p = this.cursor;
+    if (!p || p.x > this.plotW || p.y > this.plotH) return;
+    const bar = this.nearest(p.x);
+    if (!bar) return;
+    const { ctx } = this;
+    const x = this.xOf(bar.t);
+    ctx.strokeStyle = "rgba(255,255,255,0.35)";
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, this.plotH);
+    ctx.moveTo(0, p.y);
+    ctx.lineTo(this.plotW, p.y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    const edge = "rgba(255,255,255,0.4)";
+    this.pricePill(this.priceAt(p.y).toFixed(digits), p.y, "#141414", "#ffffff", edge);
+    const d = new Date(bar.t);
+    const day = `${d.getDate()} ${month(d)}`;
+    const text = this.step >= DAY ? `${day} ${d.getFullYear()}` : `${day} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+    const w = Math.ceil(ctx.measureText(text).width) + 16;
+    const left = Math.max(0, Math.min(this.plotW - w, x - w / 2));
+    const top = this.plotH + (AXIS_H - PILL_H) / 2;
+    ctx.fillStyle = "#141414";
+    ctx.fillRect(left, top, w, PILL_H);
+    ctx.strokeStyle = edge;
+    ctx.strokeRect(left + 0.5, top + 0.5, w - 1, PILL_H - 1);
+    ctx.fillStyle = "#fff";
+    ctx.textAlign = "center";
+    ctx.fillText(text, left + w / 2, top + PILL_H / 2 + 0.5);
+  }
+}

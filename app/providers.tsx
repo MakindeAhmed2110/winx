@@ -7,6 +7,7 @@ import {
   useLayoutEffect,
   useState,
 } from "react";
+import { useLocation } from "react-router";
 import { http } from "viem";
 import { WagmiProvider, createConfig } from "wagmi";
 import { injected } from "wagmi/connectors";
@@ -39,6 +40,9 @@ const fallbackWagmi = createConfig({
 
 let privyOnce = false;
 
+/** The dashboard tabs (routes/dock-layout.tsx). */
+const DASHBOARD = /^\/(trade|markets|portfolio)(\/|$)/;
+
 export function Providers({ children }: { children: ReactNode }) {
   const [queryClient] = useState(() => new QueryClient());
   const [wantPrivy, setWantPrivy] = useState(privyOnce);
@@ -61,17 +65,22 @@ export function Providers({ children }: { children: ReactNode }) {
   const shell = (
     <BootShell queryClient={queryClient}>{children}</BootShell>
   );
+  // Login wraps the whole page, so its arrival rebuilds everything. The
+  // dashboard waits for it: built early, its live prices kept the browser so
+  // busy that login could take 20 seconds to start. Other pages show right away.
+  const { pathname } = useLocation();
+  const early = privyAppId && DASHBOARD.test(pathname) ? null : shell;
 
   return (
     <PrivyStatusContext.Provider value={status}>
       {wantPrivy ? (
-        <Suspense fallback={shell}>
+        <Suspense fallback={early}>
           <PrivyApp queryClient={queryClient} onReady={onReady}>
             {children}
           </PrivyApp>
         </Suspense>
       ) : (
-        shell
+        early
       )}
     </PrivyStatusContext.Provider>
   );

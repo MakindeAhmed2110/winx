@@ -54,10 +54,15 @@ const CANDLES = Array.from({ length: 34 }, (_, i) => ({
   height: 6 + ((i * 7) % 11),
 }));
 
-/** Figma chart: candles, the price axis on the right, the date-range bar along the bottom. */
+/** Figma chart: candles, the price axis on the right, the ranges along the top. */
 export function ChartSkeleton() {
   return (
     <div className="flex h-full w-full flex-col">
+      <div className="flex items-center gap-3 px-3 py-2.5">
+        {Array.from({ length: 7 }, (_, i) => (
+          <Bone key={i} className="h-3 w-7" />
+        ))}
+      </div>
       <div className="flex min-h-0 flex-1">
         <div className="relative min-w-0 flex-1">
           {CANDLES.map((c, i) => (
@@ -73,11 +78,6 @@ export function ChartSkeleton() {
             <Bone key={i} className="h-2.5 w-full" />
           ))}
         </div>
-      </div>
-      <div className="flex items-center gap-3 px-3 py-2.5">
-        {Array.from({ length: 7 }, (_, i) => (
-          <Bone key={i} className="h-3 w-7" />
-        ))}
       </div>
     </div>
   );

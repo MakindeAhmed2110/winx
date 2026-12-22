@@ -1,487 +1,436 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { markets } from "../../lib/config";
 import type { MarketKey } from "../../hooks/useTradeDesk";
+import { useLiveMark } from "../../hooks/use-live-mark";
+import { useRhQuote } from "../../hooks/useRhQuote";
+import { useCandles } from "../../hooks/useCandles";
+import { INTERVAL_MS, RANGE_IDS, resolveRange, type Bar, type ChartRange } from "../../lib/chart/candles";
+import { ChartEngine, type Plan } from "../../lib/chart/engine";
+import { hlCoinsFor } from "../../lib/hyperliquid/client";
 import { useReportReady } from "../../lib/page-ready";
 
-declare global {
-  interface Window {
-    TradingView?: {
-      widget: new (opts: Record<string, unknown>) => unknown;
-    };
-  }
-}
+/** The order being filled in, for the Short / Long preview. */
+export type ChartOrder = {
+  isLong: boolean;
+  onSide: (long: boolean) => void;
+  /** Null for a market order: it follows the price. */
+  entry: number | null;
+  tp: number | null;
+  sl: number | null;
+  marginUsd: number;
+  /** The desk's own mark, when no live price is in yet. */
+  markUsd: number | null;
+  leverage: number;
+};
 
-type Candle = { o: number; h: number; l: number; c: number; t: number };
-type Interval = "15m" | "1h" | "4h" | "1d";
+const TRIM = "[text-box:trim-both_cap_alphabetic]";
+const DAY = 86_400_000;
+/**
+ * The Short / Long order preview, switched off for now: both buttons only show
+ * "Coming soon". Everything behind it (pickSide, plan, the engine's boxes) is
+ * kept; set to true to bring it back.
+ */
+const ORDER_PREVIEW: boolean = false;
 
-const INTERVALS: Interval[] = ["15m", "1h", "4h", "1d"];
-let tvScriptPromise: Promise<void> | null = null;
-
-function loadTradingView(): Promise<void> {
-  if (typeof window === "undefined") return Promise.resolve();
-  if (window.TradingView) return Promise.resolve();
-  if (tvScriptPromise) return tvScriptPromise;
-  tvScriptPromise = new Promise((resolve, reject) => {
-    const existing = document.getElementById("tradingview-widget-script");
-    if (existing) {
-      existing.addEventListener("load", () => resolve());
-      return;
-    }
-    const script = document.createElement("script");
-    script.id = "tradingview-widget-script";
-    script.src = "https://s3.tradingview.com/tv.js";
-    script.async = true;
-    script.onload = () => resolve();
-    script.onerror = () => reject(new Error("TradingView failed to load"));
-    document.head.appendChild(script);
-  });
-  return tvScriptPromise;
-}
-
-function formatAxisTime(ts: number, interval: Interval, spanMs: number): string {
-  const d = new Date(ts);
-  if (interval === "1d" || spanMs > 36 * 3600 * 1000) {
-    return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-  }
-  return d.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false });
-}
-
-function CandleFallbackChart({
-  book,
-  pair,
-  decimals,
-}: {
-  book: string;
-  pair: string;
-  decimals: number;
-}) {
-  const [interval, setInterval] = useState<Interval>("1h");
-  const [candles, setCandles] = useState<Candle[]>([]);
-  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
-  const [error, setError] = useState(false);
-  const plotRef = useRef<HTMLDivElement>(null);
-  const [box, setBox] = useState({ w: 680, h: 480 });
-
-  useEffect(() => {
-    const el = plotRef.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
-    const sync = () => {
-      const r = el.getBoundingClientRect();
-      if (r.width > 0 && r.height > 0) setBox({ w: Math.round(r.width), h: Math.round(r.height) });
-    };
-    sync();
-    const ro = new ResizeObserver(sync);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    const load = async () => {
-      try {
-        const res = await fetch(
-          `/extended/api/v1/info/candles/${encodeURIComponent(book)}/mark-prices?interval=${interval}&limit=96`,
-          { cache: "no-store" },
-        );
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const json = (await res.json()) as {
-          data?: { o?: string; h?: string; l?: string; c?: string; T?: number }[];
-        };
-        const parsed = (json.data ?? [])
-          .map((row) => ({
-            o: Number(row.o),
-            h: Number(row.h),
-            l: Number(row.l),
-            c: Number(row.c),
-            t: Number(row.T),
-          }))
-          .filter(
-            (c) =>
-              Number.isFinite(c.o) &&
-              Number.isFinite(c.h) &&
-              Number.isFinite(c.l) &&
-              Number.isFinite(c.c) &&
-              c.t > 0,
-          )
-          .sort((a, b) => a.t - b.t);
-        if (!cancelled) {
-          setCandles(parsed);
-          setError(false);
-        }
-      } catch {
-        if (!cancelled) setError(true);
-      }
-    };
-    void load();
-    const timer = window.setInterval(() => void load(), 15_000);
-    return () => {
-      cancelled = true;
-      window.clearInterval(timer);
-    };
-  }, [book, interval]);
-
-  const metrics = useMemo(() => {
-    if (!candles.length) return null;
-    let lo = Infinity;
-    let hi = -Infinity;
-    for (const c of candles) {
-      if (c.l < lo) lo = c.l;
-      if (c.h > hi) hi = c.h;
-    }
-    const span = Math.max(hi - lo, Math.max(hi * 0.005, 0.01));
-    const pad = span * 0.1;
-    return { min: lo - pad, max: hi + pad };
-  }, [candles]);
-
-  const active = hoverIdx != null && candles[hoverIdx] ? candles[hoverIdx] : candles[candles.length - 1];
-  const last = candles[candles.length - 1];
-  const digits = Math.max(decimals, 2);
-
-  const W = box.w;
-  const H = box.h;
-  const padL = 10;
-  const padR = 64;
-  const padT = 16;
-  const padB = 28;
-  const plotW = Math.max(W - padL - padR, 40);
-  const plotH = Math.max(H - padT - padB, 40);
-  const spanMs =
-    candles.length > 1 ? candles[candles.length - 1].t - candles[0].t : 0;
-
-  const yOf = (price: number) => {
-    if (!metrics) return padT;
-    return padT + ((metrics.max - price) / (metrics.max - metrics.min)) * plotH;
-  };
-
-  return (
-    <div className="flex h-full w-full flex-col bg-black text-paper select-none">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-3 py-2 text-[11px]">
-        <div className="flex items-center gap-1">
-          {INTERVALS.map((iv) => (
-            <button
-              key={iv}
-              type="button"
-              onClick={() => setInterval(iv)}
-              className={`rounded px-2 py-0.5 uppercase tracking-wider transition ${
-                interval === iv
-                  ? "bg-white/12 text-paper"
-                  : "text-fog hover:text-paper"
-              }`}
-            >
-              {iv}
-            </button>
-          ))}
-        </div>
-        {active ? (
-          <div className="flex flex-wrap items-center gap-3 font-mono text-[11px] tabular-nums text-fog">
-            <span className="text-paper">{pair}</span>
-            <span>O {active.o.toFixed(digits)}</span>
-            <span>H {active.h.toFixed(digits)}</span>
-            <span>L {active.l.toFixed(digits)}</span>
-            <span className={active.c >= active.o ? "text-[#22c55e]" : "text-[#ef4444]"}>
-              C {active.c.toFixed(digits)}
-            </span>
-          </div>
-        ) : null}
-      </div>
-
-      <div ref={plotRef} className="relative min-h-0 flex-1">
-        {!candles.length || !metrics ? (
-          <div className="flex h-full items-center justify-center text-sm text-fog">
-            {error ? "Chart unavailable" : "Loading chart…"}
-          </div>
-        ) : (
-          <svg
-            width={W}
-            height={H}
-            viewBox={`0 0 ${W} ${H}`}
-            className="block h-full w-full"
-            onMouseLeave={() => setHoverIdx(null)}
-          >
-            {[0, 0.25, 0.5, 0.75, 1].map((t) => {
-              const y = padT + t * plotH;
-              const price = metrics.max - t * (metrics.max - metrics.min);
-              return (
-                <g key={t}>
-                  <line
-                    x1={padL}
-                    x2={W - padR}
-                    y1={y}
-                    y2={y}
-                    stroke="rgba(255,255,255,0.08)"
-                    strokeWidth="1"
-                  />
-                  <text
-                    x={W - padR + 8}
-                    y={y + 4}
-                    fill="rgba(255,255,255,0.55)"
-                    fontSize="11"
-                    fontFamily="var(--font-mono), monospace"
-                  >
-                    {price.toFixed(digits)}
-                  </text>
-                </g>
-              );
-            })}
-
-            {candles.map((c, i) => {
-              const step = plotW / Math.max(candles.length, 1);
-              const cx = padL + i * step + step / 2;
-              const bodyW = Math.max(2, Math.min(step * 0.68, 10));
-              const up = c.c >= c.o;
-              const color = up ? "#22c55e" : "#ef4444";
-              const yH = yOf(c.h);
-              const yL = yOf(c.l);
-              const yTop = yOf(Math.max(c.o, c.c));
-              const yBot = yOf(Math.min(c.o, c.c));
-              const bodyH = Math.max(1.5, yBot - yTop);
-              return (
-                <g
-                  key={c.t}
-                  onMouseEnter={() => setHoverIdx(i)}
-                >
-                  <rect
-                    x={cx - step / 2}
-                    y={padT}
-                    width={step}
-                    height={plotH}
-                    fill="transparent"
-                  />
-                  <line x1={cx} x2={cx} y1={yH} y2={yL} stroke={color} strokeWidth="1.2" />
-                  <rect
-                    x={cx - bodyW / 2}
-                    y={yTop}
-                    width={bodyW}
-                    height={bodyH}
-                    fill={color}
-                  />
-                </g>
-              );
-            })}
-
-            {last ? (
-              <g>
-                <line
-                  x1={padL}
-                  x2={W - padR}
-                  y1={yOf(last.c)}
-                  y2={yOf(last.c)}
-                  stroke="#10edbf"
-                  strokeWidth="1"
-                  strokeDasharray="4 4"
-                />
-                <rect
-                  x={W - padR + 2}
-                  y={yOf(last.c) - 9}
-                  width={padR - 6}
-                  height={18}
-                  rx="2"
-                  fill="#10edbf"
-                />
-                <text
-                  x={W - padR + 8}
-                  y={yOf(last.c) + 4}
-                  fill="#050507"
-                  fontSize="11"
-                  fontWeight="600"
-                  fontFamily="var(--font-mono), monospace"
-                >
-                  {last.c.toFixed(digits)}
-                </text>
-              </g>
-            ) : null}
-
-            {[0, 0.25, 0.5, 0.75, 0.99].map((ratio) => {
-              const idx = Math.min(candles.length - 1, Math.floor(ratio * candles.length));
-              const c = candles[idx];
-              if (!c) return null;
-              const step = plotW / Math.max(candles.length, 1);
-              const x = padL + idx * step + step / 2;
-              return (
-                <text
-                  key={ratio}
-                  x={x}
-                  y={H - 10}
-                  textAnchor="middle"
-                  fill="rgba(255,255,255,0.48)"
-                  fontSize="10"
-                  fontFamily="var(--font-mono), monospace"
-                >
-                  {formatAxisTime(c.t, interval, spanMs)}
-                </text>
-              );
-            })}
-          </svg>
-        )}
-      </div>
-    </div>
-  );
-}
-
+/**
+ * Figma "Chart" (1684:161168): the ranges, Short / Long and full screen in a
+ * 28px bar over our own candle chart (lib/chart/engine), fed by Hyperliquid.
+ */
 export function TradingChart({
   marketKey,
   divider = true,
+  order,
 }: {
   marketKey: MarketKey;
   /** The 1px line between the chart and the order book; off when the book is folded away. */
   divider?: boolean;
+  order: ChartOrder;
 }) {
-  const containerRef = useRef<HTMLDivElement>(null);
   const market = markets[marketKey];
-  const symbol = market.tv;
-  const [ready, setReady] = useState(false);
-  useReportReady("chart", ready);
+  // Stocks trade on two exchanges there; the last listed has the deepest book.
+  const coin = hlCoinsFor(market).at(-1) ?? null;
+  const [range, setRange] = useState<ChartRange>({ id: "5D" });
+  const [preview, setPreview] = useState(false);
+  const [hover, setHover] = useState<Bar | null>(null);
+  // Fixed per market and range, so the clock doesn't reload the candles.
+  const win = useMemo(() => resolveRange(range, Date.now()), [range, marketKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const feed = useCandles(coin, win.interval, win.from, win.to);
+  useReportReady("chart", !coin || feed.status !== "loading");
+
+  const rootRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const engine = useRef<ChartEngine | null>(null);
+  const loaded = useRef("");
+  const olderRef = useRef(feed.loadOlder);
+  olderRef.current = feed.loadOlder;
 
   useEffect(() => {
-    let cancelled = false;
-    let observer: MutationObserver | undefined;
-    const host = containerRef.current;
-    // No TradingView symbol: the fallback chart loads on its own.
-    if (!symbol) {
-      if (host) host.innerHTML = "";
-      setReady(true);
+    if (!canvasRef.current) return;
+    const e = new ChartEngine(canvasRef.current, {
+      onHover: setHover,
+      onNeedOlder: () => olderRef.current(),
+    });
+    engine.current = e;
+    loaded.current = "";
+    return () => {
+      e.destroy();
+      engine.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    const e = engine.current;
+    if (!e) return;
+    if (!feed.bars.length) {
+      e.clear();
+      loaded.current = "";
+      setHover(null);
       return;
     }
-    setReady(false);
-    if (!host) return;
-
-    const mountId = `tv_${marketKey}_${Math.random().toString(36).slice(2, 9)}`;
-    host.innerHTML = "";
-    const mount = document.createElement("div");
-    mount.id = mountId;
-    mount.style.height = "100%";
-    mount.style.width = "100%";
-    host.appendChild(mount);
-
-    // The widget renders into an iframe; the chart is up once that iframe loads.
-    const done = () => {
-      if (!cancelled) setReady(true);
-    };
-    const watchFrame = () => {
-      const frame = mount.querySelector("iframe");
-      if (!frame) return false;
-      observer?.disconnect();
-      frame.addEventListener("load", done, { once: true });
-      return true;
-    };
-    if (!watchFrame()) {
-      observer = new MutationObserver(() => void watchFrame());
-      observer.observe(mount, { childList: true, subtree: true });
+    if (loaded.current === feed.key) {
+      e.update(feed.bars);
+      return;
     }
+    loaded.current = feed.key;
+    const step = INTERVAL_MS[win.interval];
+    // A market younger than the range starts at its first candle.
+    const from = Math.max(win.from ?? 0, feed.bars[0].t - step);
+    e.load(feed.bars, step, from, Math.max(win.to, from + step * 8), market.priceDecimals);
+  }, [feed.key, feed.bars]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    loadTradingView()
-      .then(() => {
-        if (cancelled || !window.TradingView) return;
-        // eslint-disable-next-line no-new
-        new window.TradingView.widget({
-          autosize: true,
-          symbol,
-          interval: "60",
-          timezone: "Etc/UTC",
-          theme: "dark",
-          style: "1",
-          locale: "en",
-          // Transparent so the market card's background and glow show through,
-          // as in Figma.
-          toolbar_bg: "rgba(0, 0, 0, 0)",
-          enable_publishing: false,
-          // Figma chart: no top toolbar and no drawing tools; the date-range
-          // bar (1D 5D 1M …) runs along the bottom.
-          hide_top_toolbar: true,
-          hide_side_toolbar: true,
-          hide_legend: true,
-          withdateranges: true,
-          allow_symbol_change: false,
-          details: false,
-          hotlist: false,
-          calendar: false,
-          save_image: false,
-          container_id: mountId,
-          backgroundColor: "rgba(0, 0, 0, 0)",
-          gridColor: "rgba(255, 255, 255, 0.1)",
-          studies_overrides: {},
-          disabled_features: [
-            "header_widget",
-            "header_symbol_search",
-            "header_resolutions",
-            "header_chart_type",
-            "header_compare",
-            "header_undo_redo",
-            "header_screenshot",
-            "header_saveload",
-            "display_market_status",
-            "legend_widget",
-          ],
-          enabled_features: ["seconds_resolution"],
-          overrides: {
-            "paneProperties.background": "rgba(0, 0, 0, 0)",
-            "paneProperties.backgroundType": "solid",
-            "paneProperties.vertGridProperties.color": "rgba(255,255,255,0.1)",
-            "paneProperties.vertGridProperties.style": 0,
-            "paneProperties.horzGridProperties.color": "rgba(255,255,255,0.1)",
-            "paneProperties.horzGridProperties.style": 0,
-            "paneProperties.separatorColor": "rgba(255,255,255,0.12)",
-            // Figma candles: #10edbf up, #f63d6d down.
-            "mainSeriesProperties.candleStyle.upColor": "#10edbf",
-            "mainSeriesProperties.candleStyle.downColor": "#f63d6d",
-            "mainSeriesProperties.candleStyle.borderUpColor": "#10edbf",
-            "mainSeriesProperties.candleStyle.borderDownColor": "#f63d6d",
-            "mainSeriesProperties.candleStyle.wickUpColor": "#10edbf",
-            "mainSeriesProperties.candleStyle.wickDownColor": "#f63d6d",
-            // Last-price line (both naming variants — free widget is picky)
-            "mainSeriesProperties.showPriceLine": true,
-            "mainSeriesProperties.priceLineVisible": true,
-            "mainSeriesProperties.priceLineWidth": 1,
-            "mainSeriesProperties.priceLineColor": "#10edbf",
-            "mainSeriesProperties.priceLineStyle": 2,
-            "mainSeriesProperties.highLowAvgPrice.highLowPriceLinesVisible": false,
-            "scalesProperties.showSeriesLastValue": true,
-            "scalesProperties.seriesLastValueMode": 1,
-            "scalesProperties.lineColor": "rgba(255,255,255,0.12)",
-            "scalesProperties.textColor": "rgba(255,255,255,0.55)",
-          },
-        });
-      })
-      .catch(() => {
-        done();
-        if (!cancelled && host) {
-          host.innerHTML =
-            '<div class="flex h-full items-center justify-center text-sm text-fog">Chart unavailable</div>';
-        }
-      });
-
-    return () => {
-      cancelled = true;
-      observer?.disconnect();
-      if (host) host.innerHTML = "";
+  const last = feed.bars.at(-1)?.c ?? null;
+  // The order form's own price, so both give the same liquidation and results.
+  const live = useLiveMark(market.extendedMarket);
+  const rh = useRhQuote(market.extendedMarket ? "" : market.rh);
+  const mark = live ?? rh.price ?? order.markUsd ?? last;
+  const plan = useMemo<Plan | null>(() => {
+    const px = order.entry ?? mark;
+    if (!preview || !px) return null;
+    const dir = order.isLong ? 1 : -1;
+    const notional = order.marginUsd * order.leverage;
+    const result = (target: number | null) =>
+      target != null && notional > 0 ? (dir * (target - px) * notional) / px : null;
+    return {
+      isLong: order.isLong,
+      entry: order.entry,
+      tp: order.tp,
+      sl: order.sl,
+      // The same estimate as the order form's Est. liquidation.
+      liq: px * (1 - (dir * 0.9) / order.leverage),
+      tpUsd: result(order.tp),
+      slUsd: result(order.sl),
+      liqUsd: order.marginUsd > 0 ? -order.marginUsd : null,
     };
-  }, [marketKey, symbol]);
+  }, [preview, mark, order.isLong, order.entry, order.tp, order.sl, order.marginUsd, order.leverage]);
+  useEffect(() => engine.current?.setPlan(plan), [plan]);
+
+  const pickSide = (long: boolean) => {
+    if (preview && order.isLong === long) {
+      setPreview(false);
+      return;
+    }
+    setPreview(true);
+    order.onSide(long);
+  };
+
+  const [full, setFull] = useState(false);
+  // Full screen fills the window by itself, as a popover: that sits above
+  // everything, whatever the page around it does. The browser's own full screen
+  // comes on top where it's allowed (not on iPhones or in embedded browsers).
+  useLayoutEffect(() => {
+    const el = rootRef.current;
+    if (!full || !el) return;
+    el.popover = "manual";
+    el.showPopover();
+    const page = document.documentElement;
+    const onChange = () => {
+      if (document.fullscreenElement !== page) {
+        setFull(false);
+        return;
+      }
+      // The page itself just moved to the top; put the chart back above it.
+      el.hidePopover();
+      el.showPopover();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      // The calendar closes first.
+      if (e.key === "Escape" && !el.querySelector("form")) setFull(false);
+    };
+    document.addEventListener("fullscreenchange", onChange);
+    document.addEventListener("keydown", onKey);
+    let closed = false;
+    const leave = () => {
+      if (document.fullscreenElement === page) void document.exitFullscreen().catch(() => {});
+    };
+    // Closed again before the browser got there: leave at once.
+    void page.requestFullscreen?.().then(
+      () => closed && leave(),
+      () => {},
+    );
+    return () => {
+      closed = true;
+      document.removeEventListener("fullscreenchange", onChange);
+      document.removeEventListener("keydown", onKey);
+      leave();
+      if (el.matches(":popover-open")) el.hidePopover();
+      el.popover = null;
+    };
+  }, [full]);
+  const toggleFull = () => setFull((v) => !v);
+
+  const message = !coin
+    ? "No price history for this market yet."
+    : feed.status === "error"
+      ? "The chart couldn't load."
+      : feed.status === "ready" && !feed.bars.length
+        ? "No prices in these dates."
+        : null;
+  const digits = Math.max(2, market.priceDecimals);
 
   return (
-    // Figma chart frame: rgba(1,2,4,0.2) fill. Its only stroke is the 1px line
-    // on the right edge, between the chart and the order book beside it
-    // (white 8% -> 20% top to bottom); no other border.
-    <div className="trade-chart relative h-[420px] w-full overflow-hidden bg-black sm:h-[561px] lg:bg-[rgba(1,2,4,0.2)] xl:h-full">
-      {/* The TradingView widget draws a 1px frame round the edge of its iframe,
-          which no option turns off and our CSS can't reach. The host spills 1px
-          past each side so that frame falls outside, clipped by overflow-hidden. */}
-      {/* Desktop: 20px of padding on the right, before the line by the order
-          book. Phones have no book beside it, so the chart runs full width.
-          The wrapper clips, so the widget's frame still falls outside it. */}
-      <div className="absolute inset-y-0 left-0 right-0 overflow-hidden lg:right-[20px]">
-        {!symbol && market.book ? (
-          // No TradingView symbol (some stocks): draw Extended's candles ourselves.
-          <CandleFallbackChart book={market.book} pair={market.pair} decimals={market.priceDecimals} />
-        ) : (
-          <div ref={containerRef} className="absolute -inset-px" />
-        )}
+    <div
+      ref={rootRef}
+      className={`trade-chart flex flex-col overflow-hidden ${
+        full
+          ? "fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none border-0 bg-black p-5 text-white max-lg:p-3"
+          : "relative h-[420px] w-full pt-1.5 sm:h-[561px] lg:pr-[27px] lg:pb-[10px] lg:pl-[10px] xl:h-full"
+      }`}
+    >
+      <div className="relative z-10 flex h-7 shrink-0 items-center justify-between gap-2">
+        <div className="no-scrollbar flex min-w-0 items-center gap-0.5 max-lg:overflow-x-auto">
+          {RANGE_IDS.map((id) => (
+            <Tool key={id} active={range.id === id} onClick={() => setRange({ id })}>
+              <span className={TRIM}>{id}</span>
+            </Tool>
+          ))}
+          <Divider />
+          <DatePicker range={range} onPick={setRange} />
+        </div>
+        <div className="flex shrink-0 items-center gap-0.5">
+          <span className="hidden items-center gap-0.5 lg:flex">
+            <Tool
+              active={preview && !order.isLong}
+              title="Preview this order as a short"
+              onClick={() => pickSide(false)}
+              soon={!ORDER_PREVIEW}
+            >
+              <ToolIcon name="chart-line-down-16" />
+              <span className={TRIM}>Short</span>
+            </Tool>
+            <Tool
+              active={preview && order.isLong}
+              title="Preview this order as a long"
+              onClick={() => pickSide(true)}
+              soon={!ORDER_PREVIEW}
+            >
+              <ToolIcon name="chart-line-up-16" />
+              <span className={TRIM}>Long</span>
+            </Tool>
+            <Divider />
+          </span>
+          <Tool active={full} title={full ? "Leave full screen" : "Full screen"} onClick={toggleFull}>
+            <ToolIcon name="corners-out-16" />
+          </Tool>
+        </div>
       </div>
-      <span
-        aria-hidden
-        className={`pointer-events-none absolute inset-y-0 right-0 hidden w-px bg-[linear-gradient(rgba(255,255,255,0.08),rgba(255,255,255,0.2))] transition-opacity duration-300 ease-out xl:block ${
-          divider ? "opacity-100" : "opacity-0"
-        }`}
-      />
+
+      <div className="relative mt-[18px] min-h-0 flex-1 max-lg:mt-2.5">
+        <canvas
+          ref={canvasRef}
+          tabIndex={0}
+          role="img"
+          aria-label={`${market.pair} price chart${last != null ? `, now ${last.toFixed(digits)}` : ""}. Arrow keys move, plus and minus zoom.`}
+          className="absolute inset-0 block size-full touch-pan-y select-none outline-none focus-visible:outline focus-visible:outline-1 focus-visible:outline-white/35"
+        />
+        {hover ? (
+          <div className="pointer-events-none absolute top-0 left-0 flex gap-2.5 bg-black/60 px-1.5 py-1 text-[10px] tracking-[-0.2px] text-white tabular-nums">
+            {(["o", "h", "l", "c"] as const).map((k) => (
+              <span key={k}>
+                <span className="text-white/50 uppercase">{k}</span> {hover[k].toFixed(digits)}
+              </span>
+            ))}
+            <span className={hover.c >= hover.o ? "text-[#10edbf]" : "text-[#f63d6d]"}>
+              {hover.c >= hover.o ? "+" : ""}
+              {(((hover.c - hover.o) / hover.o) * 100).toFixed(2)}%
+            </span>
+          </div>
+        ) : null}
+        {message ? (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-[12px] text-white/50">
+            <span>{message}</span>
+            {feed.status === "error" && coin ? (
+              <button type="button" onClick={feed.retry} className="bg-white/10 px-3 py-1.5 text-white hover:bg-white/15">
+                Try again
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+
+      {full ? null : (
+        <span
+          aria-hidden
+          className={`pointer-events-none absolute top-[27px] right-[7px] bottom-[27px] hidden w-px bg-[linear-gradient(rgba(255,255,255,0.08),rgba(255,255,255,0.2))] transition-opacity duration-300 ease-out xl:block ${
+            divider ? "opacity-100" : "opacity-0"
+          }`}
+        />
+      )}
     </div>
+  );
+}
+
+/** Figma toolbar button: 28px tall, 6px padding, 14px text; the chosen one gets a 10% fill and a 2px line. */
+function Tool({
+  active,
+  title,
+  onClick,
+  children,
+  expanded,
+  soon = false,
+}: {
+  active: boolean;
+  title?: string;
+  onClick: () => void;
+  children: ReactNode;
+  expanded?: boolean;
+  /** Not built yet: dimmed, does nothing, and drops a "Coming soon" label on hover or focus. */
+  soon?: boolean;
+}) {
+  if (soon) {
+    return (
+      <button
+        type="button"
+        aria-disabled
+        className="group relative flex h-7 shrink-0 cursor-default items-center justify-center px-[7px] text-[14px] tracking-[-0.28px] text-white uppercase outline-none focus-visible:outline focus-visible:outline-1 focus-visible:outline-white/35"
+      >
+        <span className="flex items-center gap-2.5 opacity-50">{children}</span>
+        <span className="pointer-events-none absolute top-[calc(100%+6px)] left-1/2 z-20 flex h-7 -translate-x-1/2 -translate-y-1 items-center bg-black/[0.82] px-2.5 text-[12px] tracking-[-0.24px] whitespace-nowrap opacity-0 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.07)] backdrop-blur-[20px] transition-[opacity,translate] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-y-0 group-hover:opacity-100 group-focus-visible:translate-y-0 group-focus-visible:opacity-100 motion-reduce:transition-none">
+          <span className={TRIM}>Coming soon</span>
+        </span>
+      </button>
+    );
+  }
+  return (
+    <button
+      type="button"
+      title={title}
+      aria-label={title}
+      aria-pressed={expanded === undefined ? active : undefined}
+      aria-expanded={expanded}
+      onClick={onClick}
+      className={`relative flex h-7 shrink-0 items-center justify-center gap-2.5 px-[7px] text-[14px] tracking-[-0.28px] text-white uppercase outline-none transition-colors duration-150 focus-visible:outline focus-visible:outline-1 focus-visible:outline-white/35 motion-reduce:transition-none ${
+        active ? "bg-white/10" : "hover:bg-white/5"
+      }`}
+    >
+      {children}
+      {active ? (
+        <span
+          aria-hidden
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-0.5 animate-[trade-tab-in_0.3s_ease] bg-white motion-reduce:animate-none"
+        />
+      ) : null}
+    </button>
+  );
+}
+
+function ToolIcon({ name }: { name: string }) {
+  return <img src={`/icons/${name}.svg`} alt="" aria-hidden width={16} height={16} className="shrink-0" />;
+}
+
+function Divider() {
+  return <span aria-hidden className="mx-px h-[23.5px] w-px shrink-0 bg-white/10" />;
+}
+
+const dayText = (t: number) => {
+  const d = new Date(t);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
+/** The calendar button: shows any two dates. */
+function DatePicker({ range, onPick }: { range: ChartRange; onPick: (range: ChartRange) => void }) {
+  const [open, setOpen] = useState(false);
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const [spot, setSpot] = useState({ left: 0, top: 0 });
+  const buttonRef = useRef<HTMLSpanElement>(null);
+  const panelRef = useRef<HTMLFormElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => {
+      const t = e.target as Node;
+      if (!panelRef.current?.contains(t) && !buttonRef.current?.contains(t)) setOpen(false);
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("keydown", key);
+    return () => {
+      document.removeEventListener("pointerdown", away);
+      document.removeEventListener("keydown", key);
+    };
+  }, [open]);
+
+  const show = () => {
+    const now = Date.now();
+    setFrom(dayText(range.id === "custom" ? range.from : now - 30 * DAY));
+    setTo(dayText(range.id === "custom" ? range.to - 1 : now));
+    // Placed against the bar, not the button: the ranges scroll on phones and would clip it.
+    const bar = buttonRef.current?.parentElement?.parentElement?.getBoundingClientRect();
+    const b = buttonRef.current?.getBoundingClientRect();
+    if (bar && b) setSpot({ left: Math.max(0, Math.min(b.left - bar.left, bar.width - 236)), top: 34 });
+    setOpen((v) => !v);
+  };
+  const start = new Date(`${from}T00:00:00`).getTime();
+  const end = new Date(`${to}T00:00:00`).getTime() + DAY;
+  const ok = Number.isFinite(start) && Number.isFinite(end) && start < end && start < Date.now();
+  const field =
+    "h-8 w-full bg-white/5 px-2.5 text-[12px] text-white shadow-[inset_0_0_0_1px_rgba(255,255,255,0.075)] outline-none [color-scheme:dark] focus:shadow-[inset_0_0_0_1px_rgba(255,255,255,0.175)]";
+
+  return (
+    <>
+      <span ref={buttonRef} className="flex shrink-0">
+        <Tool active={open || range.id === "custom"} expanded={open} title="Pick dates" onClick={show}>
+          <ToolIcon name="calendar-dots-16" />
+        </Tool>
+      </span>
+      {open ? (
+        <form
+          ref={panelRef}
+          className="absolute z-30 flex w-[236px] flex-col gap-2.5 bg-black/90 p-2.5 text-[11px] tracking-[-0.22px] text-white/50 uppercase shadow-[inset_0_0_0_1px_rgba(255,255,255,0.1)] backdrop-blur-[20px]"
+          style={spot}
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!ok) return;
+            onPick({ id: "custom", from: start, to: Math.min(end, Date.now()) });
+            setOpen(false);
+          }}
+        >
+          <label className="flex flex-col gap-1.5">
+            From
+            <input type="date" className={field} value={from} max={to} onChange={(e) => setFrom(e.target.value)} />
+          </label>
+          <label className="flex flex-col gap-1.5">
+            To
+            <input
+              type="date"
+              className={field}
+              value={to}
+              min={from}
+              max={dayText(Date.now())}
+              onChange={(e) => setTo(e.target.value)}
+            />
+          </label>
+          <button
+            type="submit"
+            disabled={!ok}
+            className="h-7 bg-white font-display text-[11px] font-semibold tracking-[0.88px] text-black uppercase disabled:opacity-45"
+          >
+            Show
+          </button>
+        </form>
+      ) : null}
+    </>
   );
 }

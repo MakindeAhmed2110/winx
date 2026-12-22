@@ -40,8 +40,14 @@ const ROW_H = 33;
 const BOOK_CHROME = 28 + 10.94 + 36;
 /** Most levels shown per side, however tall the frame gets. */
 const MAX_DEPTH = 40;
-/** Figma Trades tab: 14 rows under the header. */
+/** Trades tab: 14 rows at Figma's size, then as many as the frame fits. */
 const TRADE_ROWS = 14;
+/** The feed's backlog holds 50 trades, so never ask for more rows than that. */
+const MAX_TRADE_ROWS = 50;
+const TRADES_CHROME = 28 + 10.94;
+/** Trade bar length, as a % of the row: Figma's shortest and longest bars. */
+const TRADE_BAR_MIN = 35;
+const TRADE_BAR_MAX = 90;
 
 const TABS = [
   ["book", "Order book"],
@@ -569,14 +575,42 @@ function BookRow({
   );
 }
 
-/** Figma Trades tab: the header, then 33px rows of price, size and time (50%). */
+/**
+ * Figma Trades tab (1740:142255): the header, then 33px rows of price, size
+ * and time (50%). A new trade pulses once: a bar in its side's colour sweeps
+ * in from the left, then fades away. Bigger trades get longer bars
+ * (square-root scale, so one large trade doesn't flatten the rest).
+ */
 function TradesBody({ marketKey, live }: { marketKey: MarketKey; live: boolean }) {
   const market = markets[marketKey];
-  const trades = usePublicTrades(market.book, TRADE_ROWS, live && !!market.book);
+  // As in the book: as many 33px rows as the frame fits, sharing the last few
+  // pixels, so the trades always reach the bottom.
+  const listRef = useRef<HTMLDivElement>(null);
+  const [fitRows, setFitRows] = useState({ rows: TRADE_ROWS, rowH: ROW_H });
+  useEffect(() => {
+    const el = listRef.current;
+    if (!el) return;
+    const fit = () => {
+      const room = el.clientHeight - TRADES_CHROME;
+      // Hidden pages measure 0: keep the last fit.
+      if (room <= 0) return;
+      const rows = Math.max(1, Math.min(MAX_TRADE_ROWS, Math.floor(room / ROW_H)));
+      const rowH = Math.max(ROW_H, room / rows);
+      setFitRows((prev) =>
+        prev.rows === rows && Math.abs(prev.rowH - rowH) < 0.1 ? prev : { rows, rowH },
+      );
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  const trades = usePublicTrades(market.book, fitRows.rows, live && !!market.book);
+  const maxSize = Math.max(Number.EPSILON, ...trades.map((t) => t.size));
   const symbol = marketKey.toUpperCase();
 
   return (
-    <div className="flex h-full w-full flex-col items-start">
+    <div ref={listRef} className="flex h-full w-full flex-col items-start">
       <HeaderRow cols={["Price", `Size (${symbol})`, "Time"]} />
       {trades.length === 0 ? (
         <div className="flex w-full flex-1 items-center justify-center px-6 text-center">
@@ -590,15 +624,18 @@ function TradesBody({ marketKey, live }: { marketKey: MarketKey; live: boolean }
             <div
               key={t.id}
               className="book-row-in relative flex h-[33px] w-full shrink-0 items-center gap-2.5 overflow-clip px-5"
+              style={{ height: fitRows.rowH }}
             >
-              {t.fresh && (
+              {t.fresh ? (
                 <span
                   aria-hidden
-                  className={`book-flash pointer-events-none absolute inset-0 ${
-                    t.side === "buy" ? "bg-[#10edbf]/20" : "bg-[#f63d6d]/20"
-                  }`}
+                  className="trade-pulse pointer-events-none absolute inset-y-0.5 left-0"
+                  style={{
+                    width: `${TRADE_BAR_MIN + (TRADE_BAR_MAX - TRADE_BAR_MIN) * Math.sqrt(t.size / maxSize)}%`,
+                    backgroundImage: t.side === "buy" ? BID_GRADIENT : ASK_GRADIENT,
+                  }}
                 />
-              )}
+              ) : null}
               <span className="relative flex min-w-px flex-1 items-center">
                 <span
                   className={`whitespace-nowrap ${

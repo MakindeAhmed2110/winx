@@ -72,7 +72,6 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
     leverage,
     setLeverage,
     market,
-    positions,
     sizeUsd,
     setSizeUsd,
     limitPrice,
@@ -147,17 +146,7 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
         : refPx * (1 + 0.9 / leverage)
       : null;
 
-  // Net base size held in this market (long minus short), from local notes.
   const base = market.label.split("-")[0];
-  let netBase = 0;
-  let held = false;
-  for (const p of positions) {
-    if (p.marketId !== market.id) continue;
-    const entry = Number(p.entryPrice) / 1e8;
-    if (entry <= 0) continue;
-    held = true;
-    netBase += ((p.isLong ? 1 : -1) * (Number(p.size) / 1e6)) / entry;
-  }
 
   // Reduce only, Trigger and Cross margin are UI-only: the trading hook can't
   // place them yet.
@@ -172,12 +161,6 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
   /** Gain / Loss entered as a percentage or as a USD amount. */
   const [tpUnit, setTpUnit] = useState<TpslUnit>("%");
   const [slUnit, setSlUnit] = useState<TpslUnit>("%");
-  /** Which balance the Available row shows. */
-  const [balance, setBalance] = useState<BalanceView>("Available");
-  // Public (Hyperliquid) funds are never shielded: only the Available view applies.
-  useEffect(() => {
-    if (venue === "hyperliquid" && balance !== "Available") setBalance("Available");
-  }, [venue, balance]);
   const [triggerBy, setTriggerBy] = useState<TriggerBy>("Mark price");
   /** Limit / trigger price as a USD price or as a % offset from the mark. */
   const [priceUnit, setPriceUnit] = useState<"USD" | "%">("USD");
@@ -311,13 +294,12 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
   // Available USDG is read for the trading wallet even before wagmi
   // adopts it. The header can already show that address while `address` is empty.
   const walletKnown = Boolean(address) || usdwDisplay !== "—";
+  // Always Available (shielded + unshielded), with the two listed under it.
+  const totalText = !walletKnown ? "—" : withCoin(formatUsdw((usdwBal ?? 0n) + shieldedBal), coll);
+  const shieldedText = !walletKnown ? "—" : withCoin(shieldedDisplay, coll);
   const balanceText = !walletKnown
     ? "—"
-    : balance === "Shielded"
-      ? withCoin(shieldedDisplay, coll)
-      : balance === "Total"
-        ? withCoin(formatUsdw((usdwBal ?? 0n) + shieldedBal), coll)
-        : payIsColl
+    : payIsColl
           ? withCoin(usdwDisplay, coll)
           : payToken !== "usdg"
             ? withCoin("—", payLabel)
@@ -362,68 +344,50 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
       data-lens-scope=""
       className={`relative flex h-full min-h-0 flex-col bg-black/[0.82] py-2.5 backdrop-blur-[40.95px] ${STROKE_7}`}
     >
-      {/* Where orders go: Private (Winx pool, USDG) or Hyperliquid (USDC). */}
-      <VenueToggle className="mx-[10px] mb-[10px]" />
-      {/* Order type tabs stay fixed above the scrolling form. z-[1] keeps
-          the selected tab's outside stroke above content scrolling under it. */}
-      <div className="relative z-[1] mx-[10px] mb-[10px] flex h-[38px] shrink-0">
-        {TABS.map(([k, label]) => (
-          <button
-            key={k}
-            type="button"
-            aria-pressed={orderType === k}
-            onClick={() => switchType(k)}
-            className="group relative flex flex-1 items-center justify-center px-5 outline-none focus-visible:outline focus-visible:outline-1 focus-visible:outline-white/35"
-          >
-            {/* Selected tab: 10% fill and a 2px stroke outside the bottom edge.
-                Hovering an unselected tab shows the fill at half opacity,
-                with no stroke. */}
-            <span
-              aria-hidden
-              className={`pointer-events-none absolute inset-0 bg-white/10 transition-opacity duration-200 ease-[cubic-bezier(0,0,0.58,1)] motion-reduce:transition-none ${
-                orderType === k ? "opacity-100" : "opacity-0 group-hover:opacity-50"
-              }`}
-            />
-            {/* Stroke animates like the positions panel tabs (.trade-tab in
-                app.css): grows from the centre and fades in over 0.3s using
-                the shared `trade-tab-in` keyframes; gone at once on deselect. */}
-            {orderType === k ? (
-              <span
-                aria-hidden
-                className="pointer-events-none absolute inset-x-0 -bottom-0.5 h-0.5 origin-center animate-[trade-tab-in_0.3s_ease] bg-white motion-reduce:animate-none"
-              />
-            ) : null}
-            <span
-              className={`relative font-display text-[11px] font-semibold uppercase tracking-[0.88px] text-white ${TRIM}`}
-            >
-              {label}
-            </span>
-          </button>
-        ))}
-      </div>
+      {/* Figma: where orders go, as the panel's main tabs. */}
+      <VenueToggle tabs className="mx-[10px]" />
 
       <div
         ref={flipRoot}
         // The form itself doesn't scroll: when the window is short only the
         // summary list under Place order scrolls. Side padding sits inside the
         // clip because the slider knob overhangs the content edge at max.
-        className="relative flex min-h-0 flex-1 flex-col gap-[23px] overflow-hidden px-[10px] pt-4 pb-[27px]"
+        className="relative flex min-h-0 flex-1 flex-col gap-[23px] overflow-hidden px-[10px] pt-[19px] pb-[27px]"
       >
-        <div className="flex min-h-0 flex-col gap-9">
+        <div className="flex min-h-0 flex-col gap-[19px]">
           <SideSwitch isLong={isLong} onChange={setIsLong} />
 
           <div className="flex flex-col gap-8">
             <div className="flex flex-col gap-6">
               <div className="flex flex-col gap-2">
                 {money.on ? (
-                  <BalanceSplit money={money} known={walletKnown || money.privateUsd != null} />
-                ) : (
-                  <Row
-                    k={balance}
-                    v={balanceText}
-                    num
-                    menu={venue === "hyperliquid" ? undefined : { label: "Balance", options: BALANCE_VIEWS, value: balance, onChange: setBalance, pickKey: true }}
+                  <BalanceSplit
+                    panel
+                    money={money}
+                    known={walletKnown || money.privateUsd != null}
+                    onUnshield={address && venue !== "hyperliquid" ? () => void desk.onWithdraw() : undefined}
+                    unshieldBusy={busy}
                   />
+                ) : (
+                  // Same look as BalanceSplit's panel.
+                  <div className="balance-split is-panel">
+                    <div className="balance-split-head">
+                      <span className="balance-split-key">
+                        <span>Available</span>
+                      </span>
+                      <span className="balance-split-value">{totalText}</span>
+                    </div>
+                    <dl className="balance-split-rows">
+                      <div>
+                        <dt>Shielded</dt>
+                        <dd>{shieldedText}</dd>
+                      </div>
+                      <div>
+                        <dt>Unshielded</dt>
+                        <dd>{balanceText}</dd>
+                      </div>
+                    </dl>
+                  </div>
                 )}
                 {desk.needsDeposit ? (
                   // Hyperliquid, nothing deposited yet: one click to fund it,
@@ -433,11 +397,6 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
                     <span>From Robinhood, Ethereum, Arbitrum or BNB Chain</span>
                   </button>
                 ) : null}
-                <Row
-                  k="Current position"
-                  v={held ? `${netBase.toLocaleString(undefined, { maximumFractionDigits: 4 })} ${base}` : "—"}
-                  num
-                />
                 {orderType === "trigger" ? (
                   <div data-flip="trigger-by">
                     <Row
@@ -448,60 +407,79 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
                   </div>
                 ) : null}
               </div>
-              {orderType === "limit" ? (
-                <Field
-                  key="limit"
-                  flip="limit-price"
-                  label="Limit price"
-                  value={priceUnit === "USD" ? limitPrice : limitPct}
-                  onChange={onLimit}
-                  placeholder={pricePlaceholder}
-                  unit={priceUnit}
-                  icon="arrows"
-                  onSwap={swapPriceUnit}
+              <div className="flex flex-col gap-[14px]">
+                {/* Figma (1684:163179): the order type as plain words. */}
+                <div role="radiogroup" aria-label="Order type" className="flex items-center gap-2.5">
+                  {TABS.map(([k, label]) => (
+                    <button
+                      key={k}
+                      type="button"
+                      role="radio"
+                      aria-checked={orderType === k}
+                      onClick={() => switchType(k)}
+                      className={`relative text-[14px] uppercase tracking-[-0.28px] text-white outline-none transition-opacity duration-150 before:absolute before:-inset-x-[5px] before:-inset-y-2 before:content-[''] hover:opacity-100 focus-visible:outline focus-visible:outline-1 focus-visible:outline-white/35 motion-reduce:transition-none ${TRIM} ${
+                        orderType === k ? "" : "opacity-50"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                {orderType === "limit" ? (
+                  <Field
+                    key="limit"
+                    flip="limit-price"
+                    label="Limit price"
+                    value={priceUnit === "USD" ? limitPrice : limitPct}
+                    onChange={onLimit}
+                    placeholder={pricePlaceholder}
+                    unit={priceUnit}
+                    icon="arrows"
+                    onSwap={swapPriceUnit}
+                  />
+                ) : null}
+                {orderType === "trigger" ? (
+                  <Field
+                    key="trigger"
+                    flip="trigger-price"
+                    label="Trigger price"
+                    value={triggerPx}
+                    onChange={setTriggerPx}
+                    placeholder={pricePlaceholder}
+                    unit={priceUnit}
+                    icon="arrows"
+                    onSwap={swapPriceUnit}
+                  />
+                ) : null}
+                <SizeBox
+                  title={isLong ? "Buy amount" : "Sell amount"}
+                  base={base}
+                  baseIcon={market.icon}
+                  usd={sizeUsd}
+                  onUsd={(text) => {
+                    setSizeBase(null);
+                    setSizeUsd(capMargin(text));
+                  }}
+                  token={payToken}
+                  onToken={setPayToken}
+                  note={
+                    [
+                      marginCapped ? `Capped at $${USDG_MAX_MARGIN} margin on ${USDG_MAX_LEVERAGE}x.` : "",
+                      winksFee ? `${winksFee}${money.feeCovered ? ", paid when you unshield." : ""}` : "",
+                    ]
+                      .filter(Boolean)
+                      .join(" ") || undefined
+                  }
+                  baseValue={sizeBase ?? derivedBase}
+                  onBase={onSizeBase}
+                  onBaseBlur={() => setSizeBase(null)}
+                  available={availableUsd}
+                  onShare={setSizeShare}
+                  unit={payLabel}
                 />
-              ) : null}
-              {orderType === "trigger" ? (
-                <Field
-                  key="trigger"
-                  flip="trigger-price"
-                  label="Trigger price"
-                  value={triggerPx}
-                  onChange={setTriggerPx}
-                  placeholder={pricePlaceholder}
-                  unit={priceUnit}
-                  icon="arrows"
-                  onSwap={swapPriceUnit}
-                />
-              ) : null}
-              <SizeBox
-                title={isLong ? "Buy amount" : "Sell amount"}
-                base={base}
-                baseIcon={market.icon}
-                usd={sizeUsd}
-                onUsd={(text) => {
-                  setSizeBase(null);
-                  setSizeUsd(capMargin(text));
-                }}
-                token={payToken}
-                onToken={setPayToken}
-                note={
-                  [
-                    marginCapped ? `Capped at $${USDG_MAX_MARGIN} margin on ${USDG_MAX_LEVERAGE}x.` : "",
-                    winksFee ? `${winksFee}${money.feeCovered ? ", paid when you unshield." : ""}` : "",
-                  ]
-                    .filter(Boolean)
-                    .join(" ") || undefined
-                }
-                baseValue={sizeBase ?? derivedBase}
-                onBase={onSizeBase}
-                onBaseBlur={() => setSizeBase(null)}
-                available={availableUsd}
-                onShare={setSizeShare}
-                unit={payLabel}
-              />
-              {/* Figma (919:198141): 24px between the rows, the amount box and
-                  the leverage slider. */}
+              </div>
+            </div>
+
               <div data-flip="slider">
                 {market.tradable ? (
                   <LeverageSlider
@@ -511,6 +489,7 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
                     cap={maxLeverage}
                     ticks={capped ? USDG_SCALE : undefined}
                     onChange={setLeverage}
+                    lit
                   />
                 ) : (
                   <p className={`${T11} text-white/50`}>
@@ -520,10 +499,9 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
                   </p>
                 )}
               </div>
-            </div>
 
             <div className="flex flex-col gap-6">
-              <div data-flip="tp-row" className="flex h-4 items-center">
+              <div data-flip="tp-row" className="flex h-4 items-center justify-between">
                 <div className="flex items-center gap-[23px]">
                   {SHOW_REDUCE_ONLY ? (
                     <CheckButton checked={reduceOnly} onToggle={() => setReduceOnly((v) => !v)}>
@@ -534,6 +512,15 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
                     TP/SL
                   </CheckButton>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setMarginMode((m) => (m === "Isolated" ? "Cross" : "Isolated"))}
+                  aria-label={`Margin mode: ${marginMode}. Switch to ${marginMode === "Isolated" ? "cross" : "isolated"}`}
+                  className={SWAP_BUTTON}
+                >
+                  <span className={`${T11} text-white`}>{marginMode}</span>
+                  <SwapIcon flipped={marginMode === "Cross"} />
+                </button>
               </div>
               {tpsl ? (
                 <div data-flip="tp-fields" className="flex flex-col gap-2.5">
@@ -614,20 +601,6 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
             <Row k="Margin required" v={marginUsd ? withCoin(formatUsdw(marginUsd), coll) : "N/A"} num />
             {venue === "hyperliquid" ? <Row k="Private" v="Off · Public" /> : <Row k="Private" v="On" />}
             <Row k="Leverage" v={`${leverage}x`} num />
-            <div className="flex h-5 items-center justify-between gap-3">
-              <span className="flex items-center gap-1.5 opacity-50">
-                <span className={`${T12} text-white`}>Margin</span>
-              </span>
-              <button
-                type="button"
-                onClick={() => setMarginMode((m) => (m === "Isolated" ? "Cross" : "Isolated"))}
-                aria-label={`Margin mode: ${marginMode}. Switch to ${marginMode === "Isolated" ? "cross" : "isolated"}`}
-                className={SWAP_BUTTON}
-              >
-                <span className={`${T12} text-white`}>{marginMode}</span>
-                <SwapIcon flipped={marginMode === "Cross"} />
-              </button>
-            </div>
             <Row k="Market" v={market.label} />
             <Row k="Side" v={isLong ? "Long" : "Short"} />
             {venue === "hyperliquid" ? null : <Row k="Proof" v="Groth16" />}
@@ -770,7 +743,7 @@ function Field({
 }
 
 const SIZE_SHARES = [0.25, 0.5, 0.75, 1] as const;
-const amountText = "text-[16px] uppercase tracking-[-0.32px] [text-box:trim-both_cap_alphabetic]";
+const amountText = "text-[14px] uppercase tracking-[-0.28px] [text-box:trim-both_cap_alphabetic]";
 const decimal = (text: string) => text.replace(/[^\d.]/g, "").replace(/(\..*)\./g, "$1");
 
 /**
@@ -843,7 +816,7 @@ function SizeBox({
           paid in (USDC or USDW), the amount on the right. */}
       <div className="flex flex-col gap-2.5 p-2.5 shadow-[inset_0_-1px_0_rgba(255,255,255,0.05)]">
         <div className={`flex items-start justify-between ${T11} text-white/50`}>
-          <span className={TRIM}>{SHOW_CURRENCY ? "Token" : ""}</span>
+          <span className={TRIM}>{SHOW_CURRENCY ? "Token" : "Currency"}</span>
           <span className={TRIM}>{title}</span>
         </div>
         <div className="flex items-center justify-between gap-3">
@@ -860,17 +833,24 @@ function SizeBox({
               window.setTimeout(() => amountRef.current?.focus(), 0);
             }}
           />
-          ) : null}
-          <input
-            ref={amountRef}
-            className={`${NUM} ${amountText} h-4 min-w-0 flex-1 bg-transparent text-right text-white outline-none placeholder:text-white/50`}
-            value={usd}
-            onChange={(e) => onUsd(decimal(e.target.value))}
-            inputMode="decimal"
-            placeholder="0.00"
-            aria-label={SHOW_CURRENCY ? `${title} in ${token === "usdg" ? "USDG" : "USDC"}` : `${title} in USDW`}
-          />
-          {SHOW_CURRENCY ? null : <span className={`${T12} shrink-0 text-white/50 ${TRIM}`}>USDW</span>}
+          ) : (
+            <span className="flex shrink-0 items-center gap-[5px]">
+              <img src="/assets/usdw.svg" alt="" aria-hidden width={15} height={15} className="size-[15px] shrink-0" />
+              <span className={`${T12} text-white`}>USDW</span>
+            </span>
+          )}
+          <label className="flex h-4 min-w-0 flex-1 cursor-text items-center justify-end">
+            <span aria-hidden className={`${NUM} ${amountText} ${usd ? "text-white" : "text-white/50"}`}>$</span>
+            <input
+              ref={amountRef}
+              className={`${NUM} ${amountText} h-4 min-w-[1ch] max-w-full bg-transparent text-right text-white outline-none [field-sizing:content] placeholder:text-white/50`}
+              value={usd}
+              onChange={(e) => onUsd(decimal(e.target.value))}
+              inputMode="decimal"
+              placeholder="0.00"
+              aria-label={SHOW_CURRENCY ? `${title} in ${token === "usdg" ? "USDG" : "USDC"}` : `${title} in USDW`}
+            />
+          </label>
         </div>
       </div>
       <div ref={pctRef} className="flex items-center">
@@ -1110,8 +1090,6 @@ function SharePicker({
   );
 }
 
-type BalanceView = "Available" | "Shielded" | "Total";
-const BALANCE_VIEWS: readonly BalanceView[] = ["Available", "Shielded", "Total"];
 type TriggerBy = "Mark price" | "Last price" | "Oracle price";
 const TRIGGER_BY: readonly TriggerBy[] = ["Mark price", "Last price", "Oracle price"];
 

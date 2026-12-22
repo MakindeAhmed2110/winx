@@ -378,7 +378,7 @@ function MarketRow({
   const listedLeverage = useListedLeverage();
   const m = markets[marketKey];
   const { data: stats } = useMarketStats(m.extendedMarket, 5000);
-  const live = useLiveMark(m.extendedMarket);
+  const live = useLiveMark(m.extendedMarket, true);
   const cmc = useCmcQuote(m.cmcId || undefined);
   const rh = useRhQuote(m.extendedMarket ? "" : m.rh);
   const price = live ?? stats?.markPrice ?? rh.price ?? cmc.price ?? undefined;

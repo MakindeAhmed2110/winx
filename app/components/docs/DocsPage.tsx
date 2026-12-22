@@ -299,7 +299,7 @@ export function DocsPage() {
               On the private side, the engine takes a fee from the profit on winning closes; the
               rate is set in the contract. Public trades pay Hyperliquid's own fees, plus its $1
               withdrawal fee. On mainnet, trading fees buy back $WINX instead of sitting as
-              exchange revenue. Testnet is for trading the desk. The buyback is the mainnet rule.
+              exchange revenue.
             </p>
             <p className="docs-ca">
               <code>{WINX_TOKEN}</code>

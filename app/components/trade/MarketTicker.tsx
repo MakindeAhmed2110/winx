@@ -12,7 +12,6 @@ import { useCmcQuote } from "../../hooks/useCmcQuote";
 import { useLiveMark } from "../../hooks/use-live-mark";
 import { useMarketStats } from "../../hooks/use-market-stats";
 import { useNow } from "../../hooks/use-poll";
-import { useHyperliquidMid } from "../../hooks/useHyperliquidMid";
 import { useReportReady } from "../../lib/page-ready";
 import { useRhQuote } from "../../hooks/useRhQuote";
 import { MarketPicker } from "./MarketPicker";
@@ -40,15 +39,12 @@ export function MarketTicker({ marketKey, onSelect, markUsd, leverage }: Props) 
   const live = useLiveMark(market.extendedMarket);
   const cmc = useCmcQuote(market.cmcId || undefined);
   const rh = useRhQuote(market.extendedMarket ? "" : market.rh);
-  // Crypto only: Hyperliquid's coin is the pair's base ("BTC-USD" -> "BTC").
-  // Its stock perps live on separate builder markets under other names.
-  const hlMid = useHyperliquidMid(market.category === "crypto" ? market.pair.split("-")[0] : "");
   const now = useNow();
 
   // Figma's layout is one row: the pair and price on the left, the stats on
   // the right (up to 813px). When the stats don't fit beside the pair, MCAP
   // and FDV (tier 1) go first; if that isn't enough, the stats take their own
-  // row under the pair rather than losing Oracle and Hyperliquid too. On
+  // row under the pair rather than losing Oracle too. On
   // that row tiers drop again only if they still don't fit. Each stat's width is remembered from the last time it showed, so
   // hidden ones still count when checking whether they'd fit again.
   const tickerRef = useRef<HTMLDivElement>(null);
@@ -64,6 +60,9 @@ export function MarketTicker({ marketKey, onSelect, markUsd, leverage }: Props) 
     const strip = stripRef.current;
     const row = statsRef.current;
     if (!ticker || !pair || !strip || !row) return;
+    // Same answer as before: keep the old object, so nothing redraws.
+    const apply = (inline: boolean, tier: number) =>
+      setLayout((now) => (now.inline === inline && now.dropped === tier ? now : { inline, dropped: tier }));
     const check = () => {
       // Below lg the stats strip is hidden; nothing to fit.
       if (strip.offsetParent == null) return;
@@ -83,23 +82,24 @@ export function MarketTicker({ marketKey, onSelect, markUsd, leverage }: Props) 
       const pairWidth =
         pairParts.reduce((total, el) => total + el.offsetWidth, 0) + pairGap * Math.max(0, pairParts.length - 1);
       const beside = Math.min(813, ticker.clientWidth - pairWidth - 18);
-      // Beside the pair only MCAP and FDV may go. If Oracle and Hyperliquid
+      // Beside the pair only MCAP and FDV may go. If Oracle
       // would have to go too, the stats take their own row instead, so a
       // wider window never shows fewer stats than a narrower one.
       for (let tier = 0; tier <= 1; tier += 1) {
         if (widthAt(tier) <= beside) {
-          setLayout({ inline: true, dropped: tier });
+          apply(true, tier);
           return;
         }
       }
-      // MCAP and FDV stay out here too: all nine never fit beside the pair,
+      // MCAP and FDV stay out here too: all eight may not fit beside the pair,
       // so showing them only on the stacked row would mean a narrower window
       // showing more than a wider one.
       let tier = 1;
       while (tier < 2 && widthAt(tier) > ticker.clientWidth) tier += 1;
-      setLayout({ inline: false, dropped: tier });
+      apply(false, tier);
     };
-    check();
+    // The observer also reports once at the start, right after the browser's own
+    // layout, when measuring is free. Measuring here would force an extra one.
     const observer = new ResizeObserver(check);
     observer.observe(ticker);
     for (const part of pair.children) observer.observe(part);
@@ -117,6 +117,9 @@ export function MarketTicker({ marketKey, onSelect, markUsd, leverage }: Props) 
   const fdv = supply != null && mark != null ? supply.fullyDiluted * mark : null;
   const oracle = stats?.indexPrice ?? markUsd ?? rh.price ?? cmc.price ?? null;
   const changePct = cmc.changePct ?? stats?.dailyChangePct ?? null;
+  // The percentage sits beside the price, so this column gives it in dollars.
+  const changeUsd =
+    mark != null && changePct != null && changePct > -100 ? mark - mark / (1 + changePct / 100) : null;
   const changeUp = changePct == null ? undefined : changePct >= 0;
   const funding = stats?.fundingRate;
   const fundingUp = funding == null ? undefined : funding >= 0;
@@ -176,18 +179,10 @@ export function MarketTicker({ marketKey, onSelect, markUsd, leverage }: Props) 
             drop={2}
             hidden={dropped >= 2}
           />
-          {market.category === "crypto" ? (
-            <TickerStat
-              label="Hyperliquid"
-              value={formatUsd(hlMid, decimals === 0 ? 2 : decimals)}
-              drop={2}
-              hidden={dropped >= 2}
-            />
-          ) : null}
           <TickerStat label="FDV" value={formatBillionsUsd(fdv)} drop={1} hidden={dropped >= 1} />
           <TickerStat
             label="24h change"
-            value={formatPct(changePct, 2, true)}
+            value={changeUsd == null ? "—" : `${changeUsd < 0 ? "-" : ""}${formatUsd(Math.abs(changeUsd), Math.max(decimals, 2))}`}
             tone={changeUp === true ? "up" : changeUp === false ? "down" : undefined}
           />
           <TickerStat

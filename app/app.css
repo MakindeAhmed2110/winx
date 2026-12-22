@@ -2704,9 +2704,35 @@ html:not(.winx-privy-open) [data-privy-dialog] {
   animation: market-row-in 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+/* A new trade pulses once: its colour bar sweeps out from the left edge
+   (0.4s), then fades away and stays gone. */
+.trade-pulse {
+  opacity: 0;
+  transform-origin: left;
+  animation: trade-pulse 1.4s both;
+}
+
+@keyframes trade-pulse {
+  from {
+    opacity: 0;
+    transform: scaleX(0);
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  30% {
+    opacity: 1;
+    transform: scaleX(1);
+    animation-timing-function: ease-out;
+  }
+  to {
+    opacity: 0;
+    transform: scaleX(1);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .book-flash,
   .book-in,
+  .trade-pulse,
   .book-row-in {
     animation: none;
   }
@@ -2714,15 +2740,6 @@ html:not(.winx-privy-open) [data-privy-dialog] {
 
 .trade-chart {
   border-radius: 0 !important;
-}
-
-.trade-chart iframe {
-  border: 0 !important;
-}
-
-.trade-chart .tradingview-widget-container,
-.trade-chart .tradingview-widget-copyright {
-  display: none !important;
 }
 
 .markets-page {
@@ -3761,12 +3778,14 @@ button.markets-head-cell:hover span {
   color: var(--trade-red, #ff4d6d);
 }
 
-/* Figma desktop: price (Orbitron 16px) over the 24h change (Satoshi 14px),
-   8px apart, left-aligned, 23px right of the pair. */
+/* Figma desktop: price (Orbitron 16px) with the 24h change (Satoshi 14px)
+   beside it, 8px apart, 23px right of the pair. */
 @media (min-width: 1024px) {
   .trade-ticker-quote {
+    flex-direction: row;
     align-items: flex-start;
     gap: 8px;
+    white-space: nowrap;
   }
 
   .trade-ticker-quote-px {
@@ -6940,7 +6959,7 @@ button.markets-head-cell:hover span {
     height: 100%;
   }
 
-  /* TradingView can't be see-through, so lay the card's purple haze over the
+  /* The card's purple haze, laid over the
      chart. Over its black background that gives the card colour; the size
      and offset line it up with the card (13px sides, 92px top). */
   .trade-chart-wrap-mobile::after {
@@ -11958,7 +11977,54 @@ html.is-resizing-x * {
 }
 
 .balance-split-rows dd {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   margin: 0;
+}
+
+/* Desktop order panel (Figma 1684:163156): 14px total, 12px rows beside a
+   white line, Unshield as a small white button. */
+.balance-split.is-panel .balance-split-head {
+  font-size: 14px;
+  letter-spacing: -0.28px;
+}
+
+.balance-split.is-panel .balance-split-rows {
+  gap: 4px;
+  margin: 10px 0 0 5px;
+  border-left-color: #fff;
+  font-size: 12px;
+  letter-spacing: -0.24px;
+}
+
+.balance-split.is-panel .balance-split-rows > div {
+  height: 20px;
+  align-items: center;
+}
+
+.balance-split.is-panel .balance-split-rows > div:first-child dt {
+  opacity: 1;
+}
+
+.balance-split-unshield {
+  height: 19px;
+  padding: 0 8px;
+  background: #fff;
+  color: #000;
+  font-size: 10px;
+  letter-spacing: -0.2px;
+  text-transform: uppercase;
+  transition: opacity 150ms ease-out;
+}
+
+.balance-split-unshield:hover {
+  opacity: 0.8;
+}
+
+.balance-split-unshield:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
 }
 
 .flow-money-note {
@@ -11972,8 +12038,37 @@ html.is-resizing-x * {
 
 @media (prefers-reduced-motion: reduce) {
   .balance-split-key,
+  .balance-split-unshield,
   .balance-split-key img {
     transition: none;
   }
 }
 
+
+/* Light gradients (PageBackdrop, CardGlow) fade up softly when they appear,
+   e.g. on switching to Private: slow ease-out, like light coming on. */
+@keyframes glow-appear {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+    filter: blur(12px);
+  }
+}
+.glow-appear {
+  animation: glow-appear 1100ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .glow-appear {
+    animation-name: glow-fade;
+    animation-duration: 400ms;
+  }
+}
+@keyframes glow-fade {
+  from {
+    opacity: 0;
+  }
+}
+/* The card glow is clipped to the card, so it only fades: a scale would show its edge. */
+.trade-market-card > .glow-appear {
+  animation-name: glow-fade;
+}
