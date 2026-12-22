@@ -299,7 +299,7 @@ export async function relayCoveredOpen(
       await chainClient()
         .call({ account: relayer, to: ENGINE, data, gas: 1_600_000n })
         .catch(() => {
-          throw new Error("The order would not go through. Try again.");
+          throw new Error("The order would not go through.");
         });
     },
     () => sendRelayedOpen(data),

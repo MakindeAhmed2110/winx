@@ -107,7 +107,7 @@ export function useHyperliquidDesk<T extends DeskInput>(real: T): T {
     let cancelled = false;
     loadHlAssets()
       .then((map) => !cancelled && setAssets(map))
-      .catch(() => !cancelled && setStatus({ kind: "err", text: "Hyperliquid is unreachable. Try again shortly." }));
+      .catch(() => !cancelled && setStatus({ kind: "err", text: "Hyperliquid isn't answering." }));
     return () => {
       cancelled = true;
     };
@@ -213,7 +213,7 @@ export function useHyperliquidDesk<T extends DeskInput>(real: T): T {
   const exchangeFor = useCallback(async () => {
     if (!user) throw new Error("Connect your wallet first.");
     const approve = async (text: string) => {
-      if (!walletClient) throw new Error("Wallet not ready. Reconnect and try again.");
+      if (!walletClient) throw new Error("Your wallet isn't ready. Nothing was sent.");
       setStatus({ kind: "work", text });
       await withWallet(() => approveTradingKey(user, walletClient));
       const exchange = agentExchange(user);
@@ -250,7 +250,7 @@ export function useHyperliquidDesk<T extends DeskInput>(real: T): T {
     const mid = midOf(a.coin);
     const refPx = isLimit ? Number(limitPrice.replace(/,/g, "")) : mid;
     if (!refPx || !Number.isFinite(refPx) || refPx <= 0) {
-      throw new Error(isLimit ? "Enter a limit price." : "No Hyperliquid price yet. Try again in a moment.");
+      throw new Error(isLimit ? "Enter a limit price." : "No price from Hyperliquid yet.");
     }
     const size = formatHlSize((margin * leverage) / refPx, a.szDecimals);
     if (Number(size) <= 0) throw new Error("Order is smaller than this market's minimum size.");
@@ -271,7 +271,7 @@ export function useHyperliquidDesk<T extends DeskInput>(real: T): T {
       const heldLong = Number(held.szi) > 0;
       if (heldLong !== isLong) {
         throw new Error(
-          `You have a ${heldLong ? "long" : "short"} on ${market.label}. Hyperliquid can't hold a ${isLong ? "long" : "short"} at the same time; close it first.`,
+          `You have a ${heldLong ? "long" : "short"} on ${market.label}. Hyperliquid can't hold a ${isLong ? "long" : "short"} at the same time.`,
         );
       }
       if (held.leverage.value !== leverage) {
@@ -367,7 +367,7 @@ export function useHyperliquidDesk<T extends DeskInput>(real: T): T {
         setStatus({ kind: "ok", text: `${isLong ? "Long" : "Short"} ${market.label} @ ${leverage}x filled on Hyperliquid.` });
         setBottomTab("positions");
       } else {
-        throw new Error("The order didn't fill. The price moved; try again.");
+        throw new Error("The price moved, so the order didn't fill.");
       }
       void refreshHlAccount(user);
     } catch (e) {
@@ -388,7 +388,7 @@ export function useHyperliquidDesk<T extends DeskInput>(real: T): T {
         if (!a || !live || !row) throw new Error("Trade not found on Hyperliquid.");
         const szi = Number(live.szi);
         const mid = midOf(c);
-        if (!mid) throw new Error("No Hyperliquid price yet. Try again in a moment.");
+        if (!mid) throw new Error("No price from Hyperliquid yet.");
         // Only this trade's size; the coin's only trade closes everything (no dust).
         const onlyOne = lotRows.filter((r) => r.coin === c).length === 1;
         const size = onlyOne
@@ -412,7 +412,7 @@ export function useHyperliquidDesk<T extends DeskInput>(real: T): T {
         });
         const first = result.response.data.statuses[0];
         if (!(first && typeof first === "object" && "filled" in first)) {
-          throw new Error("The close didn't fill. The price moved; try again.");
+          throw new Error("The price moved, so the close didn't fill. Your trade is still open.");
         }
         // This trade's TP/SL would otherwise close another trade later.
         const lotsHere = lotRows.filter((r) => r.coin === c).map((r) => r.lot);
@@ -539,7 +539,7 @@ export function useHyperliquidDesk<T extends DeskInput>(real: T): T {
   const noAccount = Boolean(account?.loaded && !account.error && accountValue === 0 && positions.length === 0);
   const shownStatus: Status =
     status.kind === "idle" && user && noAccount
-      ? { kind: "idle", text: `No ${SHOW_CURRENCY ? "USDC" : "funds"} on Hyperliquid${HL_TRADE_TESTNET ? " testnet" : ""} yet. Use Receive to add funds from any network.` }
+      ? { kind: "idle", text: `No ${SHOW_CURRENCY ? "USDC" : "funds"} on Hyperliquid${HL_TRADE_TESTNET ? " testnet" : ""} yet. Your balance moves here by itself when you place an order.` }
       : status.kind === "idle" && user && !storedAgent(user)
         ? { kind: "idle", text: "Your first order asks your wallet to approve trading on Hyperliquid once." }
         : status;

@@ -32,7 +32,7 @@ The two balances count as **one** ("one balance"): when an order is short on its
 4. **Mainnet only.** Don't suggest test networks or test tokens. The faucet is retired, and its code is kept with "RETIRED" comments; don't remove it and don't mention it to the owner.
    - **Exception:** `server/faucet-key.ts` (`loadFaucetPrivateKey`, setting `FAUCET_PRIVATE_KEY`) is still used on mainnet as the **relayer key**: price updates (`server/sync-mark.ts`), timed closes and limit fills (`server/timed-tx.ts`). Never delete it or the Vercel setting.
 5. **Gas wording:** do not tell the user they need ETH for gas. The swap between Private and Public stays invisible.
-6. **Never move shielded USDG automatically.** Unshielding is public and undoes the privacy.
+6. **Unshield automatically, but only as a last resort** (owner, 2026-12-19; before that it was never). When nothing else can pay for an order or a send, unshield as little as will do, and say so before the click: it is public. Don't write messages that tell people to do a step the site can do for them.
 7. **Winx's own spending must stay under $1 a day**: relayer gas, paid services, any money Winx puts up. Users pay their own move and trade costs, and must see them first.
 8. **Private limits for now:** above 1x, $20 margin per order and leverage stops at 2x (`app/lib/usdg-cap.ts`). At 1x there is no margin cap. Don't loosen the 2x stop without the owner.
 9. **Secrets:** never put a private key or the Privy app secret in code, chat or a `VITE_` variable. `VITE_` values ship to the browser.

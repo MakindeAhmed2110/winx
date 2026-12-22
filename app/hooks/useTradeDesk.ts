@@ -88,7 +88,8 @@ import {
   proveShield,
   proveUnshield,
 } from "../lib/privacy/prove";
-import { findTradingNote, tradableNotes } from "../lib/privacy/tradable";
+import { clearAutoUnshield, setAutoUnshield } from "../lib/auto-unshield";
+import { findTradingNote, noteBits, tradableNotes } from "../lib/privacy/tradable";
 import { appendLeafAfterInsert, resyncVaultLeaves } from "../lib/privacy/vaultSync";
 import { requestKeeperMarkSync, requestServerMarkSync, settlementUpdatedAt, syncAggregatorMarks } from "../lib/syncMarks";
 import { loadOwedFees, payOwedFees, sendCoveredOpen, tabIsFull, TabFullError } from "../lib/fee-tab";
@@ -818,7 +819,7 @@ export function useTradeDesk() {
     } catch {
       setStatus({
         kind: "err",
-        text: `Switch MetaMask to ${robinhoodTestnet.name} (${robinhoodTestnet.id}), then retry.`,
+        text: "Your wallet stayed on another network. Nothing was sent.",
       });
       return false;
     }
@@ -829,13 +830,13 @@ export function useTradeDesk() {
       setStatus({
         kind: "err",
         text: isConnected
-          ? "Wallet is still connecting. Tap Place order again."
+          ? "Your wallet is still connecting."
           : "Connect a wallet first.",
       });
       return false;
     }
     if (!publicClient) {
-      setStatus({ kind: "err", text: "RPC not ready — refresh and try again." });
+      setStatus({ kind: "err", text: "Robinhood Chain isn't answering." });
       return false;
     }
     if (!(await ensureNetwork())) return false;
@@ -1030,7 +1031,7 @@ export function useTradeDesk() {
    * it: people must always be able to get their money out.
    */
   const signOwedFees = useCallback(
-    async (unshielding: bigint) => {
+    async (unshielding: bigint, say: (text: string) => void) => {
       if (!address || !publicClient) return null;
       // Coming from Public mode, the wallet may still be switching networks.
       for (let i = 0; i < 40 && !walletClientRef.current; i++) await new Promise((r) => setTimeout(r, 100));
@@ -1039,14 +1040,14 @@ export function useTradeDesk() {
       try {
         const relayer = await loadWinksRelayer();
         if (!relayer) return null;
-        setStatus({ kind: "work", text: "Checking your Winx fees…" });
+        say("Checking your Winx fees…");
         const owed = await loadOwedFees(address, (message) => wallet.signMessage({ account: address, message }));
         const value = owed < unshielding ? owed : unshielding;
         if (value <= 0n) return null;
-        setStatus({ kind: "work", text: `Approve $${(Number(value) / 1e6).toFixed(2)} in Winx fees from your orders.` });
+        say(`Paying back $${(Number(value) / 1e6).toFixed(2)} in Winx fees…`);
         return await signFeePermit(wallet, publicClient, address, relayer, value);
       } catch (error) {
-        if (userSaidNo(error)) throw new Error("Not unshielded. Approve the Winx fees from your orders to unshield.");
+        if (userSaidNo(error)) throw new Error("Cancelled in the wallet. Nothing was unshielded.");
         console.warn("[winx] fees not collected", error);
         return null;
       }
@@ -1054,28 +1055,41 @@ export function useTradeDesk() {
     [address, publicClient],
   );
 
-  const onWithdraw = useCallback(async (only?: LocalNote) => {
-    if (!(await ensureSigner())) return;
+  /**
+   * Unshields one note, or all of them. `auto` is an order or a send that needs
+   * the money: it names the notes, hears each step, gets errors thrown, and is
+   * resolved once covered fees are paid and the rest is in the wallet.
+   */
+  const onWithdraw = useCallback(async (only?: LocalNote, auto?: { ids: string[]; onStep: (text: string) => void }) => {
+    const say = (text: string) => (auto ? auto.onStep(text) : setStatus({ kind: "work", text }));
+    if (!(await ensureSigner())) {
+      if (auto) throw new Error("Your wallet isn't ready. Nothing was unshielded.");
+      return;
+    }
     const reserved = reservedNoteCommitments();
     if (only && reserved.has(only.commitment.toLowerCase())) {
       setStatus({
         kind: "err",
-        text: "This note backs an open limit order. Cancel the order first to unshield it.",
+        text: "This money is held by an open limit order.",
       });
       return;
     }
-    const toWithdraw = only
+    const wanted = auto && new Set(auto.ids.map((id) => id.toLowerCase()));
+    const toWithdraw = wanted
+      ? availableLiveNotes().filter((n) => wanted.has(n.commitment.toLowerCase()))
+      : only
       ? availableLiveNotes().filter(
           (n) => n.commitment.toLowerCase() === only.commitment.toLowerCase(),
         )
       : availableLiveNotes();
     if (toWithdraw.length === 0) {
+      if (auto) throw new Error("Your shielded balance just changed. Nothing was unshielded.");
       setStatus({
         kind: "err",
         text:
           reserved.size > 0
-            ? "All live notes are reserved by open limit orders. Cancel an order to unshield."
-            : "No live shielded notes to unshield.",
+            ? "All your shielded money is held by open limit orders."
+            : "Nothing is shielded.",
       });
       return;
     }
@@ -1085,9 +1099,10 @@ export function useTradeDesk() {
       let withdrawn = 0n;
       let lastHash: `0x${string}` | undefined;
       let i = 0;
-      const owedFees = await signOwedFees(toWithdraw.reduce((sum, n) => sum + BigInt(n.amount), 0n));
+      const heldBefore = auto ? (await refetchUsdw()).data : undefined;
+      const owedFees = await signOwedFees(toWithdraw.reduce((sum, n) => sum + BigInt(n.amount), 0n), say);
 
-      setStatus({ kind: "work", text: "Syncing vault leaves…" });
+      say("Unshielding your money…");
       const syncedOnce = await resyncVaultLeaves(publicClient);
       refreshLocal();
 
@@ -1099,10 +1114,7 @@ export function useTradeDesk() {
           ) ?? note;
         const owner = BigInt(syncedNote.owner || addressToOwner(address).toString());
 
-        setStatus({
-          kind: "work",
-          text: `Unshield ${i}/${toWithdraw.length}: checking nullifiers…`,
-        });
+        say(toWithdraw.length > 1 ? `Unshielding your money, ${i} of ${toWithdraw.length}…` : "Unshielding your money…");
 
         const vaultNull = toHex32(
           h.noteNullifier(owner, BigInt(syncedNote.blinding), BigInt(addresses.vault)),
@@ -1137,10 +1149,6 @@ export function useTradeDesk() {
           );
         }
 
-        setStatus({
-          kind: "work",
-          text: `Unshield ${i}/${toWithdraw.length}: proving…`,
-        });
         const proved = await proveUnshield({
           vault: addresses.vault,
           owner,
@@ -1152,10 +1160,6 @@ export function useTradeDesk() {
           recipient: address,
         });
 
-        setStatus({
-          kind: "work",
-          text: `Unshield ${i}/${toWithdraw.length}: submitting (${proved.proveMs} ms)…`,
-        });
         const hash = await writeContractAsync({
           ...(await mainnetCallFees(publicClient)),
           address: addresses.vault,
@@ -1184,13 +1188,34 @@ export function useTradeDesk() {
       }
 
       refreshLocal();
-      await refetchUsdw();
+      const { data: heldAfter } = await refetchUsdw();
+      if (auto) {
+        if (withdrawn === 0n) throw new Error("Your shielded balance just changed. Nothing was unshielded.");
+        void pushBackup();
+        if (owedFees && owedFees.value <= withdrawn) {
+          // The order counts on what is left, so wait until the fees are gone.
+          let settled = false;
+          void payOwedFees(owedFees)
+            .catch((error) => console.warn("[winx] fees stay on the tab", error))
+            .finally(() => {
+              settled = true;
+            });
+          const target = (heldBefore ?? heldAfter ?? 0n) + withdrawn - owedFees.value;
+          for (let n = 0; n < 120 && !settled; n++) {
+            const { data } = await refetchUsdw();
+            if (heldBefore !== undefined && data === target) break;
+            await new Promise((resolve) => setTimeout(resolve, 500));
+          }
+          await refetchUsdw();
+        }
+        return;
+      }
       const backed = await pushBackup();
 
       if (withdrawn === 0n || !lastHash) {
         setStatus({
           kind: "ok",
-          text: `No shielded notes left to unshield.${backupNote(backed)}`,
+          text: `Nothing is shielded.${backupNote(backed)}`,
         });
       } else {
         // Pay back what Winx covered, out of what just arrived. Not awaited: the
@@ -1217,9 +1242,22 @@ export function useTradeDesk() {
       setBottomTab("positions");
     } catch (e) {
       refreshLocal();
+      if (auto) throw new Error(txError(e));
       setStatus({ kind: "err", text: txError(e) });
     }
   }, [ensureSigner, writeContractAsync, refreshLocal, refetchUsdw, address, publicClient, pushBackup, signOwedFees]);
+
+  const unshield = useCallback(
+    (ids: string[], onStep: (text: string) => void) => onWithdraw(undefined, { ids, onStep }),
+    [onWithdraw],
+  );
+  // For the Send window, which opens outside the desk.
+  useEffect(() => {
+    if (!address || demoActive()) return;
+    const mine = { user: address, notes: noteBits(notes, reservedNotes, address), run: unshield };
+    setAutoUnshield(mine);
+    return () => clearAutoUnshield(mine);
+  }, [address, notes, reservedNotes, unshield]);
 
   const onDownloadNotes = useCallback(() => {
     downloadNotesFile();
@@ -1252,7 +1290,7 @@ export function useTradeDesk() {
       const synced = await requestKeeperMarkSync();
       if (synced && (await fresh())) return;
       await requestServerMarkSync(marketId);
-      if (!(await fresh())) throw new Error("Live price did not land. Try again.");
+      if (!(await fresh())) throw new Error("The live price did not arrive.");
     },
     [publicClient],
   );
@@ -1426,7 +1464,7 @@ export function useTradeDesk() {
           const afterProve = clock.latest() ?? head;
           if (closedAt - afterProve.ts >= CLOSE_SLACK_S) proved = candidate;
         }
-        if (!proved) throw new Error("Close proof was too slow. Tap Close again.");
+        if (!proved) throw new Error("The close took too long. Your trade is still open.");
 
         setStatus({ kind: "work", text: "Sending close…" });
         const closeArgs = [
@@ -1456,7 +1494,7 @@ export function useTradeDesk() {
           });
           const liveExit = oraclePrice(markNow);
           if (liveExit != null && liveExit !== proved.exitPrice) {
-            throw new Error("Settlement mark moved. Tap Close again.");
+            throw new Error("The price moved before the close landed. Your trade is still open.");
           }
         } catch (e) {
           if (e instanceof Error && e.message.startsWith("Settlement mark moved")) throw e;
@@ -1493,7 +1531,7 @@ export function useTradeDesk() {
         const receipt = await publicClient.waitForTransactionReceipt({ hash });
         if (receipt.status === "reverted") {
           if (proved.leftover > 0n) dropPendingNote(proved.payoutNoteCommitment);
-          throw new Error("Close missed the block. Tap Close again.");
+          throw new Error("The close came in too late. Your trade is still open.");
         }
 
         if (proved.leftover > 0n) {
@@ -1601,7 +1639,7 @@ export function useTradeDesk() {
     if (!market.tradable) {
       setStatus({
         kind: "err",
-        text: `${market.label} isn't open in Private yet. Switch to Public to trade it.`,
+        text: `${market.label} isn't open in Private yet.`,
       });
       return;
     }
@@ -1796,7 +1834,7 @@ export function useTradeDesk() {
         const fundingNow = absIndex(riskNow.fundingIndexLong);
         const proveAge = blockAgain.timestamp - openedAt;
         if (markNow !== openMark || impactNow !== impactBps || fundingNow !== fundingIndex || proveAge > 60n) {
-          lastOpenErr = new Error("Settlement mark moved. Swipe again.");
+          lastOpenErr = new Error("The price moved before the order landed.");
           continue;
         }
         provedOpen = proved;
@@ -1805,7 +1843,7 @@ export function useTradeDesk() {
       if (!provedOpen) {
         throw lastOpenErr instanceof Error
           ? lastOpenErr
-          : new Error("Settlement mark changed. Swipe again.");
+          : new Error("The price moved before the order landed.");
       }
 
       setStatus({ kind: "work", text: "Confirm the order." });
@@ -1835,7 +1873,7 @@ export function useTradeDesk() {
           return sendWinksOpen({ data: openData, ...permit });
         };
         const { data: held } = await refetchUsdw();
-        if (held === undefined) throw new Error("Robinhood Chain isn't answering. Try again in a moment.");
+        if (held === undefined) throw new Error("Robinhood Chain isn't answering.");
         if (held < fee.raw && fee.covered && !tabIsFull(address)) {
           // Unshielded money can't pay the fee, so Winx does, and takes it back
           // when this wallet unshields.
@@ -1866,7 +1904,7 @@ export function useTradeDesk() {
       }
       const openReceipt = await publicClient.waitForTransactionReceipt({ hash });
       if (openReceipt.status === "reverted") {
-        throw new Error("Open missed the mark. Swipe again.");
+        throw new Error("The price moved before the order landed.");
       }
       const proved = provedOpen;
 
@@ -1949,7 +1987,7 @@ export function useTradeDesk() {
       setStatus({
         kind: "err",
         text: shieldConfirmed
-          ? `The order didn't go through. Your money is still shielded, so you can try again. (${msg})`
+          ? `The order didn't go through. Your money is still shielded. (${msg})`
           : msg,
       });
       if (shieldConfirmed) {
@@ -1981,7 +2019,7 @@ export function useTradeDesk() {
     if (!market.tradable) {
       setStatus({
         kind: "err",
-        text: `${market.label} isn't open in Private yet. Switch to Public to trade it.`,
+        text: `${market.label} isn't open in Private yet.`,
       });
       return;
     }
@@ -2668,7 +2706,7 @@ export function useTradeDesk() {
 
   /** Why this order would be refused, checked before any money is moved for it. */
   const checkOrder = useCallback((): string | null => {
-    if (!market.tradable) return `${market.label} isn't open in Private yet. Switch to Public to trade it.`;
+    if (!market.tradable) return `${market.label} isn't open in Private yet.`;
     const margin = Number(sizeUsd);
     if (!Number.isFinite(margin) || margin <= 0) return "Enter a size greater than 0";
     if (leverage > 1 && margin > USDG_MAX_MARGIN) return `Private orders above 1x are capped at $${USDG_MAX_MARGIN}.`;
@@ -2784,6 +2822,8 @@ export function useTradeDesk() {
       success,
       dismissSuccess,
       busy: status.kind === "work",
+      notes,
+      unshield,
     },
   };
   // `?demo=1` on the dev server swaps in the pretend account (lib/demo-account);

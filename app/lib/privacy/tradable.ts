@@ -31,6 +31,10 @@ export function tradableNotes(
     .sort((a, b) => (BigInt(a.amount) < BigInt(b.amount) ? -1 : 1));
 }
 
+/** The same notes as the money plans see them (lib/one-balance.ts). */
+export const noteBits = (notes: LocalNote[], reserved: Set<string>, address: string | undefined) =>
+  tradableNotes(notes, reserved, address).map((note) => ({ id: note.commitment as string, usd: Number(note.amount) / 1e6 }));
+
 /**
  * The smallest of `notes` (as tradableNotes sorts them) that covers `margin`
  * and that the vault still holds unspent. The opening proof returns what's left

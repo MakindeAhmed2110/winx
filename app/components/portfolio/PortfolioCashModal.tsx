@@ -216,7 +216,7 @@ export function PortfolioCashModal({
     const injected = injectedProvider(from);
     const provider = (wallet ? await wallet.getEthereumProvider() : injected) as Eip1193 | undefined;
     if (!provider?.request) {
-      throw new Error("Open the connected wallet and click Receive again.");
+      throw new Error("The connected wallet isn't answering.");
     }
     allowPrivyModal();
     try {
@@ -226,7 +226,7 @@ export function PortfolioCashModal({
         | string[]
         | null;
       if (accounts && !accounts.some((item) => item.toLowerCase() === from.toLowerCase())) {
-        throw new Error(`Switch the wallet to ${short(from)}, then click Receive again.`);
+        throw new Error(`Switch the wallet to ${short(from)}.`);
       }
       const current = await provider.request({ method: "eth_chainId" }).catch(() => null);
       const wanted = numberToHex(robinhoodTestnet.id);
@@ -295,8 +295,8 @@ export function PortfolioCashModal({
         setDone("This connected wallet is the trading account. USDW already in it is what the order uses.");
         return;
       }
-      if (!source) throw new Error("Connect the wallet that holds the USDW, then click Receive again.");
-      if (!publicClient) throw new Error("RPC not ready. Refresh and try again.");
+      if (!source) throw new Error("Connect the wallet that holds the USDW.");
+      if (!publicClient) throw new Error("Robinhood Chain isn't answering.");
       if (depositToken === "ETH") {
         const value = parseEther(clean);
         if (sourceEth != null && value + ETH_GAS_RESERVE > sourceEth) {
@@ -328,7 +328,7 @@ export function PortfolioCashModal({
       onDone();
       return;
     }
-    if (!publicClient) throw new Error("RPC not ready. Refresh and try again.");
+    if (!publicClient) throw new Error("Robinhood Chain isn't answering.");
     const units = parseUnits(clean, 6);
     const hash = await writeContractAsync({
       address: addresses.usdw,
@@ -802,7 +802,7 @@ export function EmbeddedSendModal({
     if (!from || !to) throw new Error("Connect the wallet that should receive the funds.");
     const clean = amount.endsWith(".") ? amount.slice(0, -1) : amount;
     if (!Number.isFinite(parsed) || parsed <= 0) throw new Error("Enter an amount.");
-    if (!publicClient) throw new Error("RPC not ready. Refresh and try again.");
+    if (!publicClient) throw new Error("Robinhood Chain isn't answering.");
     if (token === "ETH") {
       const value = parseEther(clean);
       if (eth != null && value + ETH_GAS_RESERVE > eth) {
@@ -817,7 +817,7 @@ export function EmbeddedSendModal({
     );
     const provider = (wallet ? await wallet.getEthereumProvider() : undefined) as Eip1193 | undefined;
     if (!provider?.request) {
-      throw new Error("The embedded account is not ready. Refresh and try again.");
+      throw new Error("Your wallet isn't ready yet.");
     }
 
     allowPrivyModal();

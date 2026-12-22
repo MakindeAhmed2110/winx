@@ -6,7 +6,9 @@ import { ONE_BALANCE, useWalletMoney } from "../../hooks/useOneBalance";
 import { COINS, robinhoodBalances } from "../../lib/coin-swap";
 import { refreshHlAccount } from "../../lib/hyperliquid/account";
 import { chainClient } from "../../lib/hyperliquid/funding";
-import { costTooHigh, maxMargin, placeWithOneBalance, planOrder, sideName, totalUsd, type Side } from "../../lib/one-balance";
+import { useAutoUnshield } from "../../lib/auto-unshield";
+import { owedGuess } from "../../lib/fee-tab";
+import { costTooHigh, maxMarginAll, placeWithOneBalance, planAll, planOrder, sideName, totalUsd, type FullPlan, type NoteBit, type Side } from "../../lib/one-balance";
 import { useLinkedWallet } from "../../lib/operating-wallet";
 import { robinhoodChain } from "../../lib/venue";
 import { AmountBox } from "../portfolio/PortfolioCashModal";
@@ -20,6 +22,7 @@ const ETH_GAS = 0.00005;
 const ethText = (n: number) => n.toFixed(6).replace(/\.?0+$/, "") || "0";
 
 type SendCoin = "USDG" | "ETH";
+const NO_NOTES: NoteBit[] = [];
 
 /**
  * Send USDW on Robinhood Chain. Under that name it is USDG. What's missing
@@ -73,19 +76,21 @@ export function SendMoney({
   const destination = mine && dest === "mine" ? mine : wallet;
   const value = Number(amount) || 0;
 
+  // Shielded money is part of the balance: what a send needs is unshielded first.
+  const auto = useAutoUnshield(user);
+  const notes = auto?.notes ?? NO_NOTES;
+  const shielded = notes.reduce((sum, n) => sum + n.usd, 0);
   const own = Math.floor((money.privateUsd ?? 0) * 100) / 100;
   const ethMost = ethHeld == null ? 0 : Math.max(0, Math.floor((ethHeld - ETH_GAS) * 1e6) / 1e6);
-  const most = coin === "ETH" ? ethMost : ONE_BALANCE ? Math.max(own, maxMargin(money, side, 0)) : own;
-  const plan = useMemo(
+  const most = coin === "ETH" ? ethMost : ONE_BALANCE ? Math.max(own, maxMarginAll(money, side, 0, 0, notes, owedGuess(user))) : own;
+  const { plan, unshield } = useMemo<Pick<FullPlan, "plan" | "unshield">>(
     () =>
       coin === "ETH"
-        ? ({ kind: "none" } as const)
+        ? { plan: { kind: "none" }, unshield: [] }
         : ONE_BALANCE
-          ? planOrder(money, side, { margin: value, leverage: 0 })
-          : value > own
-            ? ({ kind: "short", text: "More than you can send." } as const)
-            : ({ kind: "none" } as const),
-    [coin, money, value, own],
+          ? planAll(money, side, { margin: value, leverage: 0 }, false, notes, owedGuess(user))
+          : { plan: value > own ? { kind: "short", text: "More than you can send." } : { kind: "none" }, unshield: [] },
+    [coin, money, value, own, notes, user],
   );
 
   const problem = !user
@@ -141,16 +146,26 @@ export function SendMoney({
     const asking = "Confirm in your wallet…";
     let eth = 0;
     try {
-      if (coin === "USDG" && plan.kind === "move") {
+      let now = plan;
+      if (unshield.length && auto) {
+        setWorking("Unshielding your money…");
+        await auto.run(unshield.map((n) => n.id), setWorking);
+        const { USDG } = await robinhoodBalances(user);
+        if (USDG == null) throw new Error("Robinhood Chain isn't answering. Nothing was sent.");
+        now = planOrder({ ...money, privateUsd: USDG }, side, { margin: value, leverage: 0 });
+        if (now.kind === "short") throw new Error("Nothing was sent.");
+      }
+      if (coin === "USDG" && now.kind === "move") {
+        const { cost } = now;
         const result = await placeWithOneBalance({
-          plan,
+          plan: now,
           side,
           margin: value,
           snapshot: () => "",
           check: () => null,
           preflight: async () => {
             const held = await robinhoodBalances(user);
-            if (held.ETH == null) throw new Error("Robinhood Chain isn't answering. Try again in a moment.");
+            if (held.ETH == null) throw new Error("Robinhood Chain isn't answering. Nothing was sent.");
             eth = held.ETH;
             if (eth < 0.00002) {
               throw new Error("Nothing was sent.");
@@ -164,7 +179,7 @@ export function SendMoney({
               user,
               onStep: setWorking,
               check: (quote) => {
-                if (costTooHigh(plan.cost, gross - quote.receive)) {
+                if (costTooHigh(cost, gross - quote.receive)) {
                   throw new Error(`Moving the money costs ${usd(gross - quote.receive)} right now, more than usual. Nothing was moved.`);
                 }
                 if (quote.kind === "tx" && Number(quote.nativeNeeded) / 1e18 > eth) {
@@ -180,7 +195,7 @@ export function SendMoney({
           pause: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
         });
         if (result.error) {
-          throw new Error(result.moved && !/the money reached/i.test(result.error) ? `${moveErrorText(new Error(result.error))} Your money is in ${sideName(side)}.` : result.error);
+          throw new Error(result.error.replace("The order was not placed.", "Nothing was sent."));
         }
       } else {
         await send(asking);
@@ -221,7 +236,7 @@ export function SendMoney({
       : "Log in to see your balance"
     : coin === "ETH"
       ? `Balance ${ethText(ethHeld ?? 0)} ETH`
-      : `Balance ${usd(ONE_BALANCE ? totalUsd(money) : own)}`;
+      : `Balance ${usd(ONE_BALANCE ? totalUsd(money) + shielded : own)}`;
   return (
     <>
       <div className="fig-body">
@@ -258,6 +273,9 @@ export function SendMoney({
           <PopupRow label="Wallet receives">{coin === "ETH" ? `${ethText(value)} ETH` : `${Math.max(0, value).toFixed(2)} USDG`}</PopupRow>
           <PopupRow label="Winx fee">Included</PopupRow>
           <PopupRow label="Network">Robinhood Chain</PopupRow>
+          {unshield.length ? (
+            <PopupRow label="Unshields first">{`${usd(unshield.reduce((sum, n) => sum + n.usd, 0))}, shown on the blockchain`}</PopupRow>
+          ) : null}
           {coin === "USDG" && plan.kind === "move" ? (
             <PopupRow label={`Moved from ${sideName(from)}`}>{`${usd(plan.gross)}, costs about ${usd(plan.cost)}`}</PopupRow>
           ) : null}

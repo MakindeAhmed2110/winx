@@ -2,6 +2,23 @@
 
 Backend and integration changes, newest first.
 
+## 2026-12-19 — Shielded money is used everywhere, by itself
+
+With everything shielded, a Public order said "Moving money into Public takes at
+least about $6.00, and Private has $0.05". Now the site unshields what the order
+needs, moves it, and places the order. Send does the same, and so does a Private
+order too big for one shielded note.
+
+- `planAll` in `lib/one-balance.ts` decides. Unshielding is the last resort, and
+  picks the smallest note that will do, or else as few as possible.
+- The form warns first: "Unshields $21.47 of your shielded money for this order.
+  The blockchain will show it."
+- Covered Winx fees are paid out of what is unshielded, before the order.
+- The contract only unshields whole notes, so what the order doesn't use stays
+  unshielded.
+- Balance is shielded plus unshielded in both modes and in Send.
+- Messages no longer tell people to switch, unshield, receive or try again.
+
 ## 2026-12-19 — Winx covers the fee, and takes it back at unshield
 
 A Private order pays its Winx fee from unshielded money, so someone with only

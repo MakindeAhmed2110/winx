@@ -516,7 +516,7 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
                   <p className={`${T11} text-white/50`}>
                     {venue === "hyperliquid"
                       ? "Price market. This pair can't be traded yet."
-                      : `${market.label} isn't open in Private yet. Switch to Public to trade it.`}
+                      : `${market.label} isn't open in Private yet.`}
                   </p>
                 )}
               </div>

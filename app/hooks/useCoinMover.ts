@@ -52,7 +52,7 @@ async function signOnChain(
     await provider.request({ method: "wallet_switchEthereumChain", params: [{ chainId: `0x${chainId.toString(16)}` }] });
     const now = await current();
     if (now !== chainId) {
-      throw new Error(`Your wallet stayed on ${chainName(now)}. Switch it to ${chainName(chainId)} and try again.`);
+      throw new Error(`Your wallet stayed on ${chainName(now)}. Nothing was moved.`);
     }
   }
   const EIP712Domain =
@@ -94,9 +94,9 @@ export function useCoinMover() {
   return useCallback(
     async ({ from, to, raw, user, onStep, check }: MoveArgs): Promise<SwapQuote> => {
       if (!address || address.toLowerCase() !== user.toLowerCase()) {
-        throw new Error("Switch your wallet to your Winx trading account, then try again.");
+        throw new Error("Your wallet is on another account. Nothing was moved.");
       }
-      if (pendingFor(user)) throw new Error("Money is already on its way. Wait for it to arrive first.");
+      if (pendingFor(user)) throw new Error("Your money is still on its way.");
       onStep("Getting the latest price…");
       const quote = await quoteSwap(from, to, raw, user);
       check?.(quote);
@@ -116,7 +116,7 @@ export function useCoinMover() {
           const signatures: `0x${string}`[] = [];
           const list = messagesToSign(quote);
           const provider = (await connector?.getProvider()) as Eip1193 | undefined;
-          if (!provider?.request) throw new Error("Wallet not ready. Reconnect and try again.");
+          if (!provider?.request) throw new Error("Your wallet isn't ready. Nothing was moved.");
           for (const [i, { entry, typed, chainId }] of list.entries()) {
             onStep(
               chainId
@@ -134,7 +134,7 @@ export function useCoinMover() {
           return { taskId: await relaySigned(quote, signatures) };
         }
 
-        if (!quote.tx) throw new Error("Couldn't build the transaction. Try again.");
+        if (!quote.tx) throw new Error("Couldn't prepare the transfer. Nothing was moved.");
         const tx = quote.tx;
         const client = chainClient(robinhoodChain);
         onStep("Switching to Robinhood Chain…");

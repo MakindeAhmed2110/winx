@@ -12,7 +12,7 @@ import {
   useHlAccount,
   type HlCash,
 } from "../lib/hyperliquid/account";
-import { tabIsFull } from "../lib/fee-tab";
+import { owedGuess, tabIsFull } from "../lib/fee-tab";
 import { HL_TRADE_TESTNET } from "../lib/hyperliquid/client";
 import { chainClient } from "../lib/hyperliquid/funding";
 import { clearMoveNotice, pendingFor, resumeMove, useMoves } from "../lib/moves";
@@ -20,11 +20,15 @@ import {
   costTooHigh,
   maxMargin,
   placeWithOneBalance,
+  maxMarginAll,
+  planAll,
   planWithCover,
+  unshieldFirst,
   privateNeed,
   sideName,
   totalUsd,
   type Money,
+  type FullPlan,
   type Plan,
   type Side,
 } from "../lib/one-balance";
@@ -55,7 +59,12 @@ type DeskInput = {
   canSign: boolean;
   notes: LocalNote[];
   reservedNotes: Set<string>;
-  privateSide: { usdgBal: bigint | undefined; shieldedBal: bigint };
+  privateSide: {
+    usdgBal: bigint | undefined;
+    shieldedBal: bigint;
+    notes: LocalNote[];
+    unshield: (ids: string[], onStep: (text: string) => void) => Promise<unknown>;
+  };
   onOpen: () => Promise<unknown>;
   checkOrder: () => string | null;
   refetchUsdw: () => Promise<{ data: bigint | undefined }>;
@@ -194,7 +203,7 @@ export type OneBalance = {
   max: number;
   privateUsd: number | null;
   publicUsd: number | null;
-  /** Shielded money a Private order can use. Null in Public, where it can't be used. */
+  /** Shielded money. Counts in both modes: it is unshielded when an order needs that. Null when off. */
   shieldedUsd: number | null;
   publicCross: boolean;
   /** Winx pays this order's fee, because unshielded money can't. Paid back at unshield. */
@@ -270,10 +279,16 @@ export function useOneBalance<T extends DeskInput>(desk: T): T & { money: OneBal
   }, [user, loaded, total]);
 
   const margin = Number(desk.sizeUsd) || 0;
-  // Shielded notes count in Private, where one of them can pay for an order.
+  // Shielded money counts in both modes: Private spends it as it is, and
+  // anything else unshields what it needs first.
+  const { notes: heldNotes } = desk.privateSide;
   const shieldedNotes = useMemo(
-    () => (publicOn ? [] : tradableNotes(desk.notes, desk.reservedNotes, user)),
-    [publicOn, desk.notes, desk.reservedNotes, user],
+    () => tradableNotes(heldNotes, desk.reservedNotes, user),
+    [heldNotes, desk.reservedNotes, user],
+  );
+  const bits = useMemo(
+    () => shieldedNotes.map((n) => ({ id: n.commitment as string, usd: Number(n.amount) / 1e6 })),
+    [shieldedNotes],
   );
   const noteSum = useMemo(() => shieldedNotes.reduce((sum, n) => sum + Number(n.amount), 0) / 1e6, [shieldedNotes]);
   const noteMax = shieldedNotes.length ? Number(shieldedNotes[shieldedNotes.length - 1].amount) / 1e6 : 0;
@@ -332,12 +347,20 @@ export function useOneBalance<T extends DeskInput>(desk: T): T & { money: OneBal
     };
   }, [wantsFee, user]);
 
-  const { plan, covered } = useMemo<{ plan: Plan; covered: boolean }>(
+  const sideFee = publicOn ? 0 : fee;
+  const { plan, covered, unshield } = useMemo<FullPlan>(
     () =>
       on && user
-        ? planWithCover(money, side, { margin, leverage: desk.leverage, hasNote, fee, noteMax, noteSum }, coverable)
-        : { plan: { kind: "none" }, covered: false },
-    [on, user, money, side, margin, desk.leverage, hasNote, fee, noteMax, noteSum, coverable],
+        ? planAll(
+            money,
+            side,
+            { margin, leverage: desk.leverage, hasNote, fee: sideFee, noteMax, noteSum },
+            coverable,
+            bits,
+            owedGuess(user),
+          )
+        : { plan: { kind: "none" }, covered: false, unshield: [] },
+    [on, user, money, side, margin, desk.leverage, hasNote, sideFee, noteMax, noteSum, coverable, bits],
   );
 
   const orderKey = () => {
@@ -378,7 +401,7 @@ export function useOneBalance<T extends DeskInput>(desk: T): T & { money: OneBal
           ),
         ]);
       } catch {
-        setStatus({ kind: "err", text: "Robinhood Chain isn't answering. Try again in a moment." });
+        setStatus({ kind: "err", text: "Robinhood Chain isn't answering. The order was not placed." });
         return;
       } finally {
         getWorking.current = false;
@@ -387,7 +410,47 @@ export function useOneBalance<T extends DeskInput>(desk: T): T & { money: OneBal
       setStatus(null);
     }
     const order = { margin, leverage: latest.current.leverage, hasNote: noteNow, fee: feeNow, noteMax, noteSum };
-    const { plan, covered: byWinx } = planWithCover(money, side, order, coverNow);
+    const full = planAll(money, side, order, coverNow, bits, owedGuess(user));
+    let { plan, covered: byWinx } = full;
+    const step = (text: string) => setStatus({ kind: "work", text });
+    if (full.unshield.length && !pendingFor(user)) {
+      const ids = full.unshield.map((n) => n.id);
+      getWorking.current = true;
+      step("Unshielding your money…");
+      try {
+        Object.assign(order, { hasNote: false, noteMax: 0, noteSum: 0 });
+        ({ plan, covered: byWinx } = await unshieldFirst({
+          check: () => latest.current.checkOrder(),
+          snapshot: () => orderKey() + sideRef.current,
+          preflight: async () => {
+            const held = await robinhoodBalances(user as Address);
+            if (held.ETH == null) throw new Error("Robinhood Chain isn't answering. The order was not placed.");
+            if (held.ETH < PRIVATE_ORDER_ETH * (ids.length + 1)) throw new Error("The order was not placed.");
+          },
+          unshield: async () => void (await latest.current.privateSide.unshield(ids, step)),
+          funds: async () => {
+            const { data } = await latest.current.refetchUsdw();
+            return data === undefined ? null : Number(data) / 1e6;
+          },
+          replan: (privateUsd) => planWithCover({ ...money, privateUsd }, side, order, coverNow),
+        }));
+      } catch (err) {
+        getWorking.current = false;
+        setStatus({ kind: "err", text: moveErrorText(err) });
+        return;
+      }
+      if (plan.kind === "none" && side === "private") {
+        // Let the desk see the money before it places the order.
+        const held = order.margin + (byWinx ? 0 : feeNow);
+        for (let i = 0; i < 40; i++) {
+          const bal = latest.current.privateSide.usdgBal;
+          if (bal !== undefined && Number(bal) / 1e6 + 1e-6 >= held) break;
+          await pause(250);
+        }
+      }
+      getWorking.current = false;
+      setStatus(null);
+    }
     if (byWinx) order.fee = 0;
     if (plan.kind === "none") return latest.current.onOpen();
     if (plan.kind === "short") {
@@ -395,23 +458,23 @@ export function useOneBalance<T extends DeskInput>(desk: T): T & { money: OneBal
       return;
     }
     if (pendingFor(user)) {
-      setStatus({ kind: "err", text: "Money is already on its way. Wait for it to arrive, then place the order." });
+      setStatus({ kind: "err", text: "Your money is still on its way. The order was not placed." });
       return;
     }
     // What has to be on this side before the order goes out.
     const need = side === "private" ? privateNeed(order) : margin;
-    const step = (text: string) => setStatus({ kind: "work", text });
+    const moving = plan;
     getWorking.current = true;
     let eth = 0;
     const result = await placeWithOneBalance({
-      plan,
+      plan: moving,
       side,
       margin: need,
       snapshot: () => orderKey() + sideRef.current,
       check: () => latest.current.checkOrder(),
       preflight: async () => {
         const held = await robinhoodBalances(user as Address);
-        if (held.ETH == null) throw new Error("Robinhood Chain isn't answering. Try again in a moment.");
+        if (held.ETH == null) throw new Error("Robinhood Chain isn't answering. The order was not placed.");
         eth = held.ETH;
         if (side === "private" && eth < PRIVATE_ORDER_ETH) {
           throw new Error("The order was not placed.");
@@ -420,14 +483,14 @@ export function useOneBalance<T extends DeskInput>(desk: T): T & { money: OneBal
       move: async (gross) => {
         try {
           await move({
-            from: plan.from === "private" ? "USDG" : "USDC",
-            to: plan.from === "private" ? "USDC" : "USDG",
+            from: moving.from === "private" ? "USDG" : "USDC",
+            to: moving.from === "private" ? "USDC" : "USDG",
             raw: BigInt(Math.round(gross * 1e6)),
             user: user as Address,
             onStep: step,
             check: (quote) => {
-              if (costTooHigh(plan.cost, gross - quote.receive)) {
-                throw new Error(`Moving the money costs ${usd(gross - quote.receive)} right now, more than usual. Nothing was moved. Try again later.`);
+              if (costTooHigh(moving.cost, gross - quote.receive)) {
+                throw new Error(`Moving the money costs ${usd(gross - quote.receive)} right now, more than usual. Nothing was moved.`);
               }
               if (quote.kind === "tx" && Number(quote.nativeNeeded) / 1e18 > eth) {
                 throw new Error("The order was not placed.");
@@ -454,7 +517,7 @@ export function useOneBalance<T extends DeskInput>(desk: T): T & { money: OneBal
           if (d.canSign && !d.needsNetworkSwitch && bal !== undefined && Number(bal) / 1e6 + 1e-6 >= need) return;
           await pause(250);
         }
-        throw new Error("Your money is in Private, but the wallet isn't ready on Robinhood Chain. Press Place order again.");
+        throw new Error("Your wallet took too long to get ready. Your money is safe in your balance.");
       },
       place: async () => {
         setStatus(null);
@@ -469,7 +532,7 @@ export function useOneBalance<T extends DeskInput>(desk: T): T & { money: OneBal
     if (result.moved) clearMoveNotice();
     // orderKey reads the latest desk through a ref.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [on, user, money, side, margin, fee, coverable, noteMax, noteSum, candidateKey, move, switchChainAsync]);
+  }, [on, user, money, side, margin, fee, coverable, noteMax, noteSum, bits, candidateKey, move, switchChainAsync]);
 
   const note = (() => {
     if (!on || working) return null;
@@ -483,29 +546,37 @@ export function useOneBalance<T extends DeskInput>(desk: T): T & { money: OneBal
     return null;
   })();
 
+  // One order is paid from one shielded note, or from unshielded money. Using
+  // everything means unshielding, so it isn't offered for a few cents more.
+  const plainMax = Math.max(
+    maxMargin(money, side, desk.leverage, sideFee),
+    !publicOn && noteMax > 0 && planWithCover(money, side, { margin: noteMax, leverage: desk.leverage, hasNote: true, fee }, coverable).plan.kind !== "short"
+      ? Math.floor(noteMax * 100 + 1e-6) / 100
+      : 0,
+  );
+  const allMax = loaded ? maxMarginAll(money, side, desk.leverage, sideFee, bits, owedGuess(user)) : 0;
+
   const view: OneBalance = !on
     ? OFF
     : {
         on,
         loaded,
         total,
-        // One order is paid either from one shielded note or from the wallet.
-        max: Math.max(
-          maxMargin(money, side, desk.leverage, side === "private" ? fee : 0),
-          noteMax > 0 && planWithCover(money, side, { margin: noteMax, leverage: desk.leverage, hasNote: true, fee }, coverable).plan.kind !== "short"
-            ? Math.floor(noteMax * 100 + 1e-6) / 100
-            : 0,
-        ),
+        max: allMax > plainMax * 1.05 ? allMax : plainMax,
         lastTotal,
         privateUsd: money.privateUsd,
         publicUsd: money.publicUsd,
-        shieldedUsd: publicOn ? null : noteSum,
+        shieldedUsd: noteSum,
         publicCross: money.publicCross,
         feeCovered: covered && !checking,
         plan,
         planText:
           checking
             ? null
+            : unshield.length
+            ? `Unshields ${usd(unshield.reduce((sum, n) => sum + n.usd, 0))} of your shielded money for this order. The blockchain will show it.${
+                plan.kind === "move" ? ` Costs about ${cents(plan.cost)}.` : ""
+              }`
             : plan.kind === "move"
             ? `Moves ${usd(plan.gross)} from ${sideName(plan.from)} first, about ${cents(plan.cost)}`
             : plan.kind === "short" && money.privateUsd != null && money.publicUsd != null

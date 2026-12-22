@@ -5,8 +5,8 @@ const usd = (n: number) =>
   `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 /**
- * The balance: everything an order here can draw on. In Private that includes
- * shielded money, so its two parts are listed under it. While one side can't be
+ * The balance: shielded and unshielded money together, with the two listed
+ * under it. Orders use either, in both modes. While one side can't be
  * read, the last visit's total stands in, dimmed, or else the side that is known.
  */
 export function BalanceSplit({ money, known }: { money: OneBalance; known: boolean }) {

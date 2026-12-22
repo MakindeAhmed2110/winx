@@ -115,7 +115,7 @@ export function planOrder(
   if (own != null && own + 1e-6 >= need) return { kind: "none" };
   const from = other(side);
   const there = balance(money, from);
-  if (own == null || there == null) return { kind: "short", text: "Still reading your balance. Try again in a moment." };
+  if (own == null || there == null) return { kind: "short", text: "Loading your balance…" };
 
   const fee = side === "public" && money.publicNew ? NEW_ACCOUNT_FEE : 0;
   const want = side === "public" ? margin * (1 + PUBLIC_EXTRA(leverage)) : need;
@@ -126,32 +126,14 @@ export function planOrder(
     return { kind: "move", from, gross, cost: moveCost(from, gross) + fee };
   }
 
-  if (side === "private" && order.hasNote) {
-    return {
-      kind: "short",
-      text: `The Winx fee (${usd(need)}) is paid from unshielded money, and there isn't enough. Receive at least ${usd(Math.max(1, ceilCents(need - own)))} first.`,
-    };
-  }
-  if (from === "public" && money.publicCross && there > 0) {
-    return { kind: "short", text: "Your Public money is backing a cross-margin position, so Winx won't move it. Use Swap if you're sure." };
-  }
-  if (most === 0 && there > 0.01 && !order.noteMax) {
-    return {
-      kind: "short",
-      text: `Moving money into ${sideName(side)} takes at least about ${usd(from === "private" ? 6 : 1)}, and ${sideName(from)} has ${usd(there)}.`,
-    };
-  }
   const noteMax = side === "private" ? floorCents(order.noteMax ?? 0) : 0;
-  const max = Math.max(maxMargin(money, side, leverage, order.fee), noteMax);
-  // Enough in total, but an order is paid from one place.
-  const split = side === "private" && noteMax > 0 && (order.noteSum ?? 0) + own + there >= margin;
-  const shielded = side === "public" && money.shieldedUsd > 0 ? " Shielded money isn't moved, to keep it private." : "";
-  return {
-    kind: "short",
-    text:
-      (max > 0 ? `You can use up to ${usd(max)} for this order.` : "Add money to trade. Your balance is empty.") +
-      (split ? " One order can't combine separate shielded amounts, or shielded with unshielded money." : shielded),
-  };
+  return { kind: "short", text: shortText(Math.max(maxMargin(money, side, leverage, order.fee), noteMax), own + there) };
+}
+
+/** Says what an order can use. Never asks for a step: what can be done for the user already is. */
+function shortText(max: number, held: number) {
+  if (max > 0) return `This order can use up to ${usd(max)}.`;
+  return held > 0.01 ? "Your balance is too low for this order." : "Your balance is empty.";
 }
 
 /**
@@ -170,6 +152,84 @@ export function planWithCover(
   if (plan.kind !== "short" || side !== "private" || !coverable || !known || !order.fee) return { plan, covered: false };
   const without = planOrder(money, side, { ...order, fee: 0 });
   return without.kind === "short" ? { plan, covered: false } : { plan: without, covered: true };
+}
+
+/** A shielded note: its commitment and dollar amount. */
+export type NoteBit = { id: string; usd: number };
+const sumOf = (notes: NoteBit[]) => notes.reduce((sum, n) => sum + n.usd, 0);
+/** The money once these notes are unshielded. Covered fees (`owed`) come out of them first. */
+const unshielded = (money: Money, notes: NoteBit[], owed: number): Money => ({
+  ...money,
+  privateUsd: (money.privateUsd ?? 0) + Math.max(0, sumOf(notes) - owed),
+});
+
+export type FullPlan = { plan: Plan; covered: boolean; unshield: NoteBit[] };
+
+/**
+ * The whole plan. Unshielding is public, so it is the last resort: only when
+ * nothing else can pay for the order, and then as little as will do.
+ */
+export function planAll(
+  money: Money,
+  side: Side,
+  order: Parameters<typeof planOrder>[2],
+  coverable: boolean,
+  notes: NoteBit[],
+  owed = 0,
+): FullPlan {
+  const first = planWithCover(money, side, order, coverable);
+  const known = money.privateUsd != null && money.publicUsd != null;
+  if (first.plan.kind !== "short" || !known || notes.length === 0) return { ...first, unshield: [] };
+  const bare = { ...order, hasNote: false, noteMax: 0, noteSum: 0 };
+  const tryWith = (set: NoteBit[]): FullPlan | null => {
+    const then = planWithCover(unshielded(money, set, owed), side, bare, coverable);
+    return then.plan.kind === "short" ? null : { ...then, unshield: set };
+  };
+  const small = [...notes].sort((a, b) => a.usd - b.usd);
+  for (const note of small) {
+    const one = tryWith([note]);
+    if (one) return one;
+  }
+  const set: NoteBit[] = [];
+  for (const note of small.reverse()) {
+    set.push(note);
+    const some = set.length > 1 ? tryWith([...set]) : null;
+    if (some) return some;
+  }
+  const max = Math.max(maxMarginAll(money, side, order.leverage, order.fee, notes, owed), floorCents(order.noteMax ?? 0));
+  const held = (money.privateUsd ?? 0) + (money.publicUsd ?? 0) + sumOf(notes);
+  return { plan: { kind: "short", text: shortText(max, held) }, covered: false, unshield: [] };
+}
+
+/** maxMargin with everything shielded unshielded first. */
+export function maxMarginAll(money: Money, side: Side, leverage: number, orderFee = 0, notes: NoteBit[] = [], owed = 0) {
+  return maxMargin(notes.length ? unshielded(money, notes, owed) : money, side, leverage, orderFee);
+}
+
+/**
+ * Unshields for an order, then plans the rest from what really arrived. Stops,
+ * with the money safe in the wallet, if the order was changed in the meantime.
+ */
+export async function unshieldFirst(d: {
+  check: () => string | null;
+  snapshot: () => string;
+  preflight: () => Promise<void>;
+  unshield: () => Promise<void>;
+  /** Unshielded money in the wallet, read fresh. */
+  funds: () => Promise<number | null>;
+  replan: (privateUsd: number) => { plan: Plan; covered: boolean };
+}): Promise<{ plan: Plan; covered: boolean }> {
+  const before = d.snapshot();
+  const refused = d.check();
+  if (refused) throw new Error(refused);
+  await d.preflight();
+  await d.unshield();
+  const held = await d.funds();
+  if (held == null) throw new Error("Robinhood Chain isn't answering. The order was not placed.");
+  if (d.snapshot() !== before) throw new Error("You changed the order, so it was not placed.");
+  const next = d.replan(held);
+  if (next.plan.kind === "short") throw new Error(next.plan.text);
+  return next;
 }
 
 export type PlaceDeps = {
@@ -200,7 +260,6 @@ export type PlaceDeps = {
 export async function placeWithOneBalance(d: PlaceDeps): Promise<{ moved: boolean; error?: string }> {
   const before = d.snapshot();
   let moved = false;
-  const to = sideName(d.side);
   try {
     const refused = d.check();
     if (refused) return { moved, error: refused };
@@ -215,13 +274,13 @@ export async function placeWithOneBalance(d: PlaceDeps): Promise<{ moved: boolea
       ok = now != null && now + 1e-6 >= d.margin;
       if (!ok) await d.pause(2_000);
     }
-    if (!ok) return { moved, error: `The money reached ${to}, but your balance hasn't updated yet. Try again in a moment.` };
+    if (!ok) return { moved, error: "Your money is taking longer than usual to arrive. The order was not placed." };
     await d.ready();
     if (d.snapshot() !== before) {
-      return { moved, error: `The order changed while your money was moving, so it wasn't placed. Your money is in ${to}. Check the order and place it again.` };
+      return { moved, error: "You changed the order, so it was not placed." };
     }
     const late = d.check();
-    if (late) return { moved, error: `${late} Your money is in ${to}.` };
+    if (late) return { moved, error: late };
     d.step("Placing your order…");
     await d.place();
     return { moved };

@@ -438,7 +438,7 @@ export function DepositBody({ onBusy, onClose }: { onBusy: (busy: boolean) => vo
         onClick={() => {
           if (problem) setError(problem);
           else if (raw == null || raw === 0n) setError("Enter an amount.");
-          else if (!quote) setError("Still getting the price. Try again in a moment.");
+          else if (!quote) setError("Still getting the price.");
           else void run();
         }}
       >

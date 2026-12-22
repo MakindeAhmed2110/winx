@@ -250,7 +250,7 @@ export function PositionsPanel({
         } else if (c.phase === "failed" && c.text === undefined) {
           // The desk's own reason, unless that message was already there.
           const { kind, text } = statusRef.current;
-          next[id] = { ...c, text: kind === "err" && text !== c.before ? text : "The close didn't go through. Try again." };
+          next[id] = { ...c, text: kind === "err" && text !== c.before ? text : "The close didn't go through. Your trade is still open." };
           changed = true;
         } else next[id] = c;
       }

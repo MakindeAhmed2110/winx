@@ -30833,7 +30833,7 @@ async function tabOpen(fee) {
 async function book(id, wallet, fee) {
   const full = (walletOwes, day) => {
     if (walletOwes + fee > WALLET_LIMIT_RAW) {
-      throw new TabFull("Winx has covered $1 of fees for you. Unshield to pay them back, then trade again.");
+      throw new TabFull("Winx has covered its limit of fees for you.");
     }
     if (day + fee > DAY_LIMIT_RAW) throw new TabFull("Winx has covered its limit of fees for today.");
   };
@@ -30885,13 +30885,13 @@ async function signedBy(owner, message, signature) {
 async function coverFee(claim, least, check, send) {
   if (!available()) throw new TabFull("Winx can't cover fees right now.");
   const orderHash = keccak256(claim.data);
-  if (!soon(claim.deadline)) throw new Error("The order took too long to sign. Try again.");
+  if (!soon(claim.deadline)) throw new Error("The order took too long to sign.");
   await signedBy(
     claim.owner,
     coverFeeMessage({ owner: claim.owner, orderHash, fee: claim.fee.toString(), deadline: claim.deadline }),
     claim.signature
   );
-  if (claim.fee < least || claim.fee > least * 3n) throw new Error("The Winx fee changed. Try again.");
+  if (claim.fee < least || claim.fee > least * 3n) throw new Error("The Winx fee changed.");
   await check();
   await book(orderHash, claim.owner.toLowerCase(), claim.fee);
   dayCache = null;
@@ -30908,7 +30908,7 @@ async function coverFee(claim, least, check, send) {
 }
 async function viewFees(claim) {
   if (!available()) return 0n;
-  if (!soon(claim.deadline)) throw new Error("That request expired. Try again.");
+  if (!soon(claim.deadline)) throw new Error("That request expired.");
   await signedBy(claim.owner, viewFeesMessage(claim), claim.signature);
   const total = await owed(claim.owner);
   return total > 0n ? total : 0n;
@@ -30917,7 +30917,7 @@ async function payFees(owner, value, collect) {
   const wallet = owner.toLowerCase();
   const total = await owed(wallet);
   if (total <= 0n) throw new Error("You don't owe any Winx fees.");
-  if (value <= 0n || value > total) throw new Error("That isn't what you owe. Try again.");
+  if (value <= 0n || value > total) throw new Error("That isn't what you owe.");
   const tx = await collect();
   const row = { id: tx, wallet, kind: "paid", amount: value, status: "done", tx, at: Date.now() };
   if (!hasDb()) memory.set(tx, row);
@@ -31731,7 +31731,7 @@ async function relayCoveredOpen(data, claim) {
     await minimumWinksFee(),
     async () => {
       await chainClient().call({ account: relayer, to: ENGINE, data, gas: 1600000n }).catch(() => {
-        throw new Error("The order would not go through. Try again.");
+        throw new Error("The order would not go through.");
       });
     },
     () => sendRelayedOpen(data)
