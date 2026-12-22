@@ -2460,6 +2460,27 @@ html:not(.winx-privy-open) [data-privy-dialog] {
   }
 }
 
+/* Short windows (a laptop, or Windows scaled to 150% and up): a third of the
+   height is too little for the chart or the account panel, so the panels keep
+   their sizes from before the grid and the left column scrolls. The handles
+   still work; the dragged height is kept apart, as --card-h-short. Under
+   1440px wide the widths stay on the grid, or the chart's toolbar overlaps. */
+@media (min-width: 1440px) and (max-height: 899.98px) {
+  .trade-order-rail {
+    width: max(340px, min(var(--order-w, 407px), 100% - 730px));
+  }
+
+  .trade-chart-book {
+    --book-w: 342px;
+  }
+}
+
+@media (min-width: 1280px) and (max-height: 899.98px) {
+  .trade-market-card {
+    height: max(408px, var(--card-h-short, 655px));
+  }
+}
+
 /* The book folds open and shut by easing --book-open, not its width, so it
    follows a window being resized at once instead of trailing behind it. */
 @property --book-open {

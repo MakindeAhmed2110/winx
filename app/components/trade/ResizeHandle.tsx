@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 
 /**
- * A panel size someone dragged, remembered on this device as a share (0 to 1)
- * of the space it sits in, so it keeps its proportion on any window. Null
+ * A panel size someone dragged, remembered on this device as a share of the
+ * space it sits in (over 1 when that space scrolls), so it keeps its proportion on any window. Null
  * until they drag: the panel then follows the golden canon grid in app.css.
  */
 export function usePersistedShare(key: string) {
@@ -10,7 +10,7 @@ export function usePersistedShare(key: string) {
   useEffect(() => {
     try {
       const saved = Number(window.localStorage.getItem(key));
-      if (saved > 0 && saved < 1) setValue(saved);
+      if (saved > 0 && saved < 4) setValue(saved);
     } catch {
       // Storage blocked: stay on the grid.
     }

@@ -42,6 +42,11 @@ const ACCOUNT_MIN = 240;
 const ORDER_MIN = 340;
 const ORDER_MAX = 640;
 const LEFT_MIN = 720;
+/** Short windows (a laptop, or Windows scaled to 150% and up) keep the sizes
+    from before the grid, and the left column scrolls. Same query in app.css. */
+const SHORT_WINDOW = "(max-height: 899.98px)";
+const SHORT_CARD_H = 655;
+const SHORT_ACCOUNT_MIN = 344;
 const GAP = 10;
 const asPercent = (share: number) => `${(share * 100).toFixed(3)}%`;
 
@@ -90,6 +95,10 @@ export function TradePage() {
   // be dragged, and are remembered on this device. Until then (null) they
   // follow the golden canon grid in app.css.
   const [cardShare, setCardShare] = usePersistedShare("winx.layout.cardShare");
+  // Short windows remember their own height, so neither layout upsets the other.
+  const [shortCardShare, setShortCardShare] = usePersistedShare("winx.layout.shortCardShare");
+  const shortWindow = useMediaQuery(SHORT_WINDOW);
+  const saveCardShare = shortWindow ? setShortCardShare : setCardShare;
   const [orderShare, setOrderShare] = usePersistedShare("winx.layout.orderShare");
   const leftColRef = useRef<HTMLDivElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
@@ -180,9 +189,10 @@ export function TradePage() {
               <div
                 ref={cardRef}
                 style={
-                  (cardShare === null ? undefined : { "--card-h": asPercent(cardShare) }) as
-                    | CSSProperties
-                    | undefined
+                  {
+                    "--card-h": cardShare === null ? undefined : asPercent(cardShare),
+                    "--card-h-short": shortCardShare === null ? undefined : asPercent(shortCardShare),
+                  } as CSSProperties
                 }
                 className="trade-market-card lg:relative lg:z-[1] lg:isolate lg:flex lg:shrink-0 lg:flex-col lg:gap-[15px] lg:bg-black/[0.82] lg:p-[11px] lg:shadow-[inset_0_0_0_1px_rgba(255,255,255,0.07)]"
               >
@@ -302,13 +312,18 @@ export function TradePage() {
                 className="hidden xl:flex"
                 label="Resize chart"
                 measure={() => cardRef.current?.offsetHeight ?? 0}
-                onChange={(px) => setCardShare(px / columnH())}
-                onReset={() => setCardShare(null)}
-                limits={() => [CARD_MIN, columnH() - GAP - ACCOUNT_MIN]}
+                onChange={(px) => saveCardShare(px / columnH())}
+                onReset={() => saveCardShare(null)}
+                limits={() => [
+                  CARD_MIN,
+                  shortWindow
+                    ? Math.max(SHORT_CARD_H, columnH() - GAP - SHORT_ACCOUNT_MIN)
+                    : columnH() - GAP - ACCOUNT_MIN,
+                ]}
               />
 
               <div
-                className={`lg:flex lg:min-h-[344px] lg:flex-1 lg:flex-col xl:min-h-[240px] ${skelHost(phase)}`}
+                className={`lg:flex lg:min-h-[344px] lg:flex-1 lg:flex-col xl:[@media(min-height:899.99px)]:min-h-[240px] ${skelHost(phase)}`}
                 id="portfolio"
                 aria-busy={loading}
               >
