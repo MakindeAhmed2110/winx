@@ -18,12 +18,19 @@ const PILL_H = 19;
 /** Labels fade out over the last stretch before each axis's end, as in Figma. */
 const FADE_X = 54;
 const FADE_Y = 46;
-/** The order preview's boxes. */
-const PLAN_W = 108;
 const MIN_BARS = 8;
 const MAX_BARS = 1000;
 /** Free space right of the newest candle, as a share of the range. */
 const AHEAD = 0.16;
+
+/** A price pill on the axis, with an optional tag left of it. Drawn after they are spread apart. */
+type Label = {
+  y: number;
+  pill: [text: string, fill: string, ink: string];
+  tag?: [text: string, amount: number | null, color: string, ink: string, moneyColor: string];
+};
+/** Least distance between two labels' middles. */
+const LABEL_GAP = PILL_H + 2;
 
 export type Plan = {
   isLong: boolean;
@@ -36,6 +43,8 @@ export type Plan = {
   tpUsd: number | null;
   slUsd: number | null;
   liqUsd: number | null;
+  /** The result at the current price, tagged on its line (Figma "PnL"). */
+  pnlUsd: number | null;
 };
 
 type Window = { min: number; max: number };
@@ -46,7 +55,15 @@ export type EngineEvents = {
   onHover: (bar: Bar | null) => void;
   /** The view reached past the oldest candle. */
   onNeedOlder: () => void;
+  /** A click on the chart while picking a price (setPicking). */
+  onPick?: (price: number) => void;
+  /** A level line held and moved (setDraggable): the take profit, or the stop / liquidation. */
+  onDragLevel?: (level: DragLevel, price: number) => void;
 };
+
+export type DragLevel = "tp" | "stop";
+/** How close to a level line the pointer has to be to hold it. */
+const GRAB = 6;
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -119,6 +136,8 @@ export class ChartEngine {
   private appear = 1;
   private cursor: Point | null = null;
   private plan: Plan | null = null;
+  private picking = false;
+  private draggable = false;
   private decimals = 2;
   private axisW = AXIS_W;
   private font = "sans-serif";
@@ -126,7 +145,7 @@ export class ChartEngine {
   private lastFrame = 0;
   private calm: MediaQueryList;
   private pointers = new Map<number, Point>();
-  private drag: { mode: "pan" | "price" | "time"; x: number; y: number; view: View; price: Window; moved: boolean } | null = null;
+  private drag: { mode: "pan" | "price" | "time" | DragLevel; x: number; y: number; view: View; price: Window; moved: boolean } | null = null;
   private pinch: { dist: number; mid: number; view: View } | null = null;
   private observer: ResizeObserver;
   private dead = false;
@@ -208,6 +227,26 @@ export class ChartEngine {
   setPlan(plan: Plan | null) {
     this.plan = plan;
     this.kick();
+  }
+
+  /** Clicks pick a price (onPick) instead of only showing the crosshair. */
+  setPicking(on: boolean) {
+    this.picking = on;
+  }
+
+  /** The take profit and stop / liquidation lines can be held and moved. */
+  setDraggable(on: boolean) {
+    this.draggable = on;
+  }
+
+  /** The level line under the pointer, if one can be held there. */
+  private levelAt(p: Point): DragLevel | null {
+    const plan = this.plan;
+    if (!this.draggable || !plan || !this.price || p.x > this.plotW || p.y > this.plotH) return null;
+    const near = (price: number | null) => price != null && Math.abs(this.yOf(price) - p.y) <= GRAB;
+    if (near(plan.tp)) return "tp";
+    if (near(plan.sl ?? plan.liq)) return "stop";
+    return null;
   }
 
   // ---- geometry ----
@@ -334,7 +373,7 @@ export class ChartEngine {
       this.pinch = { dist: Math.max(10, Math.hypot(a.x - b.x, a.y - b.y)), mid: (a.x + b.x) / 2, view: { ...this.view } };
       return;
     }
-    const mode = p.x > this.plotW ? "price" : p.y > this.plotH ? "time" : "pan";
+    const mode = this.levelAt(p) ?? (p.x > this.plotW ? "price" : p.y > this.plotH ? "time" : "pan");
     this.drag = { mode, x: p.x, y: p.y, view: { ...this.view }, price: { ...this.price }, moved: false };
   };
 
@@ -358,6 +397,12 @@ export class ChartEngine {
     const dy = p.y - d.y;
     if (!d.moved && Math.hypot(dx, dy) < 3) return;
     d.moved = true;
+    if (d.mode === "tp" || d.mode === "stop") {
+      const y = Math.max(0, Math.min(this.plotH, p.y));
+      this.events.onDragLevel?.(d.mode, this.priceAt(y));
+      this.setCursor(e.pointerType === "touch" ? null : p);
+      return;
+    }
     if (d.mode === "pan") {
       const shift = (dx / this.plotW) * (d.view.to - d.view.from);
       this.setView(d.view.from - shift, d.view.to - shift);
@@ -381,7 +426,16 @@ export class ChartEngine {
 
   private onUp = (e: PointerEvent) => {
     const tapped = this.drag && !this.drag.moved;
+    const panTap = tapped && this.drag?.mode === "pan";
     this.pointers.delete(e.pointerId);
+    if (e.type === "pointerup" && panTap && this.picking && this.price) {
+      const p = this.at(e);
+      if (p.x <= this.plotW && p.y <= this.plotH) {
+        this.drag = null;
+        this.events.onPick?.(this.priceAt(p.y));
+        return;
+      }
+    }
     if (this.pointers.size < 2) this.pinch = null;
     this.drag = null;
     // Phones: a tap shows the crosshair there, a second tap hides it.
@@ -427,7 +481,16 @@ export class ChartEngine {
   private setCursor(p: Point | null) {
     this.cursor = p;
     const over = p && p.x <= this.plotW && p.y <= this.plotH;
-    this.canvas.style.cursor = !p ? "" : p.x > this.plotW ? "ns-resize" : p.y > this.plotH ? "ew-resize" : "crosshair";
+    const held = this.drag?.mode === "tp" || this.drag?.mode === "stop";
+    this.canvas.style.cursor = !p
+      ? ""
+      : held || this.levelAt(p)
+        ? "row-resize"
+        : p.x > this.plotW
+          ? "ns-resize"
+          : p.y > this.plotH
+            ? "ew-resize"
+            : "crosshair";
     this.events.onHover(over ? this.nearest(p.x) : null);
     this.kick();
   }
@@ -472,7 +535,9 @@ export class ChartEngine {
       this.view = { from: ease(this.view.from, from, 90, eps), to: ease(this.view.to, to, 90, eps) };
       if (this.view.from === from && this.view.to === to) this.targetView = null;
     }
-    const goal = this.manual ?? this.fit();
+    // Holding a level: the scale stays put, so the line stays under the pointer.
+    const holding = this.drag?.mode === "tp" || this.drag?.mode === "stop";
+    const goal = this.manual ?? (holding && this.price ? this.price : this.fit());
     if (goal) {
       const eps = (goal.max - goal.min) / 4000;
       this.price = this.price
@@ -540,14 +605,21 @@ export class ChartEngine {
     ctx.globalAlpha = 1;
     ctx.font = `400 10px ${this.font}`;
 
-    this.drawPlanLines(digits);
+    const labels: Label[] = [];
+    this.drawPlanLines(digits, labels);
     // Current price: a dashed line and a white pill.
     const close = this.shownClose!;
     const y = this.yOf(close);
     if (y >= 0 && y <= plotH) {
       this.dashed(y, "rgba(255,255,255,0.5)");
-      this.pricePill(close.toFixed(digits), y, "#ffffff", "#000000");
+      const pnl = this.plan?.pnlUsd;
+      labels.push({
+        y,
+        pill: [close.toFixed(digits), "#ffffff", "#000000"],
+        tag: pnl != null ? ["PnL", pnl, "#ffffff", "#212121", "#ffffff"] : undefined,
+      });
     }
+    this.drawLabels(labels);
     this.drawCrosshair(digits);
     return busy;
   }
@@ -611,48 +683,152 @@ export class ChartEngine {
     ctx.fillText(text, x + w / 2, y + 0.5);
   }
 
-  /** Figma's order preview: green towards the take profit, red towards the loss. */
+  /**
+   * Figma's order preview (1773:341108): a faint green box from the entry to
+   * the take profit, a red one to the stop (or liquidation), each with a soft
+   * inner glow, and a brighter band from the entry to the current price in the
+   * colour of the result so far.
+   */
   private drawPlanBoxes() {
     const { plan, ctx } = this;
     const last = this.bars.at(-1);
     if (!plan || !last) return;
     const entry = this.yOf(plan.entry ?? this.shownClose!);
-    const x = Math.max(0, Math.min(this.plotW - PLAN_W, this.xOf(last.t) - PLAN_W * 0.69));
-    const box = (to: number | null, rgb: string) => {
+    // The whole width of the chart, edge to edge.
+    const x = 0;
+    const W = this.plotW;
+    const GREEN = "15,237,191";
+    const RED = "246,61,109";
+    const box = (to: number | null, rgb: string, near: number, far: number, glow: number, blur: number) => {
       if (to == null) return;
       const y = this.yOf(to);
+      const top = Math.min(entry, y);
+      const h = Math.abs(y - entry);
+      if (h < 0.5) return;
+      ctx.fillStyle = `rgba(${rgb},0.1)`;
+      ctx.fillRect(x, top, W, h);
       const g = ctx.createLinearGradient(0, entry, 0, y);
-      g.addColorStop(0, `rgba(${rgb},0.3)`);
-      g.addColorStop(1, `rgba(${rgb},0.08)`);
+      g.addColorStop(0, `rgba(${rgb},${near})`);
+      g.addColorStop(1, `rgba(${rgb},${far})`);
       ctx.fillStyle = g;
-      ctx.fillRect(x, Math.min(entry, y), PLAN_W, Math.abs(y - entry));
+      ctx.fillRect(x, top, W, h);
+      this.innerGlow(x, top, W, h, `rgba(${rgb},${glow})`, blur);
     };
-    box(plan.tp, "15,237,191");
-    box(plan.sl ?? plan.liq, "246,61,109");
+    box(plan.tp, GREEN, 0.1, 0.01, 0.25, 25);
+    box(plan.sl ?? plan.liq, RED, 0.1, 0.01, 0.65, 14);
+    // The result so far: entry to the current price, brightest at the price.
+    if (plan.entry != null) {
+      const now = this.yOf(this.shownClose!);
+      const h = Math.abs(now - entry);
+      if (h >= 0.5) {
+        const rgb = (plan.pnlUsd ?? 0) >= 0 ? GREEN : RED;
+        const g = ctx.createLinearGradient(0, entry, 0, now);
+        g.addColorStop(0, `rgba(${rgb},0.15)`);
+        g.addColorStop(0.2, `rgba(${rgb},0.28)`);
+        g.addColorStop(0.8, `rgba(${rgb},0.39)`);
+        g.addColorStop(1, `rgba(${rgb},0.6)`);
+        ctx.fillStyle = g;
+        ctx.fillRect(x, Math.min(entry, now), W, h);
+      }
+    }
     ctx.fillStyle = "rgba(255,255,255,0.5)";
-    ctx.fillRect(x, entry - 0.25, PLAN_W, 0.5);
+    ctx.fillRect(x, entry - 0.25, W, 0.5);
   }
 
-  private drawPlanLines(digits: number) {
+  /** A CSS-style inset shadow: the glow of a stroke just outside the box, clipped to it. */
+  private innerGlow(x: number, y: number, w: number, h: number, color: string, blur: number) {
+    const { ctx } = this;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, y, w, h);
+    ctx.clip();
+    ctx.shadowColor = color;
+    ctx.shadowBlur = blur;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = blur;
+    ctx.strokeRect(x - blur / 2, y - blur / 2, w + blur, h + blur);
+    ctx.restore();
+  }
+
+  private drawPlanLines(digits: number, labels: Label[]) {
     const { plan } = this;
     if (!plan) return;
-    this.level("LIQ", plan.liq, plan.liqUsd, "#f63d6d", "#ffffff", digits);
-    this.level("SL", plan.sl, plan.slUsd, "#f63d6d", "#ffffff", digits);
-    this.level("TP", plan.tp, plan.tpUsd, "#0fedbe", "#212121", digits);
-    if (plan.entry != null) this.level(plan.isLong ? "LONG" : "SHORT", plan.entry, null, "#ffffff", "#000000", digits);
+    this.level("LIQ", plan.liq, plan.liqUsd, "#f63d6d", "#ffffff", digits, labels);
+    this.level("SL", plan.sl, plan.slUsd, "#f63d6d", "#ffffff", digits, labels);
+    this.level("TP", plan.tp, plan.tpUsd, "#0fedbe", "#212121", digits, labels);
+    if (plan.entry != null) {
+      this.level(plan.isLong ? "LONG" : "SHORT", plan.entry, null, "#ffffff", "#000000", digits, labels);
+    }
   }
 
-  /** A price level with Figma's tag (LIQ -$250.00) and pill. */
-  private level(tag: string, price: number | null, amount: number | null, color: string, ink: string, digits: number) {
+  /** A price level's dashed line now, and its tag (LIQ -$250.00) and pill for later. */
+  private level(
+    tag: string,
+    price: number | null,
+    amount: number | null,
+    color: string,
+    ink: string,
+    digits: number,
+    labels: Label[],
+  ) {
     if (price == null || !(price > 0)) return;
-    const { ctx } = this;
     const real = this.yOf(price);
     // Off the chart: the tag waits at the edge with an arrow, without a line.
     const y = Math.max(PILL_H / 2, Math.min(this.plotH - PILL_H / 2, real));
     const off = Math.abs(real - y) > PILL_H / 2;
     if (!off) this.dashed(real, color);
-    this.pricePill(price.toFixed(digits), y, color, ink);
-    const text = `${tag}${off ? (real < y ? " ↑" : " ↓") : ""}`;
+    labels.push({
+      y,
+      pill: [price.toFixed(digits), color, ink],
+      tag: [`${tag}${off ? (real < y ? " ↑" : " ↓") : ""}`, amount, color, ink, color],
+    });
+  }
+
+  /**
+   * Draws the labels, nudged apart where prices sit close together, so no
+   * pill or tag covers another. Each keeps its order and stays on the chart.
+   */
+  private drawLabels(labels: Label[]) {
+    if (!labels.length) return;
+    labels.sort((a, b) => a.y - b.y);
+    const top = PILL_H / 2;
+    const bottom = this.plotH - PILL_H / 2;
+    // Labels too close together form a stack, centred on where they belong;
+    // stacks that then touch merge. Labels with room stay on their own line.
+    type Stack = { ys: number[]; at: number };
+    const place = (st: Stack) => {
+      const n = st.ys.length;
+      const mid = st.ys.reduce((sum, y, k) => sum + y - k * LABEL_GAP, 0) / n;
+      st.at = Math.max(top, Math.min(bottom - (n - 1) * LABEL_GAP, mid));
+    };
+    const stacks: Stack[] = [];
+    for (const l of labels) {
+      const st: Stack = { ys: [l.y], at: l.y };
+      place(st);
+      stacks.push(st);
+      while (stacks.length > 1) {
+        const a = stacks[stacks.length - 2];
+        const b = stacks[stacks.length - 1];
+        if (a.at + a.ys.length * LABEL_GAP <= b.at) break;
+        stacks.splice(-2, 2, { ys: [...a.ys, ...b.ys], at: 0 });
+        place(stacks[stacks.length - 1]);
+      }
+    }
+    let i = 0;
+    for (const st of stacks) {
+      st.ys.forEach((_, k) => {
+        const l = labels[i++];
+        const y = st.at + k * LABEL_GAP;
+        this.ctx.font = `400 10px ${this.font}`;
+        this.pricePill(l.pill[0], y, l.pill[1], l.pill[2]);
+        if (l.tag) this.tag(l.tag[0], y, l.tag[1], l.tag[2], l.tag[3], l.tag[4]);
+      });
+    }
+  }
+
+  /** Figma's tag left of the price pill: the name on its colour, then the amount. */
+  private tag(text: string, y: number, amount: number | null, color: string, ink: string, moneyColor: string) {
+    const { ctx } = this;
     const money = amount == null ? "" : usd(amount);
     ctx.font = `500 10px ${this.font}`;
     const tagW = Math.ceil(ctx.measureText(text).width) + 16;
@@ -673,7 +849,7 @@ export class ChartEngine {
     ctx.fillText(text, x + 8, y + 0.5);
     ctx.font = `400 10px ${this.font}`;
     if (money) {
-      ctx.fillStyle = color;
+      ctx.fillStyle = moneyColor;
       ctx.fillText(money, x + tagW + 6, y + 0.5);
     }
   }

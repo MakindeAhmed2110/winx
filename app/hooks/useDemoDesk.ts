@@ -20,6 +20,7 @@ type DeskInput = {
   isLong: boolean;
   leverage: number;
   sizeUsd: string;
+  orderType: string;
   markUsd: number | null;
   setBottomTab: (tab: "positions" | "balances" | "notes" | "orders" | "history" | "orderHistory") => void;
 };
@@ -38,7 +39,7 @@ export function useDemoDesk<T extends DeskInput>(real: T): T {
   const demo = useDemoState();
   const [status, setStatus] = useState<Status>({ kind: "idle", text: "Ready." });
   const [success, setSuccess] = useState<TradeSuccess | null>(null);
-  const { market, isLong, leverage, sizeUsd, markUsd, setBottomTab } = real;
+  const { market, isLong, leverage, sizeUsd, orderType, markUsd, setBottomTab } = real;
 
   useEffect(() => {
     if (on) void ensureDemoSeeded();
@@ -52,6 +53,11 @@ export function useDemoDesk<T extends DeskInput>(real: T): T {
     const margin = Number(sizeUsd);
     if (!Number.isFinite(margin) || margin <= 0) {
       setStatus({ kind: "err", text: "Enter a margin amount." });
+      return;
+    }
+    // Nothing watches prices for the pretend account, so don't open it at once instead.
+    if (orderType === "trigger") {
+      setStatus({ kind: "err", text: "The demo account can't hold trigger orders." });
       return;
     }
     setStatus({ kind: "work", text: "Opening the demo position…" });
@@ -77,7 +83,7 @@ export function useDemoDesk<T extends DeskInput>(real: T): T {
     } catch (e) {
       setStatus({ kind: "err", text: e instanceof Error ? e.message : String(e) });
     }
-  }, [sizeUsd, market, markUsd, isLong, leverage, setBottomTab]);
+  }, [sizeUsd, orderType, market, markUsd, isLong, leverage, setBottomTab]);
 
   const onClosePosition = useCallback(
     async (pos: LocalPosition, _opts?: { quiet?: boolean; trigger?: "tp" | "sl" }): Promise<boolean> => {

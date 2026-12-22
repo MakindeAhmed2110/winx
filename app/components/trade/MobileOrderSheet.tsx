@@ -20,6 +20,7 @@ import { LeverageSlider } from "./LeverageSlider";
 import { BalanceSplit } from "./BalanceSplit";
 import { VenueToggle } from "./VenueToggle";
 import { SHOW_REDUCE_ONLY } from "../../lib/coming-soon";
+import { TRIGGER_SLIPPAGE, triggerNote, triggerNumber, triggerSide } from "../../lib/trigger-order";
 import { withCoin } from "../../lib/currency-display";
 
 type Step = "ticket" | "review" | "filled";
@@ -42,8 +43,7 @@ const HANDLE = 28;
  * Step 2 is the ticket (Type = Market / Limit / Trigger, Leverage = Closed /
  * Open, TPSL = Off / On), step 4 adds the keypad, steps 5–7 are the review
  * with the swipe (hint, dragging, loading) and step 8 is the filled state.
- * The trading hook only places market orders, so Limit, Trigger, TP/SL and
- * Reduce only show their Figma layout but keep Review disabled ("Coming
+ * Reduce only shows its Figma layout but keeps Review disabled ("Coming
  * soon"), as the desktop order panel does.
  */
 export function MobileOrderSheet({
@@ -66,6 +66,8 @@ export function MobileOrderSheet({
     usdwBal,
     limitPrice,
     setLimitPrice,
+    triggerPrice,
+    setTriggerPrice,
     takeProfitPrice,
     setTakeProfitPrice,
     stopLossPrice,
@@ -97,7 +99,6 @@ export function MobileOrderSheet({
   const [inBase, setInBase] = useState(false);
   const [reduceOnly, setReduceOnly] = useState(false);
   const [tpsl, setTpsl] = useState(false);
-  const [triggerPx, setTriggerPx] = useState("");
   /** Gain / Loss (% of margin) as typed; the TP / SL prices are the source of truth. */
   const [tpGain, setTpGain] = useState("");
   const [slLoss, setSlLoss] = useState("");
@@ -116,12 +117,22 @@ export function MobileOrderSheet({
   const isLimit = orderType === "limit";
   const limitNum = Number(limitPrice.replace(/,/g, ""));
   const hasLimit = isLimit && Number.isFinite(limitNum) && limitNum > 0;
-  /** What the order fills at: the limit price, or the mark for market orders. */
-  const refPx = hasLimit ? limitNum : px;
+  const isTrigger = orderType === "trigger";
+  const triggerNum = triggerNumber(triggerPrice);
+  const hasTrigger = isTrigger && Number.isFinite(triggerNum) && triggerNum > 0;
+  /** What the order fills at: the limit or trigger price, or the mark for market orders. */
+  const refPx = hasLimit ? limitNum : hasTrigger ? triggerNum : px;
+  const triggerLine = triggerNote({
+    isLong,
+    waitsFor: hasTrigger ? triggerSide(triggerNum, markUsd ?? px) : null,
+    price: triggerNum,
+    decimals: Math.max(2, market.priceDecimals),
+    isPublic: coll === "USDC",
+  });
   const liq =
     refPx && margin > 0 ? (isLong ? refPx * (1 - 0.9 / leverage) : refPx * (1 + 0.9 / leverage)) : null;
-  // Market and Limit orders and private TP/SL are placed; Trigger and Reduce only aren't yet.
-  const soon = !market.tradable || orderType === "trigger" || reduceOnly;
+  // Reduce only isn't placed yet.
+  const soon = !market.tradable || reduceOnly;
 
   // Gain / Loss <-> TP / SL price, as % of margin from the fill price.
   const dir = isLong ? 1 : -1;
@@ -314,11 +325,12 @@ export function MobileOrderSheet({
           {orderType !== "market" ? (
             <PriceField
               label={orderType === "limit" ? "Limit price" : "Trigger price"}
-              value={orderType === "limit" ? limitPrice : triggerPx}
-              onChange={orderType === "limit" ? setLimitPrice : setTriggerPx}
+              value={orderType === "limit" ? limitPrice : triggerPrice}
+              onChange={orderType === "limit" ? setLimitPrice : setTriggerPrice}
               placeholder={pxText}
             />
           ) : null}
+          {isTrigger ? <p className="flow-money-note">{triggerLine}</p> : null}
 
           <div className="flow-rows">
             <div className="flow-row">
@@ -439,7 +451,7 @@ export function MobileOrderSheet({
             <button
               type="button"
               className="flow-primary"
-              disabled={!isConnected || soon || margin <= 0 || (isLimit && !hasLimit)}
+              disabled={!isConnected || soon || margin <= 0 || (isLimit && !hasLimit) || (isTrigger && !hasTrigger)}
               onClick={() => {
                 setKeypad(false);
                 setStep("review");
@@ -493,6 +505,12 @@ export function MobileOrderSheet({
                 <div className="flow-divider" />
               </>
             ) : null}
+            {hasTrigger ? (
+              <>
+                <Row label="Trigger price">{formatUsd(triggerNum, decimals)}</Row>
+                <div className="flow-divider" />
+              </>
+            ) : null}
             <Row label="Mark price">{px ? formatUsd(px, decimals) : "—"}</Row>
             <div className="flow-divider" />
             {takeProfitPrice.trim() ? (
@@ -515,7 +533,7 @@ export function MobileOrderSheet({
             <div className="flow-divider" />
             <Row label="Max slippage" help>
               <span className="flow-slip">
-                <span>1%</span>
+                <span>{hasTrigger ? TRIGGER_SLIPPAGE * 100 : 1}%</span>
                 <img src="/icons/pencil-simple-16.svg" alt="" width={16} height={16} />
               </span>
             </Row>
@@ -527,6 +545,11 @@ export function MobileOrderSheet({
                 You&apos;re placing a private {side.toLowerCase()} {market.label} limit order at{" "}
                 {formatUsd(limitNum, decimals)} with {withCoin(formatUsdw(margin), "USDG")} margin at {leverage}x. It rests
                 off the book and fills when the mark reaches it; keep this tab open.
+              </>
+            ) : hasTrigger ? (
+              <>
+                {triggerLine} It fills at most {TRIGGER_SLIPPAGE * 100}% worse than your trigger price; past that, it
+                doesn&apos;t open.
               </>
             ) : (
               <>
@@ -558,7 +581,7 @@ export function MobileOrderSheet({
             <h2>
               {success?.kind === "limit" ? (
                 <>
-                  Limit order
+                  {success.trigger ? "Trigger" : "Limit"} order
                   <br />
                   placed
                 </>

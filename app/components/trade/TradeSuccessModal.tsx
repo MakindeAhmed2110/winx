@@ -47,7 +47,9 @@ export type LimitPlacedSuccess = {
   leverage: number;
   margin: string;
   size: string;
+  /** The limit price, or the trigger price when `trigger` is set. */
   limitPrice: string;
+  trigger?: boolean;
 };
 
 export type UnshieldSuccess = {
@@ -122,7 +124,7 @@ export function TradeSuccessModal({
             </>
           ) : limitPlaced ? (
             <>
-              Limit order
+              {result.trigger ? "Trigger" : "Limit"} order
               <br />
               placed
             </>

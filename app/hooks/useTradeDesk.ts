@@ -51,6 +51,14 @@ import {
   StopSignatureDenied,
   wasDeclined,
 } from "../lib/stops";
+import {
+  TRIGGER_SLIPPAGE,
+  triggerMissed,
+  triggerNumber,
+  triggerProblem,
+  triggerReached,
+  triggerSide,
+} from "../lib/trigger-order";
 import { getVenue, useVenue, type Venue } from "../lib/venue";
 import {
   addLimitOrder,
@@ -112,6 +120,8 @@ const CLOSE_GAS = 1_600_000n;
 /** A USDG approve uses ~50k gas; the cap is what the wallet reserves ETH for. */
 const APPROVE_GAS = 100_000n;
 const PROOF_GAS = 1_600_000n;
+/** A limit price no market reaches: what a short trigger order stores (see LocalLimitOrder). */
+const NEVER_HIT = (10n ** 30n).toString();
 
 /**
  * Robinhood mainnet gas is ~0.02 gwei. Before signing, a wallet checks it
@@ -496,6 +506,7 @@ export function useTradeDesk() {
   const [orderType, setOrderType] = useState<"market" | "limit" | "trigger">("market");
   const [sizeUsd, setSizeUsd] = useState(() => VENUE_START[getVenue()].sizeUsd);
   const [limitPrice, setLimitPrice] = useState("");
+  const [triggerPrice, setTriggerPrice] = useState("");
   const [takeProfitPrice, setTakeProfitPrice] = useState("");
   const [stopLossPrice, setStopLossPrice] = useState("");
   const [status, setStatus] = useState<TradeStatus>({ kind: "idle", text: "Ready." });
@@ -2024,7 +2035,16 @@ export function useTradeDesk() {
       return;
     }
     if (!(await ensureSigner()) || !address || !publicClient) return;
-    const cleanedLimit = limitPrice.replace(/,/g, "").trim();
+    // A trigger order rests the same way; only what opens it differs.
+    const isTrigger = orderType === "trigger";
+    const liveUsd = liveMarkByMarket[market.id] ?? markUsd;
+    const triggerErr = isTrigger ? triggerProblem(triggerPrice, liveUsd) : null;
+    if (triggerErr) {
+      setStatus({ kind: "err", text: triggerErr });
+      return;
+    }
+    const side = isTrigger ? triggerSide(triggerNumber(triggerPrice), liveUsd) : null;
+    const cleanedLimit = (isTrigger ? triggerPrice : limitPrice).replace(/,/g, "").trim();
     const limitNum = Number(cleanedLimit);
     if (!cleanedLimit || !Number.isFinite(limitNum) || limitNum <= 0) {
       setStatus({ kind: "err", text: "Enter a valid limit price." });
@@ -2055,8 +2075,8 @@ export function useTradeDesk() {
 
     // Standard marketable limit behavior: if the live mark is already at or better
     // than the limit price, execute immediately at the live mark.
-    const liveUsd = liveMarkByMarket[market.id] ?? markUsd;
     const crossed =
+      !isTrigger &&
       liveUsd != null &&
       liveUsd > 0 &&
       (isLong ? liveUsd <= limitNum : liveUsd >= limitNum);
@@ -2089,7 +2109,7 @@ export function useTradeDesk() {
         shieldConfirmed = true;
         setStatus({ kind: "work", text: "Reserving live shielded note…" });
       } else {
-        setStatus({ kind: "work", text: "Proving shield for limit margin…" });
+        setStatus({ kind: "work", text: `Proving shield for ${isTrigger ? "trigger" : "limit"} margin…` });
         const shielded = await proveShield({
           vault: addresses.vault,
           amount: noteAmount,
@@ -2127,7 +2147,7 @@ export function useTradeDesk() {
         });
         refreshLocal();
 
-        setStatus({ kind: "work", text: "Shielding limit margin…" });
+        setStatus({ kind: "work", text: `Shielding ${isTrigger ? "trigger" : "limit"} margin…` });
         shieldTxHash = await writeContractAsync({
           ...(await mainnetCallFees(publicClient)),
           address: addresses.vault,
@@ -2170,7 +2190,8 @@ export function useTradeDesk() {
         leverage: Number(lev),
         margin: noteAmount.toString(),
         size: size.toString(),
-        limitPrice: limitPrice8.toString(),
+        limitPrice: side ? (isLong ? "0" : NEVER_HIT) : limitPrice8.toString(),
+        ...(side ? { triggerPrice: limitPrice8.toString(), triggerSide: side } : {}),
         takeProfitPrice: tpSlChecked.takeProfitPrice,
         stopLossPrice: tpSlChecked.stopLossPrice,
         status: "open",
@@ -2186,7 +2207,9 @@ export function useTradeDesk() {
       });
       setStatus({
         kind: "ok",
-        text: `Private ${isLong ? "long" : "short"} limit ${market.label} @ $${priceLabel} resting.`,
+        text: side
+          ? `Private ${isLong ? "long" : "short"} ${market.label} opens when the mark ${side === "above" ? "rises" : "falls"} to $${priceLabel}.`
+          : `Private ${isLong ? "long" : "short"} limit ${market.label} @ $${priceLabel} resting.`,
       });
       setSuccess({
         kind: "limit",
@@ -2197,6 +2220,7 @@ export function useTradeDesk() {
         margin: noteAmount.toString(),
         size: size.toString(),
         limitPrice: limitPrice8.toString(),
+        trigger: isTrigger,
       });
       setBottomTab("orders");
     } catch (e) {
@@ -2205,7 +2229,7 @@ export function useTradeDesk() {
       setStatus({
         kind: "err",
         text: shieldConfirmed
-          ? `Limit order failed after shield — margin is in Notes as Live. (${msg})`
+          ? `${isTrigger ? "Trigger" : "Limit"} order failed after shield — margin is in Notes as Live. (${msg})`
           : msg,
       });
       if (shieldConfirmed) {
@@ -2218,7 +2242,9 @@ export function useTradeDesk() {
     ensureSigner,
     address,
     publicClient,
+    orderType,
     limitPrice,
+    triggerPrice,
     liveMarkByMarket,
     markUsd,
     isLong,
@@ -2280,11 +2306,18 @@ export function useTradeDesk() {
       try {
         await loadProver();
         const orderFeed = await engineSettlementFeed(publicClient, order.marketId);
-        const limit8 = BigInt(order.limitPrice);
+        const kind = order.triggerPrice ? "trigger" : "limit";
+        /** The mark lets this order open: a limit's price or better, or past the trigger. */
+        const crossed = (price: bigint) =>
+          order.triggerPrice && order.triggerSide
+            ? triggerReached(order.triggerSide, BigInt(order.triggerPrice), price)
+            : order.isLong
+              ? price <= BigInt(order.limitPrice)
+              : price >= BigInt(order.limitPrice);
 
         setStatus({
           kind: "work",
-          text: `Limit hit on ${meta.label} — checking on-chain mark…`,
+          text: `${order.triggerPrice ? "Trigger" : "Limit"} hit on ${meta.label} — checking on-chain mark…`,
         });
 
         // Push fresh live settlement mark if stale or if on-chain mark hasn't crossed yet.
@@ -2309,7 +2342,7 @@ export function useTradeDesk() {
         const initialCrossed =
           initialPrice != null &&
           initialPrice > 0n &&
-          (order.isLong ? initialPrice <= limit8 : initialPrice >= limit8);
+          crossed(initialPrice);
 
         if (initialStale || !initialCrossed) {
           try {
@@ -2346,15 +2379,25 @@ export function useTradeDesk() {
             throw new Error("On-chain mark unavailable");
           }
 
-          // Strict limit price protection against the actual on-chain settlement mark.
-          const onChainOk = order.isLong ? openMark <= limit8 : openMark >= limit8;
-          if (!onChainOk) {
+          // Strict price protection against the actual on-chain settlement mark.
+          if (!crossed(openMark)) {
             retryAfterRef.current.set(order.id, Date.now() + 8_000);
             updateLimitOrder(order.id, { status: "open" });
             refreshLocal();
             setStatus({
               kind: "idle",
-              text: `${meta.label} limit resting — waiting for on-chain mark to cross.`,
+              text: `${meta.label} ${kind} resting — waiting for on-chain mark to cross.`,
+            });
+            return;
+          }
+          // Winx was shut while the price ran past the trigger: don't chase it.
+          if (order.triggerPrice && triggerMissed(Number(order.triggerPrice), order.isLong, Number(openMark))) {
+            cancelLimitOrder(order.id);
+            refreshLocal();
+            void pushBackup();
+            setStatus({
+              kind: "err",
+              text: `${meta.label} moved more than ${TRIGGER_SLIPPAGE * 100}% past your trigger, so the order was dropped. Your margin is still shielded.`,
             });
             return;
           }
@@ -2370,7 +2413,7 @@ export function useTradeDesk() {
 
           setStatus({
             kind: "work",
-            text: `Proving ${meta.label} limit fill…`,
+            text: `Proving ${meta.label} ${kind} fill…`,
           });
 
           const proved = await proveOpen({
@@ -2434,7 +2477,7 @@ export function useTradeDesk() {
           refreshLocal();
           setStatus({
             kind: "idle",
-            text: `${meta.label} mark shifted during limit proof — watching again.`,
+            text: `${meta.label} mark shifted during the proof — watching again.`,
           });
           return;
         }
@@ -2453,7 +2496,7 @@ export function useTradeDesk() {
           },
         ] as const;
 
-        setStatus({ kind: "work", text: `Submitting ${meta.label} limit fill…` });
+        setStatus({ kind: "work", text: `Submitting ${meta.label} ${kind} fill…` });
         saveChangeNote(provedOpen, address);
         let hash: `0x${string}`;
         try {
@@ -2475,7 +2518,7 @@ export function useTradeDesk() {
               args: openArgs,
             });
             const receipt = await publicClient.waitForTransactionReceipt({ hash });
-            if (receipt.status === "reverted") throw new Error("Limit fill reverted");
+            if (receipt.status === "reverted") throw new Error("The fill reverted");
           } else {
             throw relayErr;
           }
@@ -2552,7 +2595,7 @@ export function useTradeDesk() {
         const filledUsd = Number(provedOpen.markPrice) / 1e8;
         setStatus({
           kind: "ok",
-          text: `Limit filled: ${order.isLong ? "Long" : "Short"} ${meta.label} @ $${filledUsd.toLocaleString(undefined, { maximumFractionDigits: Math.max(2, meta.priceDecimals) })}.`,
+          text: `${order.triggerPrice ? "Trigger" : "Limit"} filled: ${order.isLong ? "Long" : "Short"} ${meta.label} @ $${filledUsd.toLocaleString(undefined, { maximumFractionDigits: Math.max(2, meta.priceDecimals) })}.`,
         });
         setSuccess({
           kind: "open",
@@ -2571,7 +2614,7 @@ export function useTradeDesk() {
         refreshLocal();
         setStatus({
           kind: "err",
-          text: `Limit fill retry pending (${meta.label}): ${txError(e)}`,
+          text: `${order.triggerPrice ? "Trigger" : "Limit"} fill retry pending (${meta.label}): ${txError(e)}`,
         });
       } finally {
         fillingOrdersRef.current.delete(order.id);
@@ -2580,7 +2623,7 @@ export function useTradeDesk() {
     [address, publicClient, writeContractAsync, refreshLocal, pushBackup],
   );
 
-  // Watch live marks across all markets and auto-fill any crossed resting limit order.
+  // Watch live marks across all markets and open any resting limit or trigger order they reach.
   useEffect(() => {
     if (!address || !publicClient) return;
     if (fillingOrdersRef.current.size > 0) return;
@@ -2592,7 +2635,12 @@ export function useTradeDesk() {
       const liveUsd = liveMarkByMarket[order.marketId];
       if (liveUsd == null || liveUsd <= 0) continue;
       const limitUsd = Number(order.limitPrice) / 1e8;
-      const hit = order.isLong ? liveUsd <= limitUsd : liveUsd >= limitUsd;
+      const hit =
+        order.triggerPrice && order.triggerSide
+          ? triggerReached(order.triggerSide, Number(order.triggerPrice) / 1e8, liveUsd)
+          : order.isLong
+            ? liveUsd <= limitUsd
+            : liveUsd >= limitUsd;
       if (hit) {
         void executeLimitOrder(order);
         break;
@@ -2697,7 +2745,7 @@ export function useTradeDesk() {
   );
 
   const onSubmitOrder = useCallback(async () => {
-    if (orderType === "limit") {
+    if (orderType !== "market") {
       await onPlaceLimitOrder();
       return;
     }
@@ -2712,15 +2760,18 @@ export function useTradeDesk() {
     if (leverage > 1 && margin > USDG_MAX_MARGIN) return `Private orders above 1x are capped at $${USDG_MAX_MARGIN}.`;
     const limit = Number(limitPrice.replace(/,/g, ""));
     if (orderType === "limit" && (!Number.isFinite(limit) || limit <= 0)) return "Enter a valid limit price.";
+    const live = liveMarkByMarket[market.id] ?? markUsd;
+    const triggerErr = orderType === "trigger" ? triggerProblem(triggerPrice, live) : null;
+    if (triggerErr) return triggerErr;
     return (
       validateTpSl({
         isLong,
-        refPriceUsd: orderType === "limit" ? limit : (liveMarkByMarket[market.id] ?? markUsd),
+        refPriceUsd: orderType === "limit" ? limit : orderType === "trigger" ? triggerNumber(triggerPrice) : live,
         tpRaw: takeProfitPrice,
         slRaw: stopLossPrice,
       }).error ?? null
     );
-  }, [market, sizeUsd, leverage, limitPrice, orderType, isLong, liveMarkByMarket, markUsd, takeProfitPrice, stopLossPrice]);
+  }, [market, sizeUsd, leverage, limitPrice, triggerPrice, orderType, isLong, liveMarkByMarket, markUsd, takeProfitPrice, stopLossPrice]);
 
   const dismissSuccess = useCallback(() => setSuccess(null), []);
 
@@ -2730,6 +2781,7 @@ export function useTradeDesk() {
     const max = tradableLeverage(markets[key].maxLeverage);
     if (max > 0) setLeverage(max);
     setLimitPrice("");
+    setTriggerPrice("");
     setTakeProfitPrice("");
     setStopLossPrice("");
   }, [setSearchParams]);
@@ -2766,6 +2818,8 @@ export function useTradeDesk() {
     setSizeUsd,
     limitPrice,
     setLimitPrice,
+    triggerPrice,
+    setTriggerPrice,
     takeProfitPrice,
     setTakeProfitPrice,
     stopLossPrice,

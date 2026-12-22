@@ -254,12 +254,24 @@ export function TradePage() {
                           order={{
                             isLong: desk.isLong,
                             onSide: desk.setIsLong,
-                            entry: desk.orderType === "limit" ? priceOf(desk.limitPrice) : null,
+                            entry:
+                              desk.orderType === "limit"
+                                ? priceOf(desk.limitPrice)
+                                : desk.orderType === "trigger"
+                                  ? priceOf(desk.triggerPrice)
+                                  : null,
                             tp: priceOf(desk.takeProfitPrice),
                             sl: priceOf(desk.stopLossPrice),
                             marginUsd: Number(desk.sizeUsd) || 0,
                             markUsd: desk.markUsd,
                             leverage: desk.leverage,
+                            // The chart's picks and drags fill in the order form, live.
+                            onEntry: (price) => {
+                              desk.setLimitPrice(String(price));
+                              desk.setOrderType("limit");
+                            },
+                            onTp: (price) => desk.setTakeProfitPrice(price == null ? "" : String(price)),
+                            onSl: (price) => desk.setStopLossPrice(price == null ? "" : String(price)),
                           }}
                         />
                       </div>

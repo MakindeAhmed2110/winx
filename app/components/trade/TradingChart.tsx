@@ -5,7 +5,7 @@ import { useLiveMark } from "../../hooks/use-live-mark";
 import { useRhQuote } from "../../hooks/useRhQuote";
 import { useCandles } from "../../hooks/useCandles";
 import { INTERVAL_MS, RANGE_IDS, resolveRange, type Bar, type ChartRange } from "../../lib/chart/candles";
-import { ChartEngine, type Plan } from "../../lib/chart/engine";
+import { ChartEngine, type DragLevel, type Plan } from "../../lib/chart/engine";
 import { hlCoinsFor } from "../../lib/hyperliquid/client";
 import { useReportReady } from "../../lib/page-ready";
 
@@ -21,16 +21,27 @@ export type ChartOrder = {
   /** The desk's own mark, when no live price is in yet. */
   markUsd: number | null;
   leverage: number;
+  /** Picked on the chart: makes the order a limit order at this price. */
+  onEntry: (price: number) => void;
+  /** Picked or dragged on the chart; null clears it. */
+  onTp: (price: number | null) => void;
+  onSl: (price: number | null) => void;
 };
+
+/**
+ * Short / Long on the chart: off, then waiting for the order price (first
+ * click), then for the take profit (second click), then set, when the take
+ * profit and the stop (the liquidation, until it's dragged) can be moved.
+ */
+type Stage = "off" | "entry" | "tp" | "set";
 
 const TRIM = "[text-box:trim-both_cap_alphabetic]";
 const DAY = 86_400_000;
 /**
- * The Short / Long order preview, switched off for now: both buttons only show
- * "Coming soon". Everything behind it (pickSide, plan, the engine's boxes) is
- * kept; set to true to bring it back.
+ * The Short / Long order preview (Figma 1773:340033). False turns both buttons
+ * back into "Coming soon" and keeps everything behind them.
  */
-const ORDER_PREVIEW: boolean = false;
+const ORDER_PREVIEW: boolean = true;
 
 /**
  * Figma "Chart" (1684:161168): the ranges, Short / Long and full screen in a
@@ -50,7 +61,8 @@ export function TradingChart({
   // Stocks trade on two exchanges there; the last listed has the deepest book.
   const coin = hlCoinsFor(market).at(-1) ?? null;
   const [range, setRange] = useState<ChartRange>({ id: "5D" });
-  const [preview, setPreview] = useState(false);
+  const [stage, setStage] = useState<Stage>("off");
+  const preview = stage !== "off";
   const [hover, setHover] = useState<Bar | null>(null);
   // Fixed per market and range, so the clock doesn't reload the candles.
   const win = useMemo(() => resolveRange(range, Date.now()), [range, marketKey]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -69,6 +81,8 @@ export function TradingChart({
     const e = new ChartEngine(canvasRef.current, {
       onHover: setHover,
       onNeedOlder: () => olderRef.current(),
+      onPick: (price) => pickRef.current(price),
+      onDragLevel: (level, price) => dragRef.current(level, price),
     });
     engine.current = e;
     loaded.current = "";
@@ -103,35 +117,106 @@ export function TradingChart({
   const live = useLiveMark(market.extendedMarket);
   const rh = useRhQuote(market.extendedMarket ? "" : market.rh);
   const mark = live ?? rh.price ?? order.markUsd ?? last;
+  const digits = Math.max(2, market.priceDecimals);
+  const round = (n: number) => Number(n.toFixed(digits));
+  const dir = order.isLong ? 1 : -1;
+  /** The same estimate as the order form's Est. liquidation. */
+  const liqFor = (px: number) => px * (1 - (dir * 0.9) / order.leverage);
   const plan = useMemo<Plan | null>(() => {
+    // A fresh Short / Long starts blank: the order form's prices wait until
+    // the order price is picked here.
+    if (stage === "off" || stage === "entry") return null;
     const px = order.entry ?? mark;
-    if (!preview || !px) return null;
-    const dir = order.isLong ? 1 : -1;
+    if (!px) return null;
     const notional = order.marginUsd * order.leverage;
     const result = (target: number | null) =>
       target != null && notional > 0 ? (dir * (target - px) * notional) / px : null;
+    const tp = stage === "tp" ? null : order.tp;
+    const sl = stage === "tp" ? null : order.sl;
     return {
       isLong: order.isLong,
       entry: order.entry,
-      tp: order.tp,
-      sl: order.sl,
-      // The same estimate as the order form's Est. liquidation.
-      liq: px * (1 - (dir * 0.9) / order.leverage),
-      tpUsd: result(order.tp),
-      slUsd: result(order.sl),
-      liqUsd: order.marginUsd > 0 ? -order.marginUsd : null,
+      tp,
+      sl,
+      // A stop loss replaces the liquidation, since the order closes there first.
+      liq: sl != null ? null : liqFor(px),
+      tpUsd: result(tp),
+      slUsd: result(sl),
+      liqUsd: sl == null && order.marginUsd > 0 ? -order.marginUsd : null,
+      // A market order starts at the price, so nothing yet.
+      pnlUsd: notional > 0 ? (result(mark) ?? 0) : null,
     };
-  }, [preview, mark, order.isLong, order.entry, order.tp, order.sl, order.marginUsd, order.leverage]);
+  }, [stage, mark, order.isLong, order.entry, order.tp, order.sl, order.marginUsd, order.leverage]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => engine.current?.setPlan(plan), [plan]);
+  useEffect(() => {
+    engine.current?.setPicking(stage === "entry" || stage === "tp");
+    engine.current?.setDraggable(stage === "set");
+  }, [stage]);
+  // Another market starts over.
+  useEffect(() => setStage("off"), [marketKey]);
+
+  // Clicks on the chart: the order price, then the take profit (on the
+  // winning side of the order price; other clicks wait).
+  const pickRef = useRef<(price: number) => void>(() => {});
+  pickRef.current = (price) => {
+    if (!(price > 0)) return;
+    if (stage === "entry") {
+      order.onEntry(round(price));
+      order.onTp(null);
+      order.onSl(null);
+      setStage("tp");
+    } else if (stage === "tp") {
+      const entry = order.entry ?? mark;
+      if (!entry || dir * (price - entry) <= 0) return;
+      order.onTp(round(price));
+      setStage("set");
+    }
+  };
+  // Held lines: the take profit stays on the winning side; the liquidation
+  // line becomes a stop loss once moved towards the order price, and goes
+  // back to the liquidation when dragged past it.
+  const dragRef = useRef<(level: DragLevel, price: number) => void>(() => {});
+  dragRef.current = (level, price) => {
+    const entry = order.entry ?? mark;
+    if (!entry) return;
+    const tick = 10 ** -digits;
+    if (level === "tp") {
+      const p = dir > 0 ? Math.max(price, entry + tick) : Math.min(price, entry - tick);
+      order.onTp(round(p));
+      return;
+    }
+    const liq = liqFor(entry);
+    if (dir * (price - liq) <= 0) {
+      order.onSl(null);
+      return;
+    }
+    const p = dir > 0 ? Math.min(price, entry - tick) : Math.max(price, entry + tick);
+    order.onSl(round(p));
+  };
 
   const pickSide = (long: boolean) => {
     if (preview && order.isLong === long) {
-      setPreview(false);
+      setStage("off");
       return;
     }
-    setPreview(true);
+    // Not on yet: start blank. Already on: only the side changes.
+    if (!preview) setStage("entry");
     order.onSide(long);
   };
+  useEffect(() => {
+    if (stage === "off") return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setStage("off");
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [stage]);
+  const hint =
+    stage === "entry"
+      ? "Click the chart to set your order price"
+      : stage === "tp"
+        ? `Click ${order.isLong ? "above" : "below"} it to set your take profit`
+        : null;
 
   const [full, setFull] = useState(false);
   // Full screen fills the window by itself, as a popover: that sits above
@@ -185,7 +270,6 @@ export function TradingChart({
       : feed.status === "ready" && !feed.bars.length
         ? "No prices in these dates."
         : null;
-  const digits = Math.max(2, market.priceDecimals);
 
   return (
     <div
@@ -242,6 +326,15 @@ export function TradingChart({
           aria-label={`${market.pair} price chart${last != null ? `, now ${last.toFixed(digits)}` : ""}. Arrow keys move, plus and minus zoom.`}
           className="absolute inset-0 block size-full touch-pan-y select-none outline-none focus-visible:outline focus-visible:outline-1 focus-visible:outline-white/35"
         />
+        {hint ? (
+          <div
+            key={stage}
+            role="status"
+            className="pointer-events-none absolute top-2 left-1/2 z-10 flex h-7 -translate-x-1/2 animate-[chart-hint-in_0.25s_cubic-bezier(0.23,1,0.32,1)] items-center bg-black/[0.82] px-2.5 text-[12px] tracking-[-0.24px] whitespace-nowrap text-white uppercase shadow-[inset_0_0_0_1px_rgba(255,255,255,0.07)] backdrop-blur-[20px] motion-reduce:animate-none"
+          >
+            <span className={TRIM}>{hint}</span>
+          </div>
+        ) : null}
         {hover ? (
           <div className="pointer-events-none absolute top-0 left-0 flex gap-2.5 bg-black/60 px-1.5 py-1 text-[10px] tracking-[-0.2px] text-white tabular-nums">
             {(["o", "h", "l", "c"] as const).map((k) => (

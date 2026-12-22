@@ -27,8 +27,10 @@ import { setOrderMotion } from "../../lib/order-motion";
 import { SIDE, SideButton, type Side } from "./SideButton";
 import { VenueToggle } from "./VenueToggle";
 import { SHOW_REDUCE_ONLY } from "../../lib/coming-soon";
+import { triggerNote, triggerNumber, triggerSide } from "../../lib/trigger-order";
 import { SHOW_CURRENCY, withCoin } from "../../lib/currency-display";
 import { BalanceSplit } from "./BalanceSplit";
+import { RollingNumber } from "./RollingNumber";
 
 /** Figma trims text boxes to cap height; this keeps boxes the same size here. */
 const TRIM = "[text-box:trim-both_cap_alphabetic]";
@@ -54,8 +56,8 @@ const TABS: readonly (readonly [OrderType, string])[] = [
 /**
  * Figma "Order panel" (298:10702), 407 x 1004. Variants: Type = Market /
  * Limit / Trigger and TPSL = Off / On, switched with a 200ms Smart Animate.
- * Market and Limit orders and private TP/SL are placed by the trading hook.
- * Trigger, Reduce only and Cross margin show their Figma layout but keep Place
+ * Market, Limit and Trigger orders and private TP/SL are placed by the trading
+ * hook. Reduce only and Cross margin show their Figma layout but keep Place
  * order disabled ("Coming soon").
  */
 export function OrderForm({ desk }: { desk: TradeDeskState }) {
@@ -76,6 +78,8 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
     setSizeUsd,
     limitPrice,
     setLimitPrice,
+    triggerPrice,
+    setTriggerPrice,
     takeProfitPrice,
     setTakeProfitPrice,
     stopLossPrice,
@@ -100,8 +104,13 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
   const isLimit = orderType === "limit";
   const limitNum = Number(limitPrice.replace(/,/g, ""));
   const hasLimit = isLimit && Number.isFinite(limitNum) && limitNum > 0;
-  /** What the order fills at: the limit price, or the mark for market orders. */
-  const refPx = hasLimit ? limitNum : px;
+  const isTrigger = orderType === "trigger";
+  const triggerNum = triggerNumber(triggerPrice);
+  const hasTrigger = isTrigger && Number.isFinite(triggerNum) && triggerNum > 0;
+  /** What the order fills at: the limit or trigger price, or the mark for market orders. */
+  const refPx = hasLimit ? limitNum : hasTrigger ? triggerNum : px;
+  /** Which way the price has to go to open a trigger order. */
+  const waitsFor = hasTrigger ? triggerSide(triggerNum, markUsd ?? px) : null;
 
   // The button animates to success only when the order went through: the desk
   // reports that as a new "ok" status, which React commits just after onOpen.
@@ -148,27 +157,26 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
 
   const base = market.label.split("-")[0];
 
-  // Reduce only, Trigger and Cross margin are UI-only: the trading hook can't
+  // Reduce only and Cross margin are UI-only: the trading hook can't
   // place them yet.
   const [reduceOnly, setReduceOnly] = useState(false);
   const [tpsl, setTpsl] = useState(false);
-  const [triggerPx, setTriggerPx] = useState("");
-  /** The limit price as typed while it is shown as a % from the mark. */
+  /** The limit / trigger price as typed while it is shown as a % from the mark. */
   const [limitPct, setLimitPct] = useState("");
+  const [triggerPct, setTriggerPct] = useState("");
   /** Gain / Loss as typed (the price fields are the source of truth). */
   const [tpGain, setTpGain] = useState("");
   const [slLoss, setSlLoss] = useState("");
   /** Gain / Loss entered as a percentage or as a USD amount. */
   const [tpUnit, setTpUnit] = useState<TpslUnit>("%");
   const [slUnit, setSlUnit] = useState<TpslUnit>("%");
-  const [triggerBy, setTriggerBy] = useState<TriggerBy>("Mark price");
   /** Limit / trigger price as a USD price or as a % offset from the mark. */
   const [priceUnit, setPriceUnit] = useState<"USD" | "%">("USD");
   /** The base amount as typed, while that side of the size box is being edited. */
   const [sizeBase, setSizeBase] = useState<string | null>(null);
   const [marginMode, setMarginMode] = useState<"Isolated" | "Cross">("Isolated");
   // Only isolated margin is supported, so Cross shows its layout like Limit does.
-  const soon = orderType === "trigger" || reduceOnly || marginMode === "Cross";
+  const soon = reduceOnly || marginMode === "Cross";
 
   // Private TP/SL: checked against the fill price, with the estimated P&L.
   const tpSlCheck = tpsl
@@ -191,6 +199,24 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
     const target = refPx * (1 + (dir * pnl) / notional);
     return target > 0 ? target.toFixed(priceDecimals) : "";
   };
+  // Prices set from the chart: TP/SL opens and Gain / Loss follow them.
+  // Prices worked out from a typed Gain / Loss leave what was typed alone.
+  const fromGain = useRef({ tp: false, sl: false });
+  useEffect(() => {
+    if ((takeProfitPrice || stopLossPrice) && !tpsl) setTpsl(true);
+  }, [takeProfitPrice, stopLossPrice]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (fromGain.current.tp) fromGain.current.tp = false;
+    else setTpGain(gainAt(takeProfitPrice, tpUnit));
+  }, [takeProfitPrice]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (fromGain.current.sl) {
+      fromGain.current.sl = false;
+      return;
+    }
+    const loss = gainAt(stopLossPrice, slUnit);
+    setSlLoss(loss ? String(Math.abs(Number(loss))) : "");
+  }, [stopLossPrice]); // eslint-disable-line react-hooks/exhaustive-deps
   const onTpPrice = (text: string) => {
     setTakeProfitPrice(text);
     setTpGain(gainAt(text, tpUnit));
@@ -202,11 +228,15 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
   };
   const onTpGain = (text: string) => {
     setTpGain(text);
-    setTakeProfitPrice(priceFor(text, tpUnit, 1));
+    const next = priceFor(text, tpUnit, 1);
+    fromGain.current.tp = next !== takeProfitPrice;
+    setTakeProfitPrice(next);
   };
   const onSlLoss = (text: string) => {
     setSlLoss(text);
-    setStopLossPrice(priceFor(text, slUnit, -1));
+    const next = priceFor(text, slUnit, -1);
+    fromGain.current.sl = next !== stopLossPrice;
+    setStopLossPrice(next);
   };
   const pxText = px
     ? px.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
@@ -222,8 +252,10 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
         ? ((n / px - 1) * 100).toFixed(2)
         : (px * (1 + n / 100)).toFixed(1);
     };
-    if (next === "%") setLimitPct(convert(limitPrice));
-    setTriggerPx(convert(triggerPx));
+    if (next === "%") {
+      setLimitPct(convert(limitPrice));
+      setTriggerPct(convert(triggerPrice));
+    }
     setPriceUnit(next);
   };
   const onLimit = (text: string) => {
@@ -235,6 +267,19 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
     const n = Number(text);
     setLimitPrice(text && Number.isFinite(n) && px ? (px * (1 + n / 100)).toFixed(priceDecimals) : "");
   };
+  const onTrigger = (text: string) => {
+    if (priceUnit === "USD") {
+      setTriggerPrice(text);
+      return;
+    }
+    setTriggerPct(text);
+    const n = Number(text);
+    setTriggerPrice(text && Number.isFinite(n) && px ? (px * (1 + n / 100)).toFixed(priceDecimals) : "");
+  };
+  // Another market clears the price: clear the % typed for it too.
+  useEffect(() => {
+    if (!triggerPrice) setTriggerPct((typed) => (Number(typed) ? "" : typed));
+  }, [triggerPrice]);
   // A price picked from the order book arrives in USD: show it that way.
   const lastLimit = useRef(limitPrice);
   useEffect(() => {
@@ -399,11 +444,8 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
                 ) : null}
                 {orderType === "trigger" ? (
                   <div data-flip="trigger-by">
-                    <Row
-                      k="Trigger by"
-                      v={triggerBy}
-                      menu={{ label: "Trigger by", options: TRIGGER_BY, value: triggerBy, onChange: setTriggerBy }}
-                    />
+                    {/* The only price either side checks triggers against, so no choice here. */}
+                    <Row k="Trigger by" v="Mark price" />
                   </div>
                 ) : null}
               </div>
@@ -443,13 +485,18 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
                     key="trigger"
                     flip="trigger-price"
                     label="Trigger price"
-                    value={triggerPx}
-                    onChange={setTriggerPx}
+                    value={priceUnit === "USD" ? triggerPrice : triggerPct}
+                    onChange={onTrigger}
                     placeholder={pricePlaceholder}
                     unit={priceUnit}
                     icon="arrows"
                     onSwap={swapPriceUnit}
                   />
+                ) : null}
+                {isTrigger ? (
+                  <p data-flip="trigger-note" className={`${T11} text-white/50`}>
+                    {triggerNote({ isLong, waitsFor, price: triggerNum, decimals: priceDecimals, isPublic: venue === "hyperliquid" })}
+                  </p>
                 ) : null}
                 <SizeBox
                   title={isLong ? "Buy amount" : "Sell amount"}
@@ -579,7 +626,7 @@ export function OrderForm({ desk }: { desk: TradeDeskState }) {
                 soon={soon}
                 quoteOnly={!market.tradable}
                 quoteLabel={venue === "hyperliquid" ? undefined : "Not open in Private yet"}
-                isLimit={isLimit}
+                orderType={orderType}
                 onOpen={placeOrder}
                 onSwitchNetwork={ensureNetwork}
               />
@@ -700,6 +747,10 @@ function Field({
   /** With an arrows icon, makes the unit a button that swaps it. */
   onSwap?: () => void;
 }) {
+  // Values that change from elsewhere (the chart) roll their digits; the
+  // input shows plainly again while it's being typed in.
+  const [typing, setTyping] = useState(false);
+  const roll = !typing && value !== "";
   return (
     <label
       data-flip={flip}
@@ -707,14 +758,26 @@ function Field({
     >
       <span className={`shrink-0 ${T11} text-white/50`}>{label}</span>
       <span className="flex h-4 min-w-0 flex-1 items-center justify-end gap-1.5">
-        <input
-          className={`${NUM} h-4 w-full min-w-0 bg-transparent text-right text-[11px] leading-4 text-white/50 outline-none placeholder:text-white/50`}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          inputMode="decimal"
-          placeholder={placeholder}
-          aria-label={ariaLabel ?? label}
-        />
+        <span className="relative flex h-4 min-w-0 flex-1 items-center">
+          <input
+            className={`${NUM} h-4 w-full min-w-0 bg-transparent text-right text-[11px] leading-4 outline-none placeholder:text-white/50 ${
+              roll ? "text-transparent caret-white" : "text-white/50"
+            }`}
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+            onFocus={() => setTyping(true)}
+            onBlur={() => setTyping(false)}
+            inputMode="decimal"
+            placeholder={placeholder}
+            aria-label={ariaLabel ?? label}
+          />
+          {roll ? (
+            <RollingNumber
+              text={value}
+              className={`${NUM} pointer-events-none absolute inset-y-0 right-0 items-center overflow-hidden text-[11px] leading-4 text-white/50`}
+            />
+          ) : null}
+        </span>
         {unit && units && onUnit ? (
           <UnitPicker label={label} value={unit as TpslUnit} options={units} onChange={onUnit} />
         ) : unit && onSwap ? (
@@ -1090,9 +1153,6 @@ function SharePicker({
   );
 }
 
-type TriggerBy = "Mark price" | "Last price" | "Oracle price";
-const TRIGGER_BY: readonly TriggerBy[] = ["Mark price", "Last price", "Oracle price"];
-
 /** A unit / mode with the swap arrows: 80% on hover, the arrows turn on each swap. */
 const SWAP_BUTTON =
   "flex shrink-0 items-center gap-1 outline-none transition-opacity duration-200 hover:opacity-80 focus-visible:outline focus-visible:outline-1 focus-visible:outline-white/35";
@@ -1388,6 +1448,17 @@ function SideSwitch({ isLong, onChange }: { isLong: boolean; onChange: (long: bo
   );
 }
 
+const PLACE_LABEL: Record<OrderType, string> = {
+  market: "Place order",
+  limit: "Place limit order",
+  trigger: "Place trigger order",
+};
+const BUSY_LABEL: Record<OrderType, string> = {
+  market: "Shielding & proving…",
+  limit: "Shielding limit…",
+  trigger: "Placing trigger…",
+};
+
 function PlaceOrderButton({
   isConnected,
   canSign,
@@ -1396,7 +1467,7 @@ function PlaceOrderButton({
   soon,
   quoteOnly,
   quoteLabel = "Price only",
-  isLimit,
+  orderType,
   onOpen,
   onSwitchNetwork,
 }: {
@@ -1407,24 +1478,24 @@ function PlaceOrderButton({
   soon: boolean;
   quoteOnly: boolean;
   quoteLabel?: string;
-  isLimit: boolean;
+  orderType: OrderType;
   onOpen: () => Promise<boolean>;
   onSwitchNetwork: () => Promise<boolean>;
 }) {
   const status = usePrivyStatus();
-  const baseLabel = isLimit ? "Place limit order" : "Place order";
+  const baseLabel = PLACE_LABEL[orderType];
   if (quoteOnly) {
-    return <OrderButton canTrade={false} busy={busy} isLimit={isLimit} onClick={onOpen} label={quoteLabel} />;
+    return <OrderButton canTrade={false} busy={busy} orderType={orderType} onClick={onOpen} label={quoteLabel} />;
   }
   // Demo account (?demo=1): no Privy session, the desk fakes the order.
   if (demoActive()) {
     return (
-      <OrderButton canTrade={isConnected} busy={busy} soon={soon} isLimit={isLimit} onClick={onOpen} label={baseLabel} />
+      <OrderButton canTrade={isConnected} busy={busy} soon={soon} orderType={orderType} onClick={onOpen} label={baseLabel} />
     );
   }
   if (status !== "ready") {
     return (
-      <OrderButton canTrade={false} busy={busy} soon={soon} isLimit={isLimit} onClick={onOpen} label={baseLabel} />
+      <OrderButton canTrade={false} busy={busy} soon={soon} orderType={orderType} onClick={onOpen} label={baseLabel} />
     );
   }
   return (
@@ -1434,7 +1505,7 @@ function PlaceOrderButton({
       needsNetworkSwitch={needsNetworkSwitch}
       busy={busy}
       soon={soon}
-      isLimit={isLimit}
+      orderType={orderType}
       onOpen={onOpen}
       onSwitchNetwork={onSwitchNetwork}
     />
@@ -1447,7 +1518,7 @@ function AuthedPlaceOrder({
   needsNetworkSwitch,
   busy,
   soon,
-  isLimit,
+  orderType,
   onOpen,
   onSwitchNetwork,
 }: {
@@ -1456,7 +1527,7 @@ function AuthedPlaceOrder({
   needsNetworkSwitch: boolean;
   busy: boolean;
   soon: boolean;
-  isLimit: boolean;
+  orderType: OrderType;
   onOpen: () => Promise<boolean>;
   onSwitchNetwork: () => Promise<boolean>;
 }) {
@@ -1464,9 +1535,7 @@ function AuthedPlaceOrder({
   const canTrade = authenticated && isConnected;
   const label = needsNetworkSwitch
     ? "Switch to Robinhood Chain"
-    : isLimit
-      ? "Place limit order"
-      : "Place order";
+    : PLACE_LABEL[orderType];
 
   const onClick = async () => {
     if (needsNetworkSwitch) {
@@ -1481,7 +1550,7 @@ function AuthedPlaceOrder({
       canTrade={canTrade}
       busy={busy}
       soon={soon}
-      isLimit={isLimit}
+      orderType={orderType}
       onClick={onClick}
       label={label}
       softDisable={canTrade && !canSign && !needsNetworkSwitch}
@@ -1508,7 +1577,7 @@ function OrderButton({
   canTrade,
   busy,
   soon = false,
-  isLimit = false,
+  orderType = "market",
   onClick,
   label,
   softDisable = false,
@@ -1516,13 +1585,13 @@ function OrderButton({
   canTrade: boolean;
   busy: boolean;
   soon?: boolean;
-  isLimit?: boolean;
+  orderType?: OrderType;
   onClick: () => Promise<boolean>;
   label: string;
   softDisable?: boolean;
 }) {
   const off = !canTrade || busy || soon;
-  const text = busy ? (isLimit ? "Shielding limit…" : "Shielding & proving…") : soon ? "Coming soon" : label;
+  const text = busy ? BUSY_LABEL[orderType] : soon ? "Coming soon" : label;
   if (ORDER_BUTTON_MOTION) {
     return (
       <LensOrderButton
@@ -1581,7 +1650,11 @@ function Row<T extends string>({
         {caret ? <Icon name="caret" size={20} /> : null}
       </span>
       )}
-      <span className={`${T12} text-white ${num ? NUM : ""}`}>{v}</span>
+      {num ? (
+        <RollingNumber text={v} className={`${T12} ${NUM} text-white`} />
+      ) : (
+        <span className={`${T12} text-white`}>{v}</span>
+      )}
     </div>
   );
 }
