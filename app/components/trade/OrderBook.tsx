@@ -29,10 +29,8 @@ const BID_GRADIENT =
 const TAB_FILL =
   "linear-gradient(180deg, rgba(0,0,0,0) 50%, rgba(177,95,248,0.06) 76.923%, rgba(184,188,249,0.2) 100%), linear-gradient(90deg, rgba(255,255,255,0.1), rgba(255,255,255,0.1))";
 
-/** Figma "Order book panel": 342px wide. */
-export const ORDER_BOOK_WIDTH = 342;
-/** Hidden from the account panel's Traders panel button: folds away fully. */
-const COLLAPSED_WIDTH = 0;
+/** Figma "Order book panel": sized by the golden canon grid (app.css). */
+const ORDER_BOOK_WIDTH = "var(--book-w)";
 const EASE = "duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]";
 const DEPTH = 6;
 /** Figma book row (33px), the header (28px + 10.94px) and the spread row (36px). */
@@ -111,14 +109,14 @@ export function OrderBook({
 
   return (
     <section
-      className={`trade-book relative h-[420px] shrink-0 overflow-hidden transition-[width] sm:h-[561px] xl:h-full ${EASE}`}
-      style={{
-        width: collapsible ? (collapsed ? COLLAPSED_WIDTH : ORDER_BOOK_WIDTH) : "100%",
-      }}
+      className={`trade-book relative h-[420px] shrink-0 overflow-hidden sm:h-[561px] xl:h-full ${collapsible ? "trade-book-fold" : ""}`}
+      // Hidden from the account panel's Traders panel button: folds away fully.
+      data-collapsed={collapsed || undefined}
+      style={collapsible ? undefined : { width: "100%" }}
     >
       <div
         inert={collapsed || undefined}
-        className={`absolute inset-y-0 left-0 flex h-full flex-col gap-[18px] overflow-hidden p-2.5 xl:pl-5 xl:pr-0 transition-[opacity,translate] ${EASE} ${
+        className={`absolute inset-y-0 left-0 flex h-full flex-col gap-[18px] overflow-hidden p-2.5 transition-[opacity,translate] ${EASE} ${
           collapsed ? "-translate-x-6 opacity-0" : "translate-x-0 opacity-100 delay-100"
         }`}
         style={{ width: collapsible ? ORDER_BOOK_WIDTH : "100%" }}

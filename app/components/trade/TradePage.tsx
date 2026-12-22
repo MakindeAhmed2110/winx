@@ -19,7 +19,7 @@ import { CardGlow, type GlowLayer } from "../CardGlow";
 import { PageBackdrop } from "../PageBackdrop";
 import { TradeFooter } from "./TradeFooter";
 import { TradeHeader } from "./TradeHeader";
-import { ResizeHandle, usePersistedNumber } from "./ResizeHandle";
+import { ResizeHandle, usePersistedShare } from "./ResizeHandle";
 import { TradeSuccessModal } from "./TradeSuccessModal";
 import { TradingChart } from "./TradingChart";
 import { useVenue } from "../../lib/venue";
@@ -35,15 +35,15 @@ import {
   skelHost,
 } from "./TradeSkeletons";
 
-/** Figma sizes the drag handles start from and return to on double-click. */
-const CHART_H = 566.94;
-const ORDER_W = 407;
-/** Smallest chart, positions area (its min-height), order panel and left column. */
-const CHART_MIN = 320;
-const POSITIONS_MIN = 344;
+/** How far the handles drag. The default sizes and the same minimums are in
+    app.css ("Golden canon grid"); keep the two in step. */
+const CARD_MIN = 408;
+const ACCOUNT_MIN = 240;
 const ORDER_MIN = 340;
 const ORDER_MAX = 640;
 const LEFT_MIN = 720;
+const GAP = 10;
+const asPercent = (share: number) => `${(share * 100).toFixed(3)}%`;
 
 /**
  * The market card's two Figma glows (card 1261 x 649.94 in Figma).
@@ -86,11 +86,16 @@ export function TradePage() {
   const bookBeside = useMediaQuery(BOOK_BESIDE_CHART);
   const desktop = useMediaQuery(DESKTOP);
   const bookHidden = bookBeside ? bookCollapsed : false;
-  // Figma "Drag" handles: the chart + book height and the order panel width
-  // can be dragged, and are remembered on this device.
-  const [chartH, setChartH] = usePersistedNumber("winx.layout.chartH", CHART_H);
-  const [orderW, setOrderW] = usePersistedNumber("winx.layout.orderW", ORDER_W);
+  // Figma "Drag" handles: the market card height and the order panel width can
+  // be dragged, and are remembered on this device. Until then (null) they
+  // follow the golden canon grid in app.css.
+  const [cardShare, setCardShare] = usePersistedShare("winx.layout.cardShare");
+  const [orderShare, setOrderShare] = usePersistedShare("winx.layout.orderShare");
   const leftColRef = useRef<HTMLDivElement>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const orderRef = useRef<HTMLElement>(null);
+  const columnH = () => leftColRef.current?.clientHeight || 1;
+  const rowW = () => leftColRef.current?.parentElement?.clientWidth || 1;
   // Every loading panel shows a shimmer skeleton, and Long / Short stay hidden,
   // until the chart, books, ticker, wallet reads, auth, images and fonts are in.
   const { phase, revealed, report } = usePageReadyGate(
@@ -172,7 +177,15 @@ export function TradePage() {
                   the dropdown's own blur reaching the account panel.
                   Phones: Figma "Market header" card holding the pair row,
                   the Chart / Order book / Trades tabs and the selected pane. */}
-              <div className="trade-market-card lg:relative lg:z-[1] lg:isolate lg:flex lg:shrink-0 lg:flex-col lg:gap-[15px] lg:bg-black/[0.82] lg:p-[11px] lg:shadow-[inset_0_0_0_1px_rgba(255,255,255,0.07)]">
+              <div
+                ref={cardRef}
+                style={
+                  (cardShare === null ? undefined : { "--card-h": asPercent(cardShare) }) as
+                    | CSSProperties
+                    | undefined
+                }
+                className="trade-market-card lg:relative lg:z-[1] lg:isolate lg:flex lg:shrink-0 lg:flex-col lg:gap-[15px] lg:bg-black/[0.82] lg:p-[11px] lg:shadow-[inset_0_0_0_1px_rgba(255,255,255,0.07)]"
+              >
                 {/* The light beam is a Private look: Public has none. */}
                 {venue === "private" ? <CardGlow layers={MARKET_GLOW} className="glow-appear z-[5]" /> : null}
                 <div className={`lg:p-2.5 ${skelHost(phase)}`} aria-busy={loading}>
@@ -210,12 +223,9 @@ export function TradePage() {
                     ))}
                   </div>
 
-                  {/* Figma: chart (fills) beside the 342px book, 566.94px tall. Below
-                      1280px the book drops under the chart. */}
-                  <div
-                    className="trade-chart-book lg:flex lg:flex-col lg:items-stretch lg:gap-2.5 xl:h-[var(--chart-h)] xl:flex-row xl:gap-0"
-                    style={{ "--chart-h": `${chartH}px` } as CSSProperties}
-                  >
+                  {/* Figma: chart (fills) beside the book, taking the rest of the
+                      card. Below 1280px the book drops under the chart. */}
+                  <div className="trade-chart-book lg:flex lg:flex-col lg:items-stretch lg:gap-2.5 xl:min-h-0 xl:flex-1 xl:flex-row xl:gap-0">
                     <div
                       className={`flex min-w-0 lg:min-w-0 lg:flex-1 ${
                         mobilePane === "chart" ? "" : "max-lg:hidden"
@@ -291,20 +301,14 @@ export function TradePage() {
                 axis="y"
                 className="hidden xl:flex"
                 label="Resize chart"
-                value={chartH}
-                onChange={setChartH}
-                fallback={CHART_H}
-                limits={() => {
-                  const below = document.getElementById("portfolio");
-                  const room = below ? below.getBoundingClientRect().height - POSITIONS_MIN : 0;
-                  // Below ~1117px tall the column scrolls and the positions panel
-                  // sits at its minimum, so always allow at least the Figma height.
-                  return [CHART_MIN, Math.max(CHART_H, chartH + Math.max(0, room))];
-                }}
+                measure={() => cardRef.current?.offsetHeight ?? 0}
+                onChange={(px) => setCardShare(px / columnH())}
+                onReset={() => setCardShare(null)}
+                limits={() => [CARD_MIN, columnH() - GAP - ACCOUNT_MIN]}
               />
 
               <div
-                className={`lg:flex lg:min-h-[344px] lg:flex-1 lg:flex-col ${skelHost(phase)}`}
+                className={`lg:flex lg:min-h-[344px] lg:flex-1 lg:flex-col xl:min-h-[240px] ${skelHost(phase)}`}
                 id="portfolio"
                 aria-busy={loading}
               >
@@ -329,20 +333,25 @@ export function TradePage() {
               axis="x"
               className="hidden lg:flex"
               label="Resize order panel"
-              value={orderW}
-              onChange={setOrderW}
-              fallback={ORDER_W}
-              limits={() => {
-                const col = leftColRef.current;
-                const room = col ? col.getBoundingClientRect().width - LEFT_MIN : 0;
-                return [ORDER_MIN, Math.min(ORDER_MAX, orderW + Math.max(0, room))];
-              }}
+              measure={() => orderRef.current?.offsetWidth ?? 0}
+              onChange={(px) => setOrderShare(px / rowW())}
+              onReset={() => setOrderShare(null)}
+              limits={() => [
+                ORDER_MIN,
+                // A very wide window's own grid size can pass ORDER_MAX.
+                Math.min(Math.max(ORDER_MAX, orderRef.current?.offsetWidth ?? 0), rowW() - GAP - LEFT_MIN),
+              ]}
             />
 
-            {/* Figma: 407 x 1004 order panel (its width can be dragged). */}
+            {/* Figma order panel, full height (its width can be dragged). */}
             <aside
-              className={`hidden lg:block lg:h-full lg:w-[var(--order-w)] lg:shrink-0 ${skelHost(phase)}`}
-              style={{ "--order-w": `${orderW}px` } as CSSProperties}
+              ref={orderRef}
+              className={`trade-order-rail hidden lg:block lg:h-full lg:shrink-0 ${skelHost(phase)}`}
+              style={
+                (orderShare === null ? undefined : { "--order-w": asPercent(orderShare) }) as
+                  | CSSProperties
+                  | undefined
+              }
               aria-busy={loading}
               inert={loading}
             >

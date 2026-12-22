@@ -1,20 +1,25 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 
-/** A number remembered on this device (layout sizes), with its default. */
-export function usePersistedNumber(key: string, fallback: number) {
-  const [value, setValue] = useState(fallback);
+/**
+ * A panel size someone dragged, remembered on this device as a share (0 to 1)
+ * of the space it sits in, so it keeps its proportion on any window. Null
+ * until they drag: the panel then follows the golden canon grid in app.css.
+ */
+export function usePersistedShare(key: string) {
+  const [value, setValue] = useState<number | null>(null);
   useEffect(() => {
     try {
       const saved = Number(window.localStorage.getItem(key));
-      if (Number.isFinite(saved) && saved > 0) setValue(saved);
+      if (saved > 0 && saved < 1) setValue(saved);
     } catch {
-      // Storage blocked: keep the default.
+      // Storage blocked: stay on the grid.
     }
   }, [key]);
-  const save = (next: number) => {
+  const save = (next: number | null) => {
     setValue(next);
     try {
-      window.localStorage.setItem(key, String(Math.round(next * 100) / 100));
+      if (next === null) window.localStorage.removeItem(key);
+      else window.localStorage.setItem(key, next.toFixed(5));
     } catch {
       // Applies for this visit even without storage.
     }
@@ -26,30 +31,41 @@ export function usePersistedNumber(key: string, fallback: number) {
  * Figma "Drag" (867:90806 horizontal, 867:91300 vertical): the 10px gap
  * between two panels, with a 16px DotsThree (or DotsThreeVertical) icon in
  * the middle. Hold and drag to resize the panel before it; double-click to put
- * it back to its default size. `axis="y"` resizes a height (drag down to grow);
+ * it back on the golden canon grid. `axis="y"` resizes a height (drag down to grow);
  * `axis="x"` resizes the panel after the handle (drag left to grow).
  */
 export function ResizeHandle({
   axis,
-  value,
+  measure,
   onChange,
+  onReset,
   limits,
-  fallback,
   label,
   className = "",
 }: {
   axis: "x" | "y";
-  value: number;
-  onChange: (value: number) => void;
+  /** The panel's size on screen now, in px. */
+  measure: () => number;
+  onChange: (px: number) => void;
+  /** Double-click or Home: back to the default size. */
+  onReset: () => void;
   /** [min, max] for the size, read when a drag starts. */
   limits: () => [number, number];
-  /** Size a double-click restores. */
-  fallback: number;
   label: string;
   className?: string;
 }) {
   const start = useRef<{ pos: number; value: number; min: number; max: number } | null>(null);
   const [dragging, setDragging] = useState(false);
+  // Read out by screen readers; taken from the panel when the handle is focused.
+  const [now, setNow] = useState<number>();
+  const resize = (px: number) => {
+    setNow(Math.round(px));
+    onChange(px);
+  };
+  const reset = () => {
+    onReset();
+    requestAnimationFrame(() => setNow(Math.round(measure())));
+  };
 
   useEffect(() => {
     if (!dragging) return;
@@ -61,7 +77,7 @@ export function ResizeHandle({
     if (e.button !== 0) return;
     e.preventDefault();
     const [min, max] = limits();
-    start.current = { pos: axis === "y" ? e.clientY : e.clientX, value, min, max: Math.max(min, max) };
+    start.current = { pos: axis === "y" ? e.clientY : e.clientX, value: measure(), min, max: Math.max(min, max) };
     e.currentTarget.setPointerCapture(e.pointerId);
     setDragging(true);
   };
@@ -69,7 +85,7 @@ export function ResizeHandle({
     const s = start.current;
     if (!s) return;
     const delta = axis === "y" ? e.clientY - s.pos : s.pos - e.clientX;
-    onChange(Math.min(s.max, Math.max(s.min, s.value + delta)));
+    resize(Math.min(s.max, Math.max(s.min, s.value + delta)));
   };
   const end = () => {
     start.current = null;
@@ -81,7 +97,7 @@ export function ResizeHandle({
       role="separator"
       aria-orientation={axis === "y" ? "horizontal" : "vertical"}
       aria-label={label}
-      aria-valuenow={Math.round(value)}
+      aria-valuenow={now}
       tabIndex={0}
       className={`resize-handle is-${axis} ${dragging ? "is-dragging" : ""} ${className}`}
       onPointerDown={onPointerDown}
@@ -89,7 +105,8 @@ export function ResizeHandle({
       onPointerUp={end}
       onPointerCancel={end}
       onLostPointerCapture={end}
-      onDoubleClick={() => onChange(fallback)}
+      onFocus={() => setNow(Math.round(measure()))}
+      onDoubleClick={reset}
       onKeyDown={(e) => {
         // Arrow keys nudge by 16px (grow: down / left), Home resets.
         const step = e.shiftKey ? 64 : 16;
@@ -97,9 +114,9 @@ export function ResizeHandle({
         const shrink = axis === "y" ? "ArrowUp" : "ArrowRight";
         if (e.key !== grow && e.key !== shrink && e.key !== "Home") return;
         e.preventDefault();
-        if (e.key === "Home") return onChange(fallback);
+        if (e.key === "Home") return reset();
         const [min, max] = limits();
-        onChange(Math.min(Math.max(min, max), Math.max(min, value + (e.key === grow ? step : -step))));
+        resize(Math.min(Math.max(min, max), Math.max(min, measure() + (e.key === grow ? step : -step))));
       }}
     >
       <img
