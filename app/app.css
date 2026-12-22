@@ -12150,3 +12150,38 @@ html.is-resizing-x * {
 .trade-market-card > .glow-appear {
   animation-name: glow-fade;
 }
+
+/* RollingNumber: a changed digit rolls in from below (value up) or above (down). */
+@keyframes roll-digit-up {
+  from {
+    transform: translateY(70%);
+    opacity: 0;
+    filter: blur(1.5px);
+  }
+}
+@keyframes roll-digit-down {
+  from {
+    transform: translateY(-70%);
+    opacity: 0;
+    filter: blur(1.5px);
+  }
+}
+.roll-digit-up {
+  animation: roll-digit-up 260ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.roll-digit-down {
+  animation: roll-digit-down 260ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+/* The chart's Short / Long hint drops in. */
+@keyframes chart-hint-in {
+  from {
+    transform: translateY(-6px);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .roll-digit-up,
+  .roll-digit-down {
+    animation: none;
+  }
+}

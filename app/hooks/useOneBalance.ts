@@ -35,6 +35,7 @@ import {
 import { useOperatingAddress, useTradingAddress } from "../lib/operating-wallet";
 import type { LocalNote } from "../lib/privacy/notes";
 import { findTradingNote, tradableNotes } from "../lib/privacy/tradable";
+import { triggerNumber, triggerSide } from "../lib/trigger-order";
 import { robinhoodChain, useVenue } from "../lib/venue";
 import { quoteWinksFee } from "../lib/winks-fee";
 import { moveErrorText, useCoinMover, withWallet } from "./useCoinMover";
@@ -50,6 +51,8 @@ type DeskInput = {
   orderType: string;
   sizeUsd: string;
   limitPrice: string;
+  triggerPrice: string;
+  markUsd: number | null;
   takeProfitPrice: string;
   stopLossPrice: string;
   status: Status;
@@ -365,7 +368,7 @@ export function useOneBalance<T extends DeskInput>(desk: T): T & { money: OneBal
 
   const orderKey = () => {
     const d = latest.current;
-    return [d.address, d.market.id, d.isLong, d.leverage, d.orderType, d.sizeUsd, d.limitPrice, d.takeProfitPrice, d.stopLossPrice].join("|");
+    return [d.address, d.market.id, d.isLong, d.leverage, d.orderType, d.sizeUsd, d.limitPrice, d.triggerPrice, d.takeProfitPrice, d.stopLossPrice].join("|");
   };
   const key = orderKey() + side;
   const working = status?.kind === "work";
@@ -384,6 +387,17 @@ export function useOneBalance<T extends DeskInput>(desk: T): T & { money: OneBal
     if (getWorking.current) return;
     setStatus(null);
     if (!on || !user) return latest.current.onOpen();
+    // A trigger order waits for a rise or a fall. If the price passes it while
+    // the money is made ready, placing it then would wait for the opposite.
+    const waitsFor = () => {
+      const d = latest.current;
+      return d.orderType === "trigger" ? triggerSide(triggerNumber(d.triggerPrice), d.markUsd) : null;
+    };
+    const waited = waitsFor();
+    const refused = () =>
+      waitsFor() !== waited
+        ? "The price passed your trigger while your money was moving, so the order was not placed."
+        : latest.current.checkOrder();
     // Look again: the note may have been spent, or have arrived, since. The
     // Winx fee is priced again too, so the move brings enough for it.
     let noteNow = false;
@@ -420,7 +434,7 @@ export function useOneBalance<T extends DeskInput>(desk: T): T & { money: OneBal
       try {
         Object.assign(order, { hasNote: false, noteMax: 0, noteSum: 0 });
         ({ plan, covered: byWinx } = await unshieldFirst({
-          check: () => latest.current.checkOrder(),
+          check: refused,
           snapshot: () => orderKey() + sideRef.current,
           preflight: async () => {
             const held = await robinhoodBalances(user as Address);
@@ -452,7 +466,14 @@ export function useOneBalance<T extends DeskInput>(desk: T): T & { money: OneBal
       setStatus(null);
     }
     if (byWinx) order.fee = 0;
-    if (plan.kind === "none") return latest.current.onOpen();
+    if (plan.kind === "none") {
+      const late = waited ? refused() : null;
+      if (late) {
+        setStatus({ kind: "err", text: late });
+        return;
+      }
+      return latest.current.onOpen();
+    }
     if (plan.kind === "short") {
       setStatus({ kind: "err", text: plan.text });
       return;
@@ -471,7 +492,7 @@ export function useOneBalance<T extends DeskInput>(desk: T): T & { money: OneBal
       side,
       margin: need,
       snapshot: () => orderKey() + sideRef.current,
-      check: () => latest.current.checkOrder(),
+      check: refused,
       preflight: async () => {
         const held = await robinhoodBalances(user as Address);
         if (held.ETH == null) throw new Error("Robinhood Chain isn't answering. The order was not placed.");

@@ -54,8 +54,15 @@ export type LocalLimitOrder = {
   leverage: number;
   margin: string;
   size: string;
-  /** 1e8 oracle-scaled limit price. */
+  /**
+   * 1e8 oracle-scaled limit price. On a Private trigger order it is a price
+   * that can never be hit, so a tab still running older code (which only knows
+   * limits) leaves the order alone instead of filling it at once.
+   */
   limitPrice: string;
+  /** Trigger orders: the price that opens them (1e8 scaled), and which way it is reached. */
+  triggerPrice?: string;
+  triggerSide?: "above" | "below";
   /** Optional TP/SL carried onto the opened position upon fill (1e8 scaled). */
   takeProfitPrice?: string;
   stopLossPrice?: string;

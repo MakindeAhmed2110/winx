@@ -797,14 +797,14 @@ export function PositionsPanel({
             <div className="pos-mobile lg:hidden">
               {openLimitOrders.length === 0 ? (
                 <p className="px-3 py-8 text-center text-sm text-fog">
-                  No resting private limit orders. Switch to Limit to place one.
+                  No open orders. Limit and trigger orders wait here.
                 </p>
               ) : (
                 openLimitOrders.map((o) => {
                   const meta = marketById(o.marketId);
                   const pair = meta?.label ?? `Market ${o.marketId}`;
                   const dec = Math.max(2, meta?.priceDecimals ?? 2);
-                  const limitUsd = Number(o.limitPrice) / 1e8;
+                  const limitUsd = Number(o.triggerPrice ?? o.limitPrice) / 1e8;
                   const live = liveMarkByMarket[o.marketId];
                   const margin = Number(formatUnits(BigInt(o.margin), 6));
                   const distPct =
@@ -830,7 +830,7 @@ export function PositionsPanel({
                       <div className="pos-card-row">
                         <div className="pos-card-meta">
                           <span>
-                            Limit
+                            {o.triggerPrice ? "Trigger" : "Limit"}
                             <b>${limitUsd.toLocaleString(undefined, { maximumFractionDigits: dec })}</b>
                           </span>
                           <span>
@@ -866,16 +866,16 @@ export function PositionsPanel({
             <div className="hidden h-full flex-col justify-between lg:flex">
               <div>
                 <TableHead
-                  cols={["Asset", "Side", "Leverage", "Margin", "Notional", "Limit price", "Live mark", "Status"]}
+                  cols={["Asset", "Side", "Leverage", "Margin", "Notional", "Price", "Live mark", "Status"]}
                 />
                 <div className="flex flex-col gap-0.5">
                   {openLimitOrders.length === 0 && (
-                    <EmptyRow>No resting private limit orders. Switch to Limit to place one.</EmptyRow>
+                    <EmptyRow>No open orders. Limit and trigger orders wait here.</EmptyRow>
                   )}
                   {openLimitOrders.map((o) => {
                     const meta = marketById(o.marketId);
                     const dec = Math.max(2, meta?.priceDecimals ?? 2);
-                    const limitUsd = Number(o.limitPrice) / 1e8;
+                    const limitUsd = Number(o.triggerPrice ?? o.limitPrice) / 1e8;
                     const live = liveMarkByMarket[o.marketId];
                     const margin = Number(formatUnits(BigInt(o.margin), 6));
                     const notional = Number(formatUnits(BigInt(o.size), 6));
@@ -893,7 +893,7 @@ export function PositionsPanel({
                           `${o.leverage}x`,
                           `$${margin.toFixed(2)}`,
                           asUsdw(`$${formatUsdw(notional, 0)}`),
-                          `$${limitUsd.toLocaleString(undefined, { maximumFractionDigits: dec })}`,
+                          `${o.triggerPrice ? "Trigger" : "Limit"} $${limitUsd.toLocaleString(undefined, { maximumFractionDigits: dec })}`,
                           live != null
                             ? `$${live.toLocaleString(undefined, { maximumFractionDigits: dec })}`
                             : "—",
@@ -901,7 +901,7 @@ export function PositionsPanel({
                             <span className="text-warn">Proving &amp; filling…</span>
                           ) : (
                             <span className="text-white/50">
-                              Resting
+                              {o.triggerPrice ? "Waiting" : "Resting"}
                               {distPct != null
                                 ? ` (${distPct >= 0 ? "+" : ""}${distPct.toFixed(2)}%)`
                                 : ""}
@@ -920,7 +920,9 @@ export function PositionsPanel({
               </div>
               {openLimitOrders.length > 0 && (
                 <p className="px-2.5 py-2 text-[12px] leading-normal tracking-[-0.24px] text-white/50">
-                  Private limit orders prove in your browser and settle on-chain via relayer — keep this tab open for auto-fill.
+                  {isPublic
+                    ? "These orders wait on Hyperliquid, also with this tab closed."
+                    : "Private orders are proven in your browser, so they only fill while Winx is open here."}
                 </p>
               )}
             </div>

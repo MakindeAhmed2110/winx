@@ -2,6 +2,23 @@
 
 Backend and integration changes, newest first.
 
+## 2026-12-22 — Trigger orders open positions, in Public and Private
+
+The Trigger tab places orders now: a position opens at market once the mark
+reaches the chosen price, above or below today's. Rules in `lib/trigger-order.ts`.
+
+- Public: a resting Hyperliquid trigger order (Stop Market or Take Market), so it
+  fires with the tab closed. If Hyperliquid takes the order but refuses its
+  TP/SL, the order is cancelled again.
+- Private: rests in the browser like a limit order, with its margin shielded. It
+  only fires while Winx is open there. The server doesn't watch these.
+- Neither fills more than 3% worse than the trigger price. A Private order found
+  further past it is dropped, and its margin stays shielded.
+- In the saved record, a Private trigger order's `limitPrice` can never be hit,
+  so a tab on older code leaves it alone instead of filling it at once.
+- "Trigger by" is fixed to Mark price, the only price either side checks.
+- No contract, server or database changed.
+
 ## 2026-12-22 — Faster orders
 
 Measured first: 17 real Private orders took a median 12 s from the deposit to
@@ -29,6 +46,7 @@ the open landing on chain.
   relayed order went from 39.7 s to 10.7-10.9 s, and the position was on chain
   each time. The copy makes blocks 4x slower than the real chain, so the live
   saving will differ. Not yet run with real money.
+
 
 ## 2026-12-22 — Landing "One Desk, Every Screen" cards updated from Figma
 
