@@ -635,8 +635,8 @@ export class ChartEngine {
   private drawCandles() {
     const { ctx } = this;
     const gap = (this.step / (this.view.to - this.view.from)) * this.plotW;
-    // Figma: 5px bodies every 7px, 1px wicks.
-    const body = Math.max(1, Math.min(14, gap * (5 / 7)));
+    // Figma: 5px bodies every 7px, 1px wicks; zoomed in, the bodies keep that share of the gap.
+    const body = Math.max(1, Math.min(60, gap * (5 / 7)));
     const a = this.indexAt(this.view.from - this.step);
     const b = this.indexAt(this.view.to + this.step);
     // Candles rise out of their middle, left to right, when a range opens.

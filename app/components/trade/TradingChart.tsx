@@ -4,7 +4,15 @@ import type { MarketKey } from "../../hooks/useTradeDesk";
 import { useLiveMark } from "../../hooks/use-live-mark";
 import { useRhQuote } from "../../hooks/useRhQuote";
 import { useCandles } from "../../hooks/useCandles";
-import { INTERVAL_MS, RANGE_IDS, resolveRange, type Bar, type ChartRange } from "../../lib/chart/candles";
+import {
+  INTERVAL_MS,
+  MORE_RANGE_IDS,
+  RANGE_IDS,
+  resolveRange,
+  type Bar,
+  type ChartRange,
+  type RangeId,
+} from "../../lib/chart/candles";
 import { ChartEngine, type DragLevel, type Held, type Plan } from "../../lib/chart/engine";
 import { hlCoinsFor } from "../../lib/hyperliquid/client";
 import { useReportReady } from "../../lib/page-ready";
@@ -39,6 +47,13 @@ type Stage = "off" | "entry" | "tp" | "set";
 
 const TRIM = "[text-box:trim-both_cap_alphabetic]";
 const DAY = 86_400_000;
+const ALL_ORDER: readonly RangeId[] = ["5m", "10m", "1H", "4H", "6H", "12H", "1D", "5D", "1M", "3M", "6M", "YTD", "1Y", "5Y", "All"];
+/** Every range, shortest first: the dropdown lists its ranges in this order. */
+const RANGE_ORDER: readonly RangeId[] = [...RANGE_IDS, ...MORE_RANGE_IDS].sort(
+  (a, b) => ALL_ORDER.indexOf(a) - ALL_ORDER.indexOf(b),
+);
+/** When the toolbar is too narrow, these move into the dropdown first. */
+const COLLAPSE: readonly RangeId[] = ["6M", "4H", "5D", "1Y", "1H", "1M", "5m", "1D"];
 /**
  * The Short / Long order preview (Figma 1773:340033). False turns both buttons
  * back into "Coming soon" and keeps everything behind them.
@@ -226,6 +241,43 @@ export function TradingChart({
         ? `Click ${order.isLong ? "above" : "below"} it to set your take profit`
         : null;
 
+  // Ranges that don't fit beside Short / Long move into the dropdown, the
+  // least used first, and come back when there's room again.
+  const barRef = useRef<HTMLDivElement>(null);
+  const rangesRef = useRef<HTMLDivElement>(null);
+  const toolsRef = useRef<HTMLDivElement>(null);
+  const rangeW = useRef(new Map<RangeId, number>());
+  const [collapsed, setCollapsed] = useState<RangeId[]>([]);
+  useLayoutEffect(() => {
+    const bar = barRef.current;
+    const ranges = rangesRef.current;
+    const tools = toolsRef.current;
+    if (!bar || !ranges || !tools) return;
+    const fit = () => {
+      let shown = 0;
+      ranges.querySelectorAll<HTMLElement>("[data-range]").forEach((el) => {
+        const w = el.offsetWidth + 2;
+        rangeW.current.set(el.dataset.range as RangeId, w);
+        shown += w;
+      });
+      const fixed = ranges.scrollWidth - shown;
+      const room = bar.clientWidth - tools.offsetWidth - 8 - fixed;
+      let total = RANGE_IDS.reduce((sum, id) => sum + (rangeW.current.get(id) ?? 0), 0);
+      const next: RangeId[] = [];
+      for (const id of COLLAPSE) {
+        if (total <= room) break;
+        next.push(id);
+        total -= rangeW.current.get(id) ?? 0;
+      }
+      setCollapsed((was) => (was.length === next.length && was.every((id, i) => id === next[i]) ? was : next));
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(bar);
+    ro.observe(tools);
+    return () => ro.disconnect();
+  }, []);
+
   const [full, setFull] = useState(false);
   // Full screen fills the window by itself, as a popover: that sits above
   // everything, whatever the page around it does. The browser's own full screen
@@ -288,17 +340,27 @@ export function TradingChart({
           : "relative h-[420px] w-full pt-1.5 sm:h-[561px] lg:pr-[27px] lg:pb-[10px] lg:pl-[10px] xl:h-full"
       }`}
     >
-      <div className="relative z-10 flex h-7 shrink-0 items-center justify-between gap-2">
-        <div className="no-scrollbar flex min-w-0 items-center gap-0.5 max-lg:overflow-x-auto">
-          {RANGE_IDS.map((id) => (
-            <Tool key={id} active={range.id === id} onClick={() => setRange({ id })}>
-              <span className={TRIM}>{id}</span>
-            </Tool>
+      <div ref={barRef} className="relative z-10 flex h-7 shrink-0 items-center justify-between gap-2">
+        <div ref={rangesRef} className="no-scrollbar flex min-w-0 items-center gap-0.5 max-lg:overflow-x-auto">
+          {RANGE_IDS.filter((id) => !collapsed.includes(id)).map((id) => (
+            <span key={id} data-range={id} className="flex shrink-0">
+              <Tool active={range.id === id} onClick={() => setRange({ id })}>
+                <RangeLabel id={id} />
+              </Tool>
+            </span>
           ))}
+          <RangeMenu
+            range={range}
+            ids={RANGE_ORDER.filter((id) => MORE_RANGE_IDS.includes(id) || collapsed.includes(id))}
+            onPick={(id) => setRange({ id })}
+          />
+          <Tool active={range.id === "All"} onClick={() => setRange({ id: "All" })}>
+            <RangeLabel id="All" />
+          </Tool>
           <Divider />
           <DatePicker range={range} onPick={setRange} />
         </div>
-        <div className="flex shrink-0 items-center gap-0.5">
+        <div ref={toolsRef} className="flex shrink-0 items-center gap-0.5">
           <span className="hidden items-center gap-0.5 lg:flex">
             <Tool
               active={preview && !order.isLong}
@@ -440,6 +502,106 @@ function ToolIcon({ name }: { name: string }) {
 
 function Divider() {
   return <span aria-hidden className="mx-px h-[23.5px] w-px shrink-0 bg-white/10" />;
+}
+
+/** Minutes stay lower-case ("10m"), so they don't read as months ("1M"). */
+function RangeLabel({ id }: { id: RangeId }) {
+  return <span className={`${TRIM} ${id.endsWith("m") ? "normal-case" : ""}`}>{id}</span>;
+}
+
+/**
+ * The last range before All, with a caret: opens the rarely used ranges.
+ * Shows the one picked from it, or 5Y.
+ */
+function RangeMenu({
+  range,
+  ids,
+  onPick,
+}: {
+  range: ChartRange;
+  /** The rare ranges, plus any that didn't fit on the toolbar. */
+  ids: readonly RangeId[];
+  onPick: (id: RangeId) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [spot, setSpot] = useState({ left: 0, top: 34 });
+  const buttonRef = useRef<HTMLSpanElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const picked = ids.find((id) => id === range.id);
+  const label = picked ?? "5Y";
+
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => {
+      const t = e.target as Node;
+      if (!listRef.current?.contains(t) && !buttonRef.current?.contains(t)) setOpen(false);
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("keydown", key);
+    return () => {
+      document.removeEventListener("pointerdown", away);
+      document.removeEventListener("keydown", key);
+    };
+  }, [open]);
+
+  const toggle = () => {
+    // Placed against the bar, not the button: the ranges scroll on phones and would clip it.
+    const bar = buttonRef.current?.parentElement?.parentElement?.getBoundingClientRect();
+    const b = buttonRef.current?.getBoundingClientRect();
+    if (bar && b) setSpot({ left: Math.max(0, Math.min(b.left - bar.left, bar.width - 96)), top: 34 });
+    setOpen((v) => !v);
+  };
+
+  return (
+    <>
+      <span ref={buttonRef} className="flex shrink-0">
+        <Tool active={open || picked != null} expanded={open} title="More ranges" onClick={toggle}>
+          <span className="flex items-center gap-1">
+            <RangeLabel id={label} />
+            <img
+              src="/icons/caret-down-16.svg"
+              alt=""
+              aria-hidden
+              width={16}
+              height={16}
+              className={`-mr-1 shrink-0 opacity-70 transition-transform duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+                open ? "rotate-180" : ""
+              }`}
+            />
+          </span>
+        </Tool>
+      </span>
+      {open ? (
+        <ul
+          ref={listRef}
+          role="listbox"
+          aria-label="More ranges"
+          className="absolute z-30 flex w-24 origin-top animate-[chart-hint-in_0.18s_cubic-bezier(0.23,1,0.32,1)] flex-col bg-black/[0.82] p-1 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.07)] backdrop-blur-[20px] motion-reduce:animate-none"
+          style={spot}
+        >
+          {ids.map((id) => (
+            <li key={id} role="option" aria-selected={range.id === id}>
+              <button
+                type="button"
+                onClick={() => {
+                  onPick(id);
+                  setOpen(false);
+                }}
+                className={`flex h-7 w-full items-center px-2.5 text-[14px] tracking-[-0.28px] text-white uppercase transition-[background-color,opacity] duration-150 hover:bg-white/5 ${
+                  range.id === id ? "bg-white/10" : "opacity-70 hover:opacity-100"
+                }`}
+              >
+                <RangeLabel id={id} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </>
+  );
 }
 
 const dayText = (t: number) => {

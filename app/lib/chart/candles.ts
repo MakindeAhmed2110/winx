@@ -25,8 +25,27 @@ export const INTERVAL_MS = {
 export type Interval = keyof typeof INTERVAL_MS;
 const INTERVALS = Object.keys(INTERVAL_MS) as Interval[];
 
-export type RangeId = "1D" | "5D" | "1M" | "3M" | "6M" | "YTD" | "1Y" | "5Y" | "All";
-export const RANGE_IDS: readonly RangeId[] = ["1D", "5D", "1M", "3M", "6M", "YTD", "1Y", "5Y", "All"];
+/** Minutes are lower-case "m", so 10m (minutes) never reads as 1M (a month). */
+export type RangeId =
+  | "5m"
+  | "10m"
+  | "1H"
+  | "4H"
+  | "6H"
+  | "12H"
+  | "1D"
+  | "5D"
+  | "1M"
+  | "3M"
+  | "6M"
+  | "YTD"
+  | "1Y"
+  | "5Y"
+  | "All";
+/** On the toolbar, shortest first. */
+export const RANGE_IDS: readonly RangeId[] = ["5m", "1H", "4H", "1D", "5D", "1M", "6M", "1Y"];
+/** Rarely used: in the dropdown on the last range before All. */
+export const MORE_RANGE_IDS: readonly RangeId[] = ["10m", "6H", "12H", "3M", "YTD", "5Y"];
 
 /** What the chart shows: a preset, or two dates picked in the calendar. */
 export type ChartRange = { id: RangeId } | { id: "custom"; from: number; to: number };
@@ -42,7 +61,21 @@ export function resolveRange(range: ChartRange, now: number): { interval: Interv
     return { interval: intervalFor(range.to - range.from), from: range.from, to: range.to };
   }
   const back = (days: number, interval: Interval) => ({ interval, from: now - days * DAY, to: now });
+  const backMs = (ms: number, interval: Interval) => ({ interval, from: now - ms, to: now });
   switch (range.id) {
+    // One-minute candles are the smallest there are; the chart shows at least eight.
+    case "5m":
+      return backMs(5 * MIN, "1m");
+    case "10m":
+      return backMs(10 * MIN, "1m");
+    case "1H":
+      return backMs(HOUR, "1m");
+    case "4H":
+      return backMs(4 * HOUR, "5m");
+    case "6H":
+      return backMs(6 * HOUR, "5m");
+    case "12H":
+      return backMs(12 * HOUR, "5m");
     case "1D":
       return back(1, "15m");
     case "5D":
